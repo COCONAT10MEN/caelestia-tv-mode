@@ -12,7 +12,7 @@ FocusScope {
 
     readonly property real s: Math.min(width / 1920, height / 1080)
     readonly property real pixelScale: s * (Window.window?.devicePixelRatio ?? 1)
-    readonly property var screens: [home, games, watch, apps]
+    readonly property var screens: [home, games, watch, music, apps]
     readonly property Item currentScreen: screens[TvState.tab]
     readonly property Item topPage: pageStack.children.length > 0 ? pageStack.children[pageStack.children.length - 1] : null
     // Overlay pages (the link sheet) keep what's behind them, backdrop included. The tabs
@@ -246,10 +246,23 @@ FocusScope {
             return;
         }
         if (card.type === "game") {
-            if (card.item.installed === false && card.item.install && !Launcher.dryRun)
+            if (card.item.installed === false && card.item.install && !Launcher.dryRun) {
                 Quickshell.execDetached(card.item.install);
-            else
+            } else if (card.item.source === "steam") {
+                // The profile's Steam account: ask, a set one, or whatever Steam uses.
+                const choice = Profiles.steamChoice();
+                if (choice === "ask") {
+                    const page = root.openPage(steamAccountPage, { game: card.item });
+                    if (page)
+                        page.picked.connect(account => Launcher.launchSteamAs(card.item, account));
+                } else if (choice) {
+                    Launcher.launchSteamAs(card.item, choice);
+                } else {
+                    Launcher.launch(card.item, { fullscreen: false });
+                }
+            } else {
                 Launcher.launch(card.item, { fullscreen: false });
+            }
         }
     }
 
@@ -315,6 +328,7 @@ FocusScope {
         anchors.fill: parent
         source: root.backdrop
         scrim: root.pageCovers ? ((root.topPage.overlay ? root.coverPage : root.topPage).scrim ?? "page") : "hero"
+        soft: (root.pageCovers ? (root.topPage.overlay ? root.coverPage : root.topPage).softBackdrop : root.currentScreen?.softBackdrop) ?? false
         pixelScale: root.pixelScale
         opacity: TvState.booting ? 0 : 1
     }
@@ -351,7 +365,7 @@ FocusScope {
             }
 
             Repeater {
-                model: [homeComp, gamesComp, watchComp, appsComp]
+                model: [homeComp, gamesComp, watchComp, musicComp, appsComp]
 
                 Item {
                     id: tabItem
@@ -400,7 +414,7 @@ FocusScope {
                     else if (id === "search")
                         root.openPage(searchPage, {});
                     else if (id === "profile")
-                        root.openPage(settingsPage, { section: "profile" });
+                        root.openPage(profilesPage, {});
                     else if (root.currentScreen?.headerAction)
                         root.currentScreen.headerAction(id);
                 }
@@ -467,9 +481,65 @@ FocusScope {
 
             TText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("TV mode steps aside while you play. Press %1 to cancel.").arg(Input.glyph("back"))
+                text: Launcher.status || qsTr("TV mode steps aside while you play. Press %1 to cancel.").arg(Input.glyph("back"))
                 font.pixelSize: 22 * root.s
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
+            }
+        }
+    }
+
+    // A launch that went wrong ("Couldn't switch Steam accounts" ...).
+    Rectangle {
+        id: toast
+
+        property string text: ""
+
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: (toast.text ? 120 : 90) * root.s
+        width: toastText.implicitWidth + 64 * root.s
+        height: 64 * root.s
+        radius: height / 2
+        color: Colours.palette.m3errorContainer
+        opacity: toast.text ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 250
+            }
+        }
+
+        Behavior on y {
+            NumberAnimation {
+                duration: 250
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        TText {
+            id: toastText
+
+            anchors.centerIn: parent
+            text: toast.text
+            font.pixelSize: 22 * root.s
+            color: Colours.palette.m3onErrorContainer
+        }
+
+        Timer {
+            id: toastTimer
+
+            interval: 6000
+            onTriggered: toast.text = ""
+        }
+
+        Connections {
+            target: Launcher
+
+            function onErrorChanged(): void {
+                if (Launcher.error) {
+                    toast.text = Launcher.error;
+                    toastTimer.restart();
+                }
             }
         }
     }
@@ -482,7 +552,11 @@ FocusScope {
         opacity: TvState.booting ? 1 : 0
         started: true
         scale: 1
-        onFinished: TvState.booting = false
+        onFinished: {
+            TvState.booting = false;
+            if (Profiles.askAtStart && Profiles.all.length > 1)
+                root.openPage(profilesPage, { atStart: true });
+        }
 
         Behavior on opacity {
             NumberAnimation {
@@ -521,6 +595,7 @@ FocusScope {
     property HomeScreen home
     property GamesScreen games
     property WatchScreen watch
+    property MusicScreen music
     property AppsScreen apps
 
     Component {
@@ -577,11 +652,37 @@ FocusScope {
     }
 
     Component {
+        id: musicComp
+
+        MusicScreen {
+            pixelScale: root.pixelScale
+            active: TvState.tab === 3 && !root.topPage
+            Component.onCompleted: root.music = this
+            onOpenNowPlaying: root.openPage(nowPlayingPage, {})
+            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
+        }
+    }
+
+    Component {
+        id: nowPlayingPage
+
+        NowPlayingPage {}
+    }
+
+    Component {
+        id: musicListPage
+
+        MusicListPage {
+            onOpenNowPlaying: root.openPage(nowPlayingPage, {})
+        }
+    }
+
+    Component {
         id: appsComp
 
         AppsScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 3 && !root.topPage
+            active: TvState.tab === 4 && !root.topPage
             Component.onCompleted: root.apps = this
             onSearch: root.openPage(searchPage, {})
         }
@@ -669,7 +770,29 @@ FocusScope {
 
         SettingsPage {
             onBrowseFolder: (done, start) => root.browse("folder", qsTr("Choose a folder"), start || Quickshell.env("HOME"), done, null)
+            onOpenProfiles: root.openPage(profilesPage, {})
         }
+    }
+
+    Component {
+        id: profilesPage
+
+        ProfilesPage {
+            onEditProfile: id => root.openPage(profileEditPage, { profileId: id })
+            onAddProfile: root.openPage(profileEditPage, { profileId: Profiles.add({}), isNew: true })
+        }
+    }
+
+    Component {
+        id: profileEditPage
+
+        ProfileEditPage {}
+    }
+
+    Component {
+        id: steamAccountPage
+
+        SteamAccountPage {}
     }
 
     Component {

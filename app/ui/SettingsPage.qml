@@ -19,6 +19,7 @@ TvPage {
     readonly property bool typing: editing !== ""
 
     signal browseFolder(var done, string start)
+    signal openProfiles
 
     readonly property var cfg: TvConfig.data
 
@@ -51,7 +52,7 @@ TvPage {
         toggle("exitOnDisconnect", qsTr("Close when the TV disconnects"));
 
         sec("profile", qsTr("Profile"));
-        r.push({ kind: "text", id: "profileName", key: "profileName", label: qsTr("Your name"), sub: qsTr("For “Welcome back” on the boot screen"), value: root.cfg.profileName || TvState.userName });
+        action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
 
         sec("look", qsTr("Look"));
         toggle("dynamicColour", qsTr("Colours from the artwork"), qsTr("The accent follows the focused game, movie or video"));
@@ -74,6 +75,9 @@ TvPage {
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
         r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
         r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
+
+        sec("music", qsTr("Music"));
+        action("musicFolder", qsTr("Music folder"), (root.cfg.musicFolder ? root.cfg.musicFolder : qsTr("Your Music folder: %1").arg(Music.folder)) + " · " + (Music.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(Music.tracks.length)), "folder_open", { folderKey: "musicFolder" });
 
         sec("apps", qsTr("Apps"));
         toggle("appsFullscreen", qsTr("Open apps full screen"));
@@ -175,6 +179,8 @@ TvPage {
                 if (path && !root.cfg.libraryFolders.includes(path))
                     root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).concat([path]));
             }, "");
+        } else if (r.id === "profiles") {
+            root.openProfiles();
         } else if (r.id === "rescan") {
             Library.rescan();
         } else if (r.folderKey) {

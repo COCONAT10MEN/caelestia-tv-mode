@@ -202,6 +202,37 @@ def find_art(cache_dir, appid):
     return found
 
 
+
+# Steam's app state flags (appmanifest "StateFlags").
+UPDATE_REQUIRED = 2
+UPDATE_RUNNING = 256
+UPDATE_PAUSED = 512
+UPDATE_STARTED = 1024
+DOWNLOADING = 1048576
+STAGING = 2097152
+COMMITTING = 4194304
+PREALLOCATING = 524288
+VALIDATING = 131072
+
+
+def update_state(flags, st):
+    """None when the game is up to date; else what Steam is doing with its update:
+    {"state": "required" | "queued" | "downloading" | "paused", "progress": 0..1}."""
+    if not flags & 4 or not flags & (UPDATE_REQUIRED | UPDATE_RUNNING | UPDATE_PAUSED | UPDATE_STARTED):
+        return None
+    total = int(st.get("bytestodownload", "0") or 0)
+    done = int(st.get("bytesdownloaded", "0") or 0)
+    progress = round(done / total, 3) if total > 0 else 0
+    if flags & UPDATE_PAUSED:
+        state = "paused"
+    elif flags & (UPDATE_RUNNING | DOWNLOADING | STAGING | COMMITTING | PREALLOCATING | VALIDATING):
+        state = "downloading"
+    elif flags & UPDATE_STARTED:
+        state = "queued"
+    else:
+        state = "required"
+    return {"state": state, "progress": progress}
+
 def steam_games(extra=()):
     root = steam_root()
     if not root:
@@ -244,6 +275,7 @@ def steam_games(extra=()):
                 "appid": appid, "title": st.get("name", ""), "installed": bool(flags & 4),
                 "lastPlayed": int(st.get("lastplayed", "0") or 0), "playtime": 0,
                 "size": int(st.get("sizeondisk", "0") or 0),
+                "update": update_state(flags, st),
             }
 
     # Every account on this machine: what was played and for how long.
@@ -289,6 +321,7 @@ def steam_games(extra=()):
             "header": art.get("header", ""), "capsule": art.get("capsule", ""),
             "launch": ["xdg-open", f"steam://rungameid/{appid}"],
             "install": None if g["installed"] else ["xdg-open", f"steam://install/{appid}"],
+            "update": g.get("update"),
             "secondary": {"label": "Achievements", "launch": ["xdg-open", f"steam://url/SteamIDAchievementsPage/{appid}"]},
             "description": "",
         })

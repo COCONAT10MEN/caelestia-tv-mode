@@ -17,6 +17,9 @@ Singleton {
     // From shell.json (the desktop launcher's lists; entries may be /regexes/).
     property var desktopFavourites: []
     property var desktopHidden: []
+    // The desktop's clock setting (Settings → Language & Region): "Auto", "TwelveHour"
+    // or "TwentyFourHour".
+    property string clockFormat: "Auto"
 
     readonly property var categories: [
         { key: "favorites", label: qsTr("Favorites") },
@@ -256,6 +259,9 @@ Singleton {
                 const j = JSON.parse(text());
                 root.desktopFavourites = Array.from(j?.launcher?.favouriteApps ?? []);
                 root.desktopHidden = Array.from(j?.launcher?.hiddenApps ?? []);
+                const cf = j?.services?.clockFormat;
+                const old = j?.services?.useTwelveHourClock;
+                root.clockFormat = typeof cf === "string" ? cf : typeof old === "boolean" ? (old ? "TwelveHour" : "TwentyFourHour") : "Auto";
             } catch (e) {}
         }
     }

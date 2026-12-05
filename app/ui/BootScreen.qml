@@ -176,7 +176,7 @@ Item {
 
         anchors.horizontalCenter: parent.horizontalCenter
         y: wordmark.y + wordmark.height + 18
-        text: TvState.userName ? qsTr("Welcome back, %1").arg(TvState.userName) : qsTr("Welcome back")
+        text: Profiles.active.name ? qsTr("Welcome back, %1").arg(Profiles.active.name) : qsTr("Welcome back")
         font.pixelSize: 28
         color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
         opacity: 0

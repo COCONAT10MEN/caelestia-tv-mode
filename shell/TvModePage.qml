@@ -48,7 +48,8 @@ PageBase {
             appsFullscreen: true,
             autoplayNext: true,
             showsFolder: "",
-            moviesFolder: ""
+            moviesFolder: "",
+            musicFolder: ""
         })
 
     function shortPath(p: string): string {
@@ -122,7 +123,7 @@ PageBase {
             id: folderDialog
 
             selectFolder: true
-            title: root.pickingFor === "moviesFolder" ? qsTr("Choose the movies folder") : qsTr("Choose the TV shows folder")
+            title: root.pickingFor === "moviesFolder" ? qsTr("Choose the movies folder") : root.pickingFor === "musicFolder" ? qsTr("Choose the music folder") : qsTr("Choose the TV shows folder")
             cwd: Paths.cwdSegments(root.get(root.pickingFor || "showsFolder"))
             onAccepted: path => root.set(root.pickingFor, path.replace(/^file:\/\//, "").replace(/\/+$/, ""))
         }
@@ -450,6 +451,34 @@ PageBase {
                 sourceSize.width: 240
                 fillMode: Image.PreserveAspectFit
             }
+        }
+
+        SectionHeader {
+            text: qsTr("Music")
+        }
+
+        RowButton {
+            Layout.fillWidth: true
+            first: true
+            last: root.get("musicFolder") === ""
+            icon: "library_music"
+            trailingIcon: "folder_open"
+            text: qsTr("Music folder")
+            subtext: root.get("musicFolder") ? root.shortPath(root.get("musicFolder")) : qsTr("Your Music folder. Songs in it show up in TV mode's Music tab by themselves.")
+            onClicked: {
+                root.pickingFor = "musicFolder";
+                folderDialog.open();
+            }
+        }
+
+        RowButton {
+            Layout.fillWidth: true
+            last: true
+            visible: root.get("musicFolder") !== ""
+            icon: "undo"
+            text: qsTr("Use the Music folder again")
+            subtext: qsTr("Back to your usual Music folder")
+            onClicked: root.set("musicFolder", "")
         }
 
         SectionHeader {

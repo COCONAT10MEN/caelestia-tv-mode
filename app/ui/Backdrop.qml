@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Shapes
 import qs.services
 
@@ -12,6 +13,8 @@ Item {
     // How far the fades reach: "hero" (Home, Games), "page" (Show, Details), "none".
     property string scrim: "hero"
     property real pixelScale: 1
+    // Blurred right across (music covers: small and square, so they'd look rough).
+    property bool soft: false
 
     readonly property color tint: Colours.palette.m3surfaceContainerLowest
 
@@ -114,16 +117,29 @@ Item {
         }
     }
 
-    BackdropImage {
-        id: imgA
+    Item {
+        anchors.fill: parent
+        layer.enabled: root.soft
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blur: 1
+            blurMax: 64
+            saturation: 0.15
+        }
 
-        onReady: if (root.front === 1 || opacity === 0) root.show(imgA)
-    }
+        BackdropImage {
+            id: imgA
 
-    BackdropImage {
-        id: imgB
+            horizontalAlignment: root.soft ? Image.AlignHCenter : Image.AlignRight
+            onReady: if (root.front === 1 || opacity === 0) root.show(imgA)
+        }
 
-        onReady: if (root.front === 0 || opacity === 0) root.show(imgB)
+        BackdropImage {
+            id: imgB
+
+            horizontalAlignment: root.soft ? Image.AlignHCenter : Image.AlignRight
+            onReady: if (root.front === 0 || opacity === 0) root.show(imgB)
+        }
     }
 
     component BackdropImage: Image {

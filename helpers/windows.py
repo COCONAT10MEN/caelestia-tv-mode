@@ -49,7 +49,16 @@ XML = f"""
       <arg type="s" name="caption" direction="in"/>
       <arg type="b" name="move" direction="out"/>
       <arg type="s" name="output" direction="out"/>
-      <arg type="b" name="fullscreen" direction="out"/>
+      <arg type="i" name="mode" direction="out"/>
+    </method>
+    <method name="Activated">
+      <arg type="s" name="id" direction="in"/>
+      <arg type="i" name="pid" direction="in"/>
+      <arg type="s" name="cls" direction="in"/>
+      <arg type="s" name="caption" direction="in"/>
+      <arg type="b" name="move" direction="out"/>
+      <arg type="s" name="output" direction="out"/>
+      <arg type="i" name="mode" direction="out"/>
     </method>
     <method name="Closed">
       <arg type="s" name="id" direction="in"/>
@@ -99,7 +108,7 @@ def descends_from(pid, root):
     return False
 
 
-def matches(pid, cls):
+def matches(pid, cls, loose=True):
     arm = state["arm"]
     if not arm or time.monotonic() > state["armed_until"]:
         return False
@@ -121,20 +130,29 @@ def matches(pid, cls):
     if want and (lcls == want or lcls.endswith("." + want) or want.endswith("." + lcls)):
         return True
     # Anything else that appears right after a launch with nothing more specific to go by.
-    return arm.get("loose", False)
+    return loose and arm.get("loose", False)
 
 
 def on_call(_conn, _sender, _path, _iface, method, params, invocation):
-    if method == "Place":
+    if method in ("Place", "Activated"):
         wid, pid, cls, caption = params.unpack()
-        ok = matches(pid, cls) and state["output"] != ""
+        # An existing window brought forward counts only for launches that ask for it
+        # ("existing", e.g. Steam's own window), and only by its class or process.
+        if method == "Activated":
+            arm = state["arm"]
+            ok = bool(arm and arm.get("existing")) and wid not in state["tracked"] and matches(pid, cls, loose=False)
+        else:
+            ok = matches(pid, cls)
+        ok = ok and state["output"] != ""
         if ok:
             state["tracked"][wid] = cls
             # The game is here: no need to keep waiting for it.
             state["armed_until"] = max(state["armed_until"], time.monotonic() + 20)
             emit({"e": "placed", "id": wid, "cls": cls, "caption": caption, "tracked": len(state["tracked"])})
-        full = bool(ok and state["arm"] and state["arm"].get("fullscreen"))
-        invocation.return_value(GLib.Variant("(bsb)", (ok, state["output"], full)))
+        mode = 0
+        if ok and state["arm"]:
+            mode = 1 if state["arm"].get("fullscreen") else 2 if state["arm"].get("maximize") else 0
+        invocation.return_value(GLib.Variant("(bsi)", (ok, state["output"], mode)))
     elif method == "Closed":
         (wid,) = params.unpack()
         if state["tracked"].pop(wid, None) is not None:

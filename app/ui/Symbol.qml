@@ -12,9 +12,12 @@ Text {
     property int weight: 500
 
     color: Colours.palette.m3onSurface
-    font.family: "Material Symbols Rounded"
+    // Fully filled icons use the solid copy of the font (see TvState.filledFont).
+    readonly property bool solid: root.fill >= 1 && root.weight === 500 && TvState.filledFont !== ""
+
+    font.family: solid ? TvState.filledFont : "Material Symbols Rounded"
     font.pixelSize: size
-    font.variableAxes: ({ "FILL": Math.round(root.fill * 10) / 10, "wght": root.weight, "GRAD": 0, "opsz": Math.max(20, Math.min(48, root.size)) })
+    font.variableAxes: solid ? ({}) : ({ "FILL": Math.round(root.fill * 10) / 10, "wght": root.weight, "GRAD": 0, "opsz": Math.max(20, Math.min(48, root.size)) })
     renderType: TvState.crispText ? Text.NativeRendering : Text.CurveRendering
     textFormat: Text.PlainText
     verticalAlignment: Text.AlignVCenter

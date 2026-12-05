@@ -14,21 +14,37 @@ function outputNamed(name) {
     return null;
 }
 
-function onAdded(w) {
+// mode: 0 leave the size alone, 1 fullscreen, 2 maximized.
+function place(method, w) {
     if (!w || !(w.normalWindow || w.dialog) || w.specialWindow)
         return;
-    callDBus(SERVICE, PATH, IFACE, "Place", String(w.internalId), w.pid || 0,
+    callDBus(SERVICE, PATH, IFACE, method, String(w.internalId), w.pid || 0,
         String(w.resourceClass || ""), String(w.caption || ""),
-        function (move, outputName, fullscreen) {
+        function (move, outputName, mode) {
             if (!move)
                 return;
             const out = outputNamed(outputName);
             if (out && w.output !== out)
                 workspace.sendClientToScreen(w, out);
-            if (fullscreen && w.fullScreenable)
+            if (w.minimized)
+                w.minimized = false;
+            if (mode === 1 && w.fullScreenable)
                 w.fullScreen = true;
+            else if (mode === 2 && w.maximizable)
+                w.setMaximize(true, true);
             workspace.activeWindow = w;
         });
+}
+
+function onAdded(w) {
+    place("Place", w);
+}
+
+// A window that already existed, brought forward by what TV mode just started
+// (Steam showing its Downloads page, say).
+function onActivated(w) {
+    if (w)
+        place("Activated", w);
 }
 
 function onRemoved(w) {
@@ -37,4 +53,5 @@ function onRemoved(w) {
 }
 
 workspace.windowAdded.connect(onAdded);
+workspace.windowActivated.connect(onActivated);
 workspace.windowRemoved.connect(onRemoved);

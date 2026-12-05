@@ -20,8 +20,8 @@ Item {
     signal openLink
     signal openReview
 
-    // show | movie | continue
-    property string filter: Media.shows.length || !Media.movies.length ? "show" : "movie"
+    // all | show | movie | continue
+    property string filter: "all"
     // -1: the top row; 0..: the grid
     property int index: cards.length ? 0 : -1
     // Focus in the top row: an id from topRow.
@@ -30,6 +30,7 @@ Item {
     property int menuIndex: 0
 
     readonly property var filters: [
+        { id: "all", label: qsTr("All"), count: Media.items.length },
         { id: "show", label: qsTr("TV shows"), count: Media.shows.length },
         { id: "movie", label: qsTr("Movies"), count: Media.movies.length },
         { id: "continue", label: qsTr("Continue watching"), count: Media.continueItems.length }
@@ -45,6 +46,8 @@ Item {
         const _ = History.items;
         if (root.filter === "continue")
             return Media.continueItems;
+        if (root.filter === "all")
+            return Media.items.slice().sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "")).map(m => Media.card(m));
         return (root.filter === "show" ? Media.shows : Media.movies).map(m => Media.card(m));
     }
     readonly property var focused: index >= 0 && index < cards.length ? cards[index] : null
@@ -84,7 +87,8 @@ Item {
         target: Media
 
         function onAdded(entry: var): void {
-            root.filter = entry.kind === "movie" ? "movie" : "show";
+            if (root.filter !== "all")
+                root.filter = entry.kind === "movie" ? "movie" : "show";
             Qt.callLater(() => {
                 const i = root.cards.findIndex(c => c.id === entry.id);
                 if (i >= 0)
@@ -498,7 +502,7 @@ Item {
                 height: 290
                 title: cell.card?.title ?? ""
                 cover: cell.card?.cover ?? ""
-                badge: root.filter === "continue" ? (cell.card?.badge ?? "") : ""
+                badge: root.filter === "continue" || root.filter === "all" ? (cell.card?.badge ?? "") : ""
                 progress: cell.card?.progress ?? 0
                 focused: cell.on
                 pixelScale: root.pixelScale
@@ -596,7 +600,7 @@ Item {
         }
 
         TText {
-            text: root.filter === "continue" ? qsTr("Nothing to pick up") : root.filter === "show" ? qsTr("No TV shows yet") : qsTr("No movies yet")
+            text: root.filter === "continue" ? qsTr("Nothing to pick up") : root.filter === "all" ? qsTr("Nothing to watch yet") : root.filter === "show" ? qsTr("No TV shows yet") : qsTr("No movies yet")
             font.pixelSize: 48
             font.weight: 700
         }
@@ -605,7 +609,7 @@ Item {
             width: 960
             wrapMode: Text.Wrap
             lineHeight: 1.3
-            text: root.filter === "continue" ? qsTr("Movies and shows you stop in the middle of show up here.") : root.filter === "show" ? qsTr("Press New → TV show and pick the show's folder. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set a TV shows folder in Settings: new shows there appear by themselves.") : qsTr("Press New → Movie and pick a movie, or a folder of them. You check the matches before anything is added.\n\nOr set a Movies folder in Settings: new movies there appear by themselves.")
+            text: root.filter === "continue" ? qsTr("Movies and shows you stop in the middle of show up here.") : root.filter === "all" ? qsTr("Press New and pick a TV show's folder or a movie. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set TV shows and Movies folders in Settings: new videos there appear by themselves.") : root.filter === "show" ? qsTr("Press New → TV show and pick the show's folder. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set a TV shows folder in Settings: new shows there appear by themselves.") : qsTr("Press New → Movie and pick a movie, or a folder of them. You check the matches before anything is added.\n\nOr set a Movies folder in Settings: new movies there appear by themselves.")
             font.pixelSize: 22
             color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
         }

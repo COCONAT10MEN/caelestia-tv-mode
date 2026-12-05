@@ -99,6 +99,9 @@ Singleton {
             bits.push(qsTr("%1 played").arg(hours(g.playtime)));
         if (g.lastPlayed)
             bits.push(qsTr("last played %1").arg(ago(g.lastPlayed)));
+        const u = root.updateLabel(g);
+        if (u)
+            bits.unshift(u);
         if (!g.installed)
             bits.push(qsTr("Not installed"));
         else if (g.controller === "full")
@@ -107,6 +110,26 @@ Singleton {
             bits.push(g.genres.join(", "));
         return bits.join(" · ");
     }
+
+    // "Update available", "Updating 42 %" ... ("" when the game is up to date).
+    function updateLabel(g: var): string {
+        const u = g?.update;
+        if (!u)
+            return "";
+        const pct = Math.round((u.progress ?? 0) * 100);
+        switch (u.state) {
+        case "downloading":
+            return pct > 0 ? qsTr("Updating %1%").arg(pct) : qsTr("Updating");
+        case "paused":
+            return pct > 0 ? qsTr("Update paused at %1%").arg(pct) : qsTr("Update paused");
+        case "queued":
+            return qsTr("Update queued");
+        default:
+            return qsTr("Update available");
+        }
+    }
+
+    readonly property bool anyUpdating: root.scanned.some(g => g.update && g.update.state !== "required")
 
     function rescan(): void {
         if (scan.running || !root.pluginDir)
@@ -190,10 +213,11 @@ Singleton {
         }
     }
 
+    // While Steam is downloading an update, every few seconds, so its progress moves.
     Timer {
         running: true
         repeat: true
-        interval: 5 * 60 * 1000
+        interval: root.anyUpdating ? 5000 : 5 * 60 * 1000
         onTriggered: root.rescan()
     }
 }

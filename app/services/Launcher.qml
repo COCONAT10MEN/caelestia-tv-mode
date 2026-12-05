@@ -34,12 +34,16 @@ Singleton {
         root.current = item;
         root.starting = true;
         root.windows = 0;
-        History.played(item.id);
+        if (!opts.noHistory)
+            History.played(item.id);
 
         const arm = {
             cmd: "arm",
             title: item.title,
             fullscreen: !!opts.fullscreen,
+            maximize: !!opts.maximize,
+            // Also take a window that is already open, when it is brought forward.
+            existing: !!opts.existing,
             seconds: item.source === "steam" ? 180 : 90,
             loose: !!opts.loose
         };
@@ -63,6 +67,73 @@ Singleton {
         stepAside.restart();
     }
 
+    // A Steam game on a given Steam account: Steam is closed and reopened on that
+    // account first if it is signed in to another one (no password needed for accounts
+    // Steam remembers).
+    property string status: ""
+
+    function launchSteamAs(game: var, account: string): void {
+        const acc = Profiles.steamAccount(account);
+        if (!acc || (Profiles.steamRunning && Profiles.steamCurrent.toLowerCase() === account.toLowerCase())) {
+            root.launch(game, { fullscreen: false });
+            return;
+        }
+        root.error = "";
+        root.current = game;
+        root.starting = true;
+        root.status = qsTr("Signing in to Steam as %1…").arg(acc.persona);
+        switcher.game = game;
+        switcher.lines = [];
+        switcher.command = ["python3", "-I", root.pluginDir + "/helpers/steam_accounts.py", "switch", acc.account].concat(Profiles.testArgs);
+        switcher.running = true;
+    }
+
+    Process {
+        id: switcher
+
+        property var game: null
+        property var lines: []
+
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const m = JSON.parse(line);
+                    switcher.lines = switcher.lines.concat([m]);
+                    if (m.e === "stopping")
+                        root.status = qsTr("Closing Steam to switch accounts…");
+                } catch (e) {}
+            }
+        }
+        onExited: {
+            const last = switcher.lines[switcher.lines.length - 1] ?? {};
+            Profiles.refreshSteam();
+            if (!root.starting || root.current !== switcher.game)
+                return; // cancelled
+            root.status = "";
+            if (last.e === "switched" || last.e === "same") {
+                root.starting = false;
+                root.launch(switcher.game, { fullscreen: false });
+            } else {
+                root.starting = false;
+                root.current = null;
+                root.error = qsTr("Couldn't switch Steam accounts") + (last.msg ? ": " + last.msg : "");
+            }
+        }
+    }
+
+    // Brings Steam up on the TV: its Downloads page ("downloads"), or the game's page
+    // in the library ("game"), where its update shows. TV mode steps aside until the
+    // Steam window is closed.
+    function openSteam(game: var, where: string): void {
+        const url = where === "downloads" ? "steam://open/downloads" : "steam://nav/games/details/" + game.appid;
+        root.launch({
+            id: game.id + ":steam",
+            title: "Steam",
+            source: "steam-client",
+            launch: ["xdg-open", url]
+        }, { cls: "steam", maximize: true, existing: true, noHistory: true });
+    }
+
     // Steps aside again for the game that is still running.
     function resume(): void {
         if (root.current && root.windows > 0)
@@ -70,6 +141,7 @@ Singleton {
     }
 
     function cancel(): void {
+        root.status = "";
         send({ cmd: "disarm" });
         root.starting = false;
         root.current = null;

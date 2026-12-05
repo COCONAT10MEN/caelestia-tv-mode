@@ -55,6 +55,9 @@ TvPage {
             a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
             return a;
         }
+        const upd = root.c?.update ?? null;
+        if (upd && root.game?.source === "steam")
+            a.push({ id: "update", label: upd.state === "required" ? qsTr("Update") : Library.updateLabel(root.c.item ?? root.c), icon: upd.state === "required" ? "download" : "downloading" });
         if (card?.secondary)
             a.push({ id: "secondary", label: card.secondary.label, button: "details" });
         a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
@@ -105,7 +108,9 @@ TvPage {
                 f.push(root.card.id);
             TvConfig.data.favorites = f;
             TvConfig.save();
-        } else if (id === "store" && root.game)
+        } else if (id === "update" && root.game)
+            Launcher.openSteam(root.game, (root.c?.update?.state ?? "required") === "required" ? "game" : "downloads");
+        else if (id === "store" && root.game)
             Launcher.launch(Object.assign({}, root.game, { id: root.game.id + ":store", launch: ["xdg-open", "steam://store/" + root.game.appid] }), { loose: true });
     }
 

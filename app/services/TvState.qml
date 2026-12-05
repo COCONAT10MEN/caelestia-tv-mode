@@ -13,6 +13,7 @@ Singleton {
         { key: "home", label: qsTr("Home"), icon: "home" },
         { key: "games", label: qsTr("Games"), icon: "sports_esports" },
         { key: "watch", label: qsTr("Watch"), icon: "smart_display" },
+        { key: "music", label: qsTr("Music"), icon: "music_note" },
         { key: "apps", label: qsTr("Apps"), icon: "apps" }
     ]
 
@@ -49,6 +50,21 @@ Singleton {
         return n.length > 0 ? n.charAt(0).toUpperCase() + n.slice(1) : "";
     }
     property string realName: ""
+
+    // Material Symbols with FILL=1 baked in and the overlapping shapes merged. The
+    // variable font draws filled icons from overlapping pieces, which leaves a faint
+    // seam across many of them at TV sizes; this copy draws them solid.
+    // 12-hour clock with AM/PM, or 24-hour: the desktop's setting, and on "Auto" the
+    // system's time format.
+    readonly property bool twelveHour: Apps.clockFormat === "TwelveHour" || (Apps.clockFormat !== "TwentyFourHour" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat)))
+
+    readonly property string filledFont: filledLoader.status === FontLoader.Ready ? filledLoader.name : ""
+
+    FontLoader {
+        id: filledLoader
+
+        source: Qt.resolvedUrl("../assets/fonts/MaterialSymbolsRoundedFilled.ttf")
+    }
 
     signal exitRequested
 

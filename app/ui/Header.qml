@@ -15,15 +15,16 @@ Item {
     property var rightItems: []
     readonly property var focusable: rightItems.filter(i => ["button", "round", "chip", "avatar"].indexOf(i.type) >= 0)
 
-    // Focus inside the bar: 0-3 the tabs, then the focusable right-side items.
+    // Focus inside the bar: the tabs first, then the focusable right-side items.
     property int index: TvState.tab
     readonly property bool active: TvState.zone === "header"
-    readonly property int count: 4 + focusable.length
+    readonly property int tabCount: TvState.tabs.length
+    readonly property int count: tabCount + focusable.length
 
     signal rightAction(string id)
 
     function isFocused(id: string): bool {
-        return root.active && root.index >= 4 && root.focusable[root.index - 4]?.id === id;
+        return root.active && root.index >= root.tabCount && root.focusable[root.index - root.tabCount]?.id === id;
     }
 
     function nav(a: string): bool {
@@ -31,21 +32,21 @@ Item {
         case "left":
             if (root.index > 0)
                 root.index--;
-            if (root.index < 4)
+            if (root.index < root.tabCount)
                 TvState.setTab(root.index);
             return true;
         case "right":
             if (root.index < root.count - 1)
                 root.index++;
-            if (root.index < 4)
+            if (root.index < root.tabCount)
                 TvState.setTab(root.index);
             return true;
         case "down":
             TvState.zone = "content";
             return true;
         case "accept":
-            if (root.index >= 4)
-                root.rightAction(root.focusable[root.index - 4].id);
+            if (root.index >= root.tabCount)
+                root.rightAction(root.focusable[root.index - root.tabCount].id);
             else
                 TvState.zone = "content";
             return true;
@@ -72,7 +73,7 @@ Item {
         }
 
         function onTabChanged(): void {
-            if (root.index < 4)
+            if (root.index < root.tabCount)
                 root.index = TvState.tab;
         }
     }
@@ -267,6 +268,9 @@ Item {
                 required property var modelData
 
                 anchors.verticalCenter: parent.verticalCenter
+                // No controller: the battery slot takes no room, so the row closes up.
+                visible: slot.modelData.type !== "battery" || Input.pads > 0
+                active: visible
                 sourceComponent: {
                     switch (slot.modelData.type) {
                     case "button":
@@ -347,18 +351,10 @@ Item {
                         implicitWidth: 52
                         implicitHeight: 52
 
-                        Rectangle {
+                        ProfileAvatar {
                             anchors.fill: parent
-                            radius: width / 2
-                            color: Colours.palette.m3primary
-
-                            TText {
-                                anchors.centerIn: parent
-                                text: (TvState.userName || "?").charAt(0).toUpperCase()
-                                font.pixelSize: 22
-                                font.weight: 700
-                                color: Colours.palette.m3onPrimary
-                            }
+                            profile: Profiles.active
+                            size: 52
                         }
 
                         FocusRing {
@@ -404,16 +400,31 @@ Item {
                 Component {
                     id: clockComp
 
-                    TText {
+                    Row {
                         rightPadding: 10
-                        text: Qt.formatTime(clock.date, Qt.locale().timeFormat(Locale.ShortFormat))
-                        font.pixelSize: 28
-                        font.weight: 500
+                        spacing: 6
 
                         SystemClock {
                             id: clock
 
                             precision: SystemClock.Minutes
+                        }
+
+                        TText {
+                            id: clockTime
+
+                            text: TvState.twelveHour ? ((clock.date.getHours() + 11) % 12 + 1) + Qt.formatTime(clock.date, ":mm") : Qt.formatTime(clock.date, "hh:mm")
+                            font.pixelSize: 28
+                            font.weight: 500
+                        }
+
+                        TText {
+                            visible: TvState.twelveHour
+                            anchors.baseline: clockTime.baseline
+                            text: clock.date.getHours() < 12 ? Qt.locale("en_US").amText : Qt.locale("en_US").pmText
+                            font.pixelSize: 18
+                            font.weight: 600
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
                         }
                     }
                 }

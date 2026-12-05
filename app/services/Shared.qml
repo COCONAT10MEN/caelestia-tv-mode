@@ -40,6 +40,7 @@ Singleton {
             description: g.description || fallback,
             cta: g.installed === false ? qsTr("Install") : qsTr("Play"),
             secondary: g.secondary ?? null,
+            update: g.update ?? null,
             progress: 0,
             lastPlayed: g.lastPlayed || 0,
             item: g

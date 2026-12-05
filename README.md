@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.3.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.4.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -23,8 +23,14 @@ or a mouse, and it shows your games, movies, shows and apps.
   **Meta+Alt+T** to open or close it on the screen you are working on.
 - **Games:** Steam (every library folder), ATLauncher instances and your own shortcuts,
   with covers, backdrops, play time and when you last played. Pick a game and TV mode
-  steps aside. It comes back when the game closes.
-- **Watch:** TV shows and movies, each on its own (never mixed), plus Continue watching.
+  steps aside. It comes back when the game closes. When Steam has an update for a game,
+  its page says so ("Update available", "Updating 42%") and **Update** brings Steam up
+  on the TV, on its Downloads page or the game's own page.
+- **Steam accounts:** if more than one Steam account is signed in on this PC (a main and
+  an alt, say), **Play** asks which one, right in TV mode, instead of Steam's own account
+  picker. Picking the other account closes Steam and opens it again on that account, no
+  password needed. Each profile can also always use one account, or never ask.
+- **Watch:** **All**, TV shows, Movies and Continue watching.
   Point it at a folder and it works out the rest: shows, seasons (including "Part 2"
   continuing a season), episode numbers, and which files are movies. It then matches
   everything with TMDB (if you add a key) and shows you what it found, with posters,
@@ -41,12 +47,24 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **A proper TV player:** a full-screen player built on mpv with a seek bar, ±10 s,
   previous/next, subtitles, audio tracks, speed, **Skip intro** and an **Up next** card.
   Hardware video decoding, and the video is drawn on its own so the menus never stutter.
+- **Music:** the songs in your Music folder as Songs, Albums and Artists, with covers
+  from the files. Music plays in the background while you browse, with a full-screen
+  **Now playing** (shuffle, repeat, ±10 s, up next). If another app is playing (Namida,
+  Spotify, a browser ...), the Music tab shows it and controls it too. Music pauses when
+  a video or a game starts.
+- **Profiles:** "Who's watching?" from the picture at the top right. The first profile is
+  you, with your KDE account's name and picture; add more for anyone else who watches.
+  Each profile has its own Continue watching and history, and its own Steam account
+  choice. TV mode can ask who's watching each time it opens.
 - **Apps:** the same apps as your desktop launcher, Android apps from Waydroid included,
   sorted into Favorites, Internet, Multimedia, Games and so on. Each app says whether it
   works well with a controller. Favorites are shared with the desktop launcher, and
   you can pin apps to Home or hide them on the TV. Apps open full screen on the TV.
 - **Search** across games, movies, shows and apps with an on-screen keyboard (or a
   real one), and **Settings** you can change from the couch.
+- **The clock follows your desktop:** 12-hour with AM/PM or 24-hour, as set in
+  Settings → Language & Region. The controller's battery shows next to it while a
+  controller is connected.
 - **Its own logo:** Caelestia's logo with a TV in the badge where the KDE mark usually
   is (drawn over Caelestia's logo, which itself is left untouched).
 - **Colours that follow the artwork:** the whole screen takes its colours from whatever is
@@ -105,10 +123,27 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **Watch:** a **TV shows folder** and a **Movies folder** that TV mode checks for new
   videos, playing the next episode automatically, and an optional TMDB key for posters,
   episode names and details. The key stays on your computer.
+- **Music:** which folder the Music tab plays from (your Music folder unless you pick
+  another).
 - **Apps:** open apps full screen, and bring back apps you hid on the TV
 
 The same settings are inside TV mode too (the gear in the top bar, or **Start/≡** on
-Home), laid out for the controller.
+Home), laid out for the controller. Profiles are in TV mode itself: the picture at the
+top right (or Settings → Profiles).
+
+### Profiles and Steam accounts
+
+Open **Who's watching?** from the picture at the top right. **A** switches profile,
+**Y** edits one (name, picture, colour, Steam account), and **Add profile** makes a new
+one. Your own profile always uses your KDE account's name and picture.
+
+**Steam account** per profile: *Ask every time* (the default when more than one Steam
+account has signed in on this PC), one account always, or *Whatever Steam is signed in
+to*. When you pick an account that isn't the one Steam is on, TV mode closes Steam and
+makes that account the one Steam signs in to, then starts the game. This works for any
+account Steam remembers (signed in once with "Remember me"); the picker marks one that
+would need a password. Steam's account files are backed up next to them
+(`*.tv-mode-backup`) before each switch.
 
 ### Adding movies and shows
 
@@ -158,6 +193,10 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 | Home / PS (tap) | Home | Go to Home |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
 | X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
+
+On **Now playing**: **A** play/pause (or the focused control), **left/right** move between
+the controls, **LB/RB** jump 10 s, **X** shuffle, **Y** repeat. On the Music tab, **Y**
+pauses or resumes and **X** shuffles everything.
 
 In the player: **A** pauses or plays (or skips the intro while that button is showing),
 **left/right** jump 10 s, and any other button brings up the controls. With the controls
@@ -219,6 +258,9 @@ you don't want them.
   - `scan.py` reads folders into shows, seasons, episodes and movies, matches them with
     TMDB, and builds the entries you confirmed (ffprobe, ffmpegthumbnailer).
   - `media.py` turns stream links into entries (yt-dlp).
+  - `music.py` reads your music's tags and covers (ffprobe, ffmpeg), and
+    `music_player.py` plays it in the background with an audio-only mpv.
+  - `steam_accounts.py` lists the Steam accounts on this PC and switches between them.
   - `apps.py` shares favourites with Caelestia's launcher (`launcher.favouriteApps` in
     `shell.json`).
   - `gamepad.py` reads controllers through SDL3.
@@ -239,6 +281,7 @@ helpers/        library and media scanners, controller input, window placement, 
 patch.py        idempotent, revertible patcher for the Settings page
 heal.py         adapts the patch to small Caelestia changes, and undoes it if anything breaks
 updater/        update checks (always asks first)
+tools/          make-filled-font.py (rebuilds app/assets/fonts from Material Symbols)
 ```
 
 ## Credits
@@ -247,6 +290,7 @@ updater/        update checks (always asks first)
 - [SDL](https://libsdl.org): controller support
 - [KDE Key Chords](https://github.com/COCONAT10MEN/kde-key-chords): the Meta+T+V shortcut
 - [mpv](https://mpv.io), [MpvQt](https://invent.kde.org/libraries/mpvqt), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [ffmpegthumbnailer](https://github.com/dirkvdb/ffmpegthumbnailer): video playback, streams and thumbnails
+- [Material Symbols](https://fonts.google.com/icons) (Apache 2.0): the icons. TV mode ships a solid copy of the filled icons (`app/assets/fonts`, made with `tools/make-filled-font.py`) so they draw without seams
 - [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
