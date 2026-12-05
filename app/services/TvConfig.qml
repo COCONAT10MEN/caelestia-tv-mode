@@ -1,0 +1,65 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// TV mode's settings: ~/.config/caelestia/tv-mode.json. The same file is edited from
+// Settings -> Display & Sound -> TV Mode, so changes made there land here live.
+Singleton {
+    id: root
+
+    readonly property string path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/caelestia/tv-mode.json"
+    readonly property alias data: adapter
+    property bool loaded: false
+
+    // Shorthands.
+    readonly property bool dynamicColour: adapter.dynamicColour
+    readonly property bool showConnection: adapter.showConnection
+
+    function save(): void {
+        file.writeAdapter();
+    }
+
+    FileView {
+        id: file
+
+        path: root.path
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.loaded = true
+        onLoadFailed: error => {
+            // First run: write the defaults so Settings has a file to edit.
+            if (error === FileViewError.FileNotFound)
+                writeAdapter();
+            root.loaded = true;
+        }
+
+        JsonAdapter {
+            id: adapter
+
+            // The output that counts as "the TV": its connector name, and its EDID
+            // (manufacturer:model:serial) when the TV reports one.
+            property string outputName: ""
+            property string outputEdid: ""
+            property bool autoStart: true
+            property bool exitOnDisconnect: true
+            property bool dynamicColour: true
+            property bool showConnection: true
+            property string profileName: ""
+            property bool steam: true
+            property bool atlauncher: true
+            property string atlauncherDir: ""
+            property list<string> libraryFolders: []
+            property string metadataKey: ""
+            property bool fetchArtwork: true
+            property list<string> hiddenApps: []
+            property list<string> pinnedApps: []
+            property list<string> favorites: []
+            property var shortcuts: []
+            property bool appsFullscreen: true
+            property bool autoplayNext: true
+        }
+    }
+}

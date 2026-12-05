@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Caelestia TV Mode launcher.
+#
+# TV mode runs as its own Quickshell process, never inside the Caelestia shell, so a
+# crash or a heavy video in TV mode can never take the desktop down with it.
+#
+#   tv-mode open   [SCREEN]   start TV mode on SCREEN (a connector name, e.g. HDMI-A-1),
+#                             or move the running TV mode there
+#   tv-mode toggle [SCREEN]   open, or close it when it is already open
+#   tv-mode close             leave TV mode (back to the desktop)
+#   tv-mode running           exit status 0 while TV mode is open
+#
+# Environment: CAELESTIA_SHELL_DIR overrides where the Caelestia shell lives.
+
+set -u
+
+HERE=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+SHELL_DIR=${CAELESTIA_SHELL_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/caelestia}
+RUNTIME=${XDG_RUNTIME_DIR:-/tmp}/caelestia-tv-mode
+ROOT=$RUNTIME/root
+ENTRY=$ROOT/shell.qml
+
+qs_bin() { command -v quickshell || command -v qs; }
+
+running() {
+    "$(qs_bin)" ipc -p "$ENTRY" call tv ping >/dev/null 2>&1
+}
+
+# The app's own files plus the few Caelestia files it reuses unchanged (the logo, its
+# intro animation, the shared motion tokens). Caelestia's services are deliberately
+# not linked: they would start a second copy of its KWin and shortcut services.
+build_root() {
+    rm -rf "$ROOT.new"
+    mkdir -p "$ROOT.new"
+    cp -rs "$HERE/app/." "$ROOT.new/"
+    mkdir -p "$ROOT.new/components" "$ROOT.new/modules/nexus/common"
+    local f
+    for f in components/Logo.qml components/Anim.qml components/CAnim.qml modules/nexus/common/AnimatedLogo.qml; do
+        if [ -f "$SHELL_DIR/$f" ]; then
+            ln -sfn "$SHELL_DIR/$f" "$ROOT.new/$f"
+        fi
+    done
+    # Fallbacks shipped with the plugin, used only if this Caelestia lacks a file.
+    for f in "$HERE"/app-fallback/*.qml; do
+        [ -e "$f" ] || continue
+        local name
+        name=$(basename "$f")
+        case "$name" in
+            AnimatedLogo.qml) [ -e "$ROOT.new/modules/nexus/common/$name" ] || ln -s "$f" "$ROOT.new/modules/nexus/common/$name" ;;
+            *) [ -e "$ROOT.new/components/$name" ] || ln -s "$f" "$ROOT.new/components/$name" ;;
+        esac
+    done
+    rm -rf "$ROOT"
+    mv "$ROOT.new" "$ROOT"
+}
+
+open() {
+    local screen=${1:-}
+    if running; then
+        "$(qs_bin)" ipc -p "$ENTRY" call tv show "$screen" >/dev/null 2>&1
+        return 0
+    fi
+    mkdir -p "$RUNTIME" "${XDG_CACHE_HOME:-$HOME/.cache}/caelestia-tv-mode"
+    build_root
+    TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
+        setsid -f "$(qs_bin)" -n -p "$ENTRY" >"$RUNTIME/tv.log" 2>&1 </dev/null
+}
+
+close() {
+    if running; then
+        "$(qs_bin)" ipc -p "$ENTRY" call tv exit >/dev/null 2>&1
+        # Give the fade-out a moment, then make sure it is gone.
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            running || return 0
+            sleep 0.2
+        done
+        "$(qs_bin)" kill -p "$ENTRY" >/dev/null 2>&1
+    fi
+    return 0
+}
+
+case "${1:-}" in
+    open) open "${2:-}" ;;
+    toggle) if running; then close; else open "${2:-}"; fi ;;
+    close) close ;;
+    running) running ;;
+    *)
+        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

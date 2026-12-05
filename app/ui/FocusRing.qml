@@ -1,0 +1,25 @@
+import QtQuick
+import qs.services
+import qs.components
+
+// The focus ring: 4 px in the current primary colour, just outside the item.
+Rectangle {
+    id: root
+
+    property bool shown: false
+    property real gap: 0
+
+    anchors.margins: -(4 + gap)
+    radius: 0
+    color: "transparent"
+    border.width: 4
+    border.color: Colours.palette.m3primary
+    opacity: shown ? 1 : 0
+    visible: opacity > 0
+
+    Behavior on opacity {
+        Anim {
+            type: Anim.FastEffects
+        }
+    }
+}

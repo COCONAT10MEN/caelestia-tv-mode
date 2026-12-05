@@ -1,0 +1,394 @@
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.services
+import qs.components
+
+// The top bar: Caelestia logo + "Caelestia" + TV pill, the tab bar, then Search,
+// controller battery, clock, Settings and the profile avatar.
+Item {
+    id: root
+
+    // The right side, from the current screen:
+    //   [{ id, type: "button" | "round" | "chip" | "avatar" | "battery" | "clock" | "label",
+    //      icon, label, selected }]
+    property var rightItems: []
+    readonly property var focusable: rightItems.filter(i => ["button", "round", "chip", "avatar"].indexOf(i.type) >= 0)
+
+    // Focus inside the bar: 0-3 the tabs, then the focusable right-side items.
+    property int index: TvState.tab
+    readonly property bool active: TvState.zone === "header"
+    readonly property int count: 4 + focusable.length
+
+    signal rightAction(string id)
+
+    function isFocused(id: string): bool {
+        return root.active && root.index >= 4 && root.focusable[root.index - 4]?.id === id;
+    }
+
+    function nav(a: string): bool {
+        switch (a) {
+        case "left":
+            if (root.index > 0)
+                root.index--;
+            if (root.index < 4)
+                TvState.setTab(root.index);
+            return true;
+        case "right":
+            if (root.index < root.count - 1)
+                root.index++;
+            if (root.index < 4)
+                TvState.setTab(root.index);
+            return true;
+        case "down":
+            TvState.zone = "content";
+            return true;
+        case "accept":
+            if (root.index >= 4)
+                root.rightAction(root.focusable[root.index - 4].id);
+            else
+                TvState.zone = "content";
+            return true;
+        case "back":
+            if (TvState.tab !== 0) {
+                TvState.setTab(0);
+                root.index = 0;
+            } else {
+                TvState.zone = "content";
+            }
+            return true;
+        }
+        return false;
+    }
+
+    onCountChanged: if (index >= count) index = count - 1
+
+    Connections {
+        target: TvState
+
+        function onZoneChanged(): void {
+            if (TvState.zone === "header")
+                root.index = TvState.tab;
+        }
+
+        function onTabChanged(): void {
+            if (root.index < 4)
+                root.index = TvState.tab;
+        }
+    }
+
+    height: 140
+
+    Row {
+        id: brand
+
+        x: 96
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 14
+
+        Logo {
+            width: 40
+            height: 40
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        TText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Caelestia"
+            font.pixelSize: 26
+            font.weight: 600
+            font.letterSpacing: -0.26
+        }
+
+        TvPill {
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    // Tabs.
+    Rectangle {
+        id: nav
+
+        x: brand.x + brand.width + 56
+        anchors.verticalCenter: parent.verticalCenter
+        width: tabs.width + 12
+        height: tabs.height + 12
+        radius: height / 2
+        color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.55)
+
+        Row {
+            id: tabs
+
+            anchors.centerIn: parent
+            spacing: 4
+
+            Repeater {
+                model: TvState.tabs
+
+                Item {
+                    id: tab
+
+                    required property var modelData
+                    required property int index
+                    readonly property bool current: TvState.tab === index
+                    readonly property bool focused: root.active && root.index === index
+
+                    width: content.width + 48
+                    height: 54
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: height / 2
+                        color: tab.current ? Colours.palette.m3primaryContainer : (hover.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.08) : "transparent")
+
+                        Behavior on color {
+                            CAnim {}
+                        }
+                    }
+
+                    FocusRing {
+                        anchors.fill: parent
+                        radius: height / 2
+                        shown: tab.focused
+                    }
+
+                    Row {
+                        id: content
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 20
+                        spacing: 10
+
+                        Symbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: tab.modelData.icon
+                            size: 26
+                            fill: tab.current ? 1 : 0
+                            color: tab.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+
+                            Behavior on fill {
+                                Anim {
+                                    type: Anim.DefaultEffects
+                                }
+                            }
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: tab.modelData.label
+                            font.pixelSize: 20
+                            font.weight: tab.current ? 600 : 500
+                            color: tab.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+                        }
+                    }
+
+                    MouseArea {
+                        id: hover
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            TvState.setTab(tab.index);
+                            TvState.zone = "content";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Right side.
+    Row {
+        anchors.right: parent.right
+        anchors.rightMargin: 96
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 16
+
+        Repeater {
+            model: root.rightItems
+
+            Loader {
+                id: slot
+
+                required property var modelData
+
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: {
+                    switch (slot.modelData.type) {
+                    case "button":
+                    case "round":
+                        return buttonComp;
+                    case "chip":
+                        return chipComp;
+                    case "avatar":
+                        return avatarComp;
+                    case "battery":
+                        return batteryComp;
+                    case "clock":
+                        return clockComp;
+                    default:
+                        return labelComp;
+                    }
+                }
+
+                Component {
+                    id: buttonComp
+
+                    HeaderButton {
+                        icon: slot.modelData.icon ?? ""
+                        label: slot.modelData.type === "round" ? "" : (slot.modelData.label ?? "")
+                        focused: root.isFocused(slot.modelData.id)
+                        onClicked: root.rightAction(slot.modelData.id)
+                    }
+                }
+
+                Component {
+                    id: chipComp
+
+                    Item {
+                        implicitWidth: chipText.implicitWidth + 40
+                        implicitHeight: chipText.implicitHeight + 20
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: height / 2
+                            color: slot.modelData.selected ? Colours.palette.m3primaryContainer : Qt.alpha(Colours.palette.m3onSurface, chipArea.containsMouse ? 0.14 : 0.08)
+
+                            Behavior on color {
+                                CAnim {}
+                            }
+                        }
+
+                        FocusRing {
+                            anchors.fill: parent
+                            radius: height / 2
+                            shown: root.isFocused(slot.modelData.id)
+                        }
+
+                        TText {
+                            id: chipText
+
+                            anchors.centerIn: parent
+                            text: slot.modelData.label ?? ""
+                            font.pixelSize: 18
+                            font.weight: 500
+                            color: slot.modelData.selected ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+                        }
+
+                        MouseArea {
+                            id: chipArea
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.rightAction(slot.modelData.id)
+                        }
+                    }
+                }
+
+                Component {
+                    id: avatarComp
+
+                    Item {
+                        implicitWidth: 52
+                        implicitHeight: 52
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: Colours.palette.m3primary
+
+                            TText {
+                                anchors.centerIn: parent
+                                text: (TvState.userName || "?").charAt(0).toUpperCase()
+                                font.pixelSize: 22
+                                font.weight: 700
+                                color: Colours.palette.m3onPrimary
+                            }
+                        }
+
+                        FocusRing {
+                            anchors.fill: parent
+                            radius: width / 2
+                            shown: root.isFocused(slot.modelData.id)
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.rightAction(slot.modelData.id)
+                        }
+                    }
+                }
+
+                Component {
+                    id: batteryComp
+
+                    Row {
+                        spacing: 8
+                        leftPadding: 10
+                        rightPadding: 10
+                        visible: Input.pads > 0
+
+                        Symbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Input.charging ? "battery_charging_full" : "stadia_controller"
+                            size: 28
+                            weight: 400
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: Input.battery >= 0
+                            text: Input.battery + "%"
+                            color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                        }
+                    }
+                }
+
+                Component {
+                    id: clockComp
+
+                    TText {
+                        rightPadding: 10
+                        text: Qt.formatTime(clock.date, Qt.locale().timeFormat(Locale.ShortFormat))
+                        font.pixelSize: 28
+                        font.weight: 500
+
+                        SystemClock {
+                            id: clock
+
+                            precision: SystemClock.Minutes
+                        }
+                    }
+                }
+
+                Component {
+                    id: labelComp
+
+                    Row {
+                        spacing: 12
+
+                        Symbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: (slot.modelData.icon ?? "") !== ""
+                            text: slot.modelData.icon ?? ""
+                            size: 24
+                            weight: 400
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: slot.modelData.label ?? ""
+                            font.pixelSize: 17
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

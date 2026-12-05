@@ -1,0 +1,193 @@
+import QtQuick
+import QtQuick.Shapes
+import qs.services
+
+// The full-screen backdrop of whatever has focus, cross-fading (about 700 ms) when focus
+// moves, under a dark fade tinted with the palette's surface colour so text stays readable.
+// With no artwork it shows soft glows in the palette's colours instead.
+Item {
+    id: root
+
+    property string source: ""
+    // How far the fades reach: "hero" (Home, Games), "page" (Show, Details), "none".
+    property string scrim: "hero"
+    property real pixelScale: 1
+
+    readonly property color tint: Colours.palette.m3surfaceContainerLowest
+
+    property int front: 0
+
+    onSourceChanged: swap()
+    Component.onCompleted: swap()
+
+    function swap(): void {
+        const next = root.front === 0 ? imgB : imgA;
+        const cur = root.front === 0 ? imgA : imgB;
+        if ((cur.source.toString() === toUrl(root.source)) && cur.opacity > 0)
+            return;
+        next.source = toUrl(root.source);
+        if (root.source === "" || next.status === Image.Ready)
+            show(next);
+    }
+
+    function toUrl(p: string): string {
+        if (!p)
+            return "";
+        return p.startsWith("/") ? "file://" + p : p;
+    }
+
+    function show(img: Image): void {
+        root.front = img === imgA ? 0 : 1;
+        imgA.opacity = root.front === 0 && imgA.source.toString() !== "" ? 1 : 0;
+        imgB.opacity = root.front === 1 && imgB.source.toString() !== "" ? 1 : 0;
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Qt.darker(root.tint, 1.35)
+    }
+
+    // Placeholder glows (no artwork).
+    Shape {
+        id: glows
+
+        anchors.fill: parent
+        opacity: imgA.opacity + imgB.opacity < 0.5 ? 1 : 0
+        preferredRendererType: Shape.CurveRenderer
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 700
+            }
+        }
+
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: glows.width * 0.72
+                centerY: glows.height * 0.38
+                focalX: centerX
+                focalY: centerY
+                centerRadius: glows.width * 0.42
+                focalRadius: 0
+
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(Colours.palette.m3primary, 0.55)
+                }
+                GradientStop {
+                    position: 1
+                    color: "transparent"
+                }
+            }
+
+            PathRectangle {
+                width: glows.width
+                height: glows.height
+            }
+        }
+
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: glows.width * 0.88
+                centerY: glows.height * 0.82
+                focalX: centerX
+                focalY: centerY
+                centerRadius: glows.width * 0.38
+                focalRadius: 0
+
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(Colours.palette.m3tertiary, 0.45)
+                }
+                GradientStop {
+                    position: 1
+                    color: "transparent"
+                }
+            }
+
+            PathRectangle {
+                width: glows.width
+                height: glows.height
+            }
+        }
+    }
+
+    BackdropImage {
+        id: imgA
+
+        onReady: if (root.front === 1 || opacity === 0) root.show(imgA)
+    }
+
+    BackdropImage {
+        id: imgB
+
+        onReady: if (root.front === 0 || opacity === 0) root.show(imgB)
+    }
+
+    component BackdropImage: Image {
+        signal ready
+
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectCrop
+        horizontalAlignment: Image.AlignRight
+        asynchronous: true
+        cache: true
+        smooth: true
+        opacity: 0
+        sourceSize.width: Math.round(1920 * root.pixelScale)
+        onStatusChanged: {
+            if (status === Image.Ready && source.toString() === root.toUrl(root.source))
+                ready();
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 700
+                easing.type: Easing.InOutQuad
+            }
+        }
+    }
+
+    // The dark fade: from the left (behind the text) and from the bottom (behind the rows).
+    Rectangle {
+        anchors.fill: parent
+        visible: root.scrim !== "none"
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+
+            GradientStop {
+                position: 0
+                color: Qt.alpha(root.tint, 0.95)
+            }
+            GradientStop {
+                position: root.scrim === "page" ? 0.38 : 0.36
+                color: Qt.alpha(root.tint, root.scrim === "page" ? 0.7 : 0.72)
+            }
+            GradientStop {
+                position: root.scrim === "page" ? 0.7 : 0.68
+                color: Qt.alpha(root.tint, 0)
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: root.scrim !== "none"
+        gradient: Gradient {
+            GradientStop {
+                position: root.scrim === "page" ? 0.3 : 0.38
+                color: Qt.alpha(root.tint, 0)
+            }
+            GradientStop {
+                position: root.scrim === "page" ? 0.55 : 0.64
+                color: Qt.alpha(root.tint, root.scrim === "page" ? 0.75 : 0.55)
+            }
+            GradientStop {
+                position: 1
+                color: Qt.alpha(root.tint, 0.98)
+            }
+        }
+    }
+}

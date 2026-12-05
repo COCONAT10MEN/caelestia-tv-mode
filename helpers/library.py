@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Game library for Caelestia TV Mode.
+
+Prints the library as one JSON object per line on stdout: first right away from
+what is on disk, then again whenever missing artwork or details have been fetched.
+
+    {"games": [...], "sources": {"steam": {...}, "atlauncher": {...}}}
+
+Each game:
+    id, source ("steam" | "atlauncher"), title, installed, lastPlayed (unix s),
+    playtime (minutes), cover (2:3), hero (16:9 backdrop), logo, description,
+    launch (argv), secondary {label, launch} or null, meta (one line of details)
+
+Sources
+  Steam       libraryfolders.vdf + appmanifest_*.acf (installed), every account's
+              localconfig.vdf (played, playtime), appcache/appinfo.vdf (names,
+              types), appcache/librarycache (artwork). Missing artwork and the
+              short description come from Steam's public store CDN / API and are
+              cached in ~/.cache/caelestia-tv-mode.
+  ATLauncher  every instances/*/instance.json: loader, Minecraft version, mods.
+
+Usage: library.py [--no-fetch] [--atlauncher-dir DIR] [--no-steam] [--no-atlauncher]
+"""
+
+import json
+import os
+import re
+import shutil
+import struct
+import sys
+import time
+import urllib.request
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "caelestia-tv-mode")
+ART = os.path.join(CACHE, "art")
+DETAILS = os.path.join(CACHE, "steam-details.json")
+UA = "CaelestiaTVMode/1.0"
+
+# Apps that are not games: tools, runtimes, Proton, redistributables.
+NOT_GAMES = re.compile(r"^(Proton\b|Steam Linux Runtime|Steamworks Common|Steam Runtime|SteamVR)", re.I)
+GAME_TYPES = {"game", "application", "demo", "mod", "beta"}
+
+
+def emit(obj):
+    try:
+        sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os._exit(0)
+
+
+# --------------------------------------------------------------------- text VDF
+
+def parse_vdf(text):
+    """Valve's text KeyValues -> nested dicts (keys lower-cased)."""
+    tokens = re.findall(r'"((?:[^"\\]|\\.)*)"|([{}])', text)
+    stack = [{}]
+    key = None
+    for quoted, brace in tokens:
+        if brace == "{":
+            d = {}
+            if key is not None:
+                stack[-1][key.lower()] = d
+            stack.append(d)
+            key = None
+        elif brace == "}":
+            if len(stack) > 1:
+                stack.pop()
+            key = None
+        else:
+            s = quoted.replace('\\"', '"').replace("\\\\", "\\")
+            if key is None:
+                key = s
+            else:
+                stack[-1][key.lower()] = s
+                key = None
+    return stack[0]
+
+
+def read_vdf(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return parse_vdf(f.read())
+    except OSError:
+        return {}
+
+
+# ------------------------------------------------------------------ appinfo.vdf
+
+def appinfo(path, wanted):
+    """{appid: {"name", "type"}} for the wanted appids, from the binary appinfo.vdf
+    (format 28 or 29). Skips every other app without parsing it."""
+    out = {}
+    try:
+        f = open(path, "rb")
+    except OSError:
+        return out
+    with f:
+        data = f.read()
+    if len(data) < 16:
+        return out
+    magic, _universe = struct.unpack_from("<II", data, 0)
+    version = magic & 0xFF
+    pos = 8
+    strings = None
+    if version >= 0x29:
+        (table_off,) = struct.unpack_from("<q", data, pos)
+        pos += 8
+        count = struct.unpack_from("<I", data, table_off)[0]
+        strings = []
+        p = table_off + 4
+        for _ in range(count):
+            e = data.index(b"\0", p)
+            strings.append(data[p:e].decode("utf-8", "replace"))
+            p = e + 1
+    header = 4 + 4 + 4 + 8 + 20 + 4 + (20 if version >= 0x28 else 0)
+    while pos + 8 <= len(data):
+        appid, size = struct.unpack_from("<II", data, pos)
+        if appid == 0:
+            break
+        start = pos + 8
+        end = start + size
+        if appid in wanted:
+            try:
+                kv = _bin_kv(data, start + header - 4, strings)
+                common = kv.get("appinfo", kv).get("common", {})
+                out[appid] = {"name": common.get("name", ""), "type": str(common.get("type", "")).lower()}
+            except Exception:
+                pass
+        pos = end
+    return out
+
+
+def _bin_kv(data, pos, strings):
+    def key_at(p):
+        if strings is not None:
+            (i,) = struct.unpack_from("<I", data, p)
+            return strings[i], p + 4
+        e = data.index(b"\0", p)
+        return data[p:e].decode("utf-8", "replace"), e + 1
+
+    def read_map(p):
+        d = {}
+        while True:
+            t = data[p]
+            p += 1
+            if t == 0x08:
+                return d, p
+            k, p = key_at(p)
+            k = k.lower()
+            if t == 0x00:
+                d[k], p = read_map(p)
+            elif t == 0x01:
+                e = data.index(b"\0", p)
+                d[k] = data[p:e].decode("utf-8", "replace")
+                p = e + 1
+            elif t in (0x02, 0x04, 0x06):
+                d[k] = struct.unpack_from("<i", data, p)[0]
+                p += 4
+            elif t == 0x03:
+                d[k] = struct.unpack_from("<f", data, p)[0]
+                p += 4
+            elif t in (0x07, 0x0A):
+                d[k] = struct.unpack_from("<Q", data, p)[0]
+                p += 8
+            else:
+                raise ValueError("unknown type %d" % t)
+
+    d, _ = read_map(pos)
+    return d
+
+
+# ------------------------------------------------------------------------ Steam
+
+def steam_root():
+    for p in (os.path.join(HOME, ".local/share/Steam"), os.path.join(HOME, ".steam/steam"),
+              os.path.join(HOME, ".var/app/com.valvesoftware.Steam/.local/share/Steam")):
+        if os.path.isfile(os.path.join(p, "steamapps", "libraryfolders.vdf")) or os.path.isdir(os.path.join(p, "userdata")):
+            return os.path.realpath(p)
+    return None
+
+
+def find_art(cache_dir, appid):
+    """Local artwork for an app from Steam's librarycache (any layout) and ours."""
+    found = {}
+    names = {"cover": "library_600x900.jpg", "hero": "library_hero.jpg", "logo": "logo.png",
+             "header": "header.jpg", "capsule": "library_capsule.jpg"}
+    for base in (os.path.join(cache_dir, str(appid)), os.path.join(ART, str(appid))):
+        if not os.path.isdir(base):
+            continue
+        for dirpath, _dirs, files in os.walk(base):
+            for kind, name in names.items():
+                if kind not in found and name in files:
+                    found[kind] = os.path.join(dirpath, name)
+    # Older flat layout: librarycache/<appid>_library_600x900.jpg
+    for kind, name in names.items():
+        p = os.path.join(cache_dir, f"{appid}_{name}")
+        if kind not in found and os.path.isfile(p):
+            found[kind] = p
+    return found
+
+
+def steam_games():
+    root = steam_root()
+    if not root:
+        return [], {"available": False}
+    libs = []
+    lf = read_vdf(os.path.join(root, "steamapps", "libraryfolders.vdf")).get("libraryfolders", {})
+    for v in lf.values():
+        if isinstance(v, dict) and v.get("path"):
+            libs.append(v["path"])
+    if root not in libs:
+        libs.insert(0, root)
+
+    games = {}
+    for lib in libs:
+        sa = os.path.join(lib, "steamapps")
+        try:
+            names = os.listdir(sa)
+        except OSError:
+            continue
+        for n in names:
+            if not (n.startswith("appmanifest_") and n.endswith(".acf")):
+                continue
+            st = read_vdf(os.path.join(sa, n)).get("appstate", {})
+            try:
+                appid = int(st.get("appid", "0"))
+            except ValueError:
+                continue
+            if not appid:
+                continue
+            flags = int(st.get("stateflags", "0") or 0)
+            games[appid] = {
+                "appid": appid, "title": st.get("name", ""), "installed": bool(flags & 4),
+                "lastPlayed": int(st.get("lastplayed", "0") or 0), "playtime": 0,
+                "size": int(st.get("sizeondisk", "0") or 0),
+            }
+
+    # Every account on this machine: what was played and for how long.
+    ud = os.path.join(root, "userdata")
+    try:
+        accounts = os.listdir(ud)
+    except OSError:
+        accounts = []
+    for acc in accounts:
+        cfg = read_vdf(os.path.join(ud, acc, "config", "localconfig.vdf"))
+        apps = (cfg.get("userlocalconfigstore", {}).get("software", {}).get("valve", {})
+                .get("steam", {}).get("apps", {}))
+        for k, v in apps.items():
+            if not isinstance(v, dict):
+                continue
+            try:
+                appid = int(k)
+            except ValueError:
+                continue
+            last = int(v.get("lastplayed", "0") or 0)
+            play = int(v.get("playtime", "0") or 0)
+            if not last and not play:
+                continue
+            g = games.setdefault(appid, {"appid": appid, "title": "", "installed": False,
+                                         "lastPlayed": 0, "playtime": 0, "size": 0})
+            g["lastPlayed"] = max(g["lastPlayed"], last)
+            g["playtime"] += play
+
+    info = appinfo(os.path.join(root, "appcache", "appinfo.vdf"), set(games))
+    cache_dir = os.path.join(root, "appcache", "librarycache")
+    out = []
+    for appid, g in games.items():
+        i = info.get(appid, {})
+        title = g["title"] or i.get("name", "")
+        typ = i.get("type", "game")
+        if not title or NOT_GAMES.match(title) or (typ and typ not in GAME_TYPES):
+            continue
+        art = find_art(cache_dir, appid)
+        out.append({
+            "id": f"steam:{appid}", "source": "steam", "appid": appid, "title": title,
+            "installed": g["installed"], "lastPlayed": g["lastPlayed"], "playtime": g["playtime"],
+            "cover": art.get("cover", ""), "hero": art.get("hero", ""), "logo": art.get("logo", ""),
+            "header": art.get("header", ""), "capsule": art.get("capsule", ""),
+            "launch": ["xdg-open", f"steam://rungameid/{appid}"],
+            "install": None if g["installed"] else ["xdg-open", f"steam://install/{appid}"],
+            "secondary": {"label": "Achievements", "launch": ["xdg-open", f"steam://url/SteamIDAchievementsPage/{appid}"]},
+            "description": "",
+        })
+    return out, {"available": True, "path": root, "count": len(out)}
+
+
+# ------------------------------------------------------------------- ATLauncher
+
+def atlauncher_dir(override):
+    cands = [override] if override else []
+    cands += [os.path.join(HOME, ".local/share/atlauncher"), os.path.join(HOME, "ATLauncher"),
+              os.path.join(HOME, ".atlauncher"),
+              os.path.join(HOME, ".var/app/com.atlauncher.ATLauncher/data"),
+              "/opt/atlauncher"]
+    for c in cands:
+        if c and os.path.isdir(os.path.join(c, "instances")):
+            return c
+    return None
+
+
+def atlauncher_cmd():
+    if shutil.which("atlauncher"):
+        return ["atlauncher"]
+    if shutil.which("flatpak") and os.path.isdir(os.path.join(HOME, ".var/app/com.atlauncher.ATLauncher")):
+        return ["flatpak", "run", "com.atlauncher.ATLauncher"]
+    return None
+
+
+def atlauncher_games(override):
+    base = atlauncher_dir(override)
+    cmd = atlauncher_cmd()
+    if not base:
+        return [], {"available": False, "installed": cmd is not None}
+    out = []
+    inst = os.path.join(base, "instances")
+    for name in sorted(os.listdir(inst)):
+        p = os.path.join(inst, name, "instance.json")
+        try:
+            with open(p, encoding="utf-8") as f:
+                j = json.load(f)
+        except (OSError, ValueError):
+            continue
+        launcher = j.get("launcher", {}) or {}
+        title = launcher.get("name") or name
+        mc = j.get("id") or launcher.get("minecraftVersion") or ""
+        loader = (launcher.get("loaderVersion") or {}).get("type", "") or ("Vanilla" if not launcher.get("loaderVersion") else "")
+        mods = len(launcher.get("mods") or [])
+        last = 0
+        try:
+            last = int(launcher.get("lastPlayed", 0) or 0)
+            if last > 10**12:
+                last //= 1000
+        except (TypeError, ValueError):
+            pass
+        cover = ""
+        for c in ("instance.png", "logo.png", "icon.png"):
+            cp = os.path.join(inst, name, c)
+            if os.path.isfile(cp):
+                cover = cp
+                break
+        bits = ["Minecraft"]
+        if loader or mc:
+            bits.append(" ".join(x for x in (loader, mc) if x))
+        if mods:
+            bits.append(f"{mods} mods")
+        out.append({
+            "id": f"atlauncher:{name}", "source": "atlauncher", "title": title, "installed": True,
+            "lastPlayed": last, "playtime": 0, "cover": cover, "hero": "", "logo": "", "header": "",
+            "tag": " ".join(x for x in (loader, mc) if x).upper(),
+            "meta": " · ".join(bits),
+            "launch": (cmd + ["--launch", name]) if cmd else None,
+            "secondary": {"label": "Open in ATLauncher", "launch": cmd} if cmd else None,
+            "description": launcher.get("description", "") or "",
+        })
+    return out, {"available": True, "installed": cmd is not None, "path": base, "count": len(out)}
+
+
+# --------------------------------------------------------------------- fetching
+
+def fetch(url, dest):
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            if r.status != 200:
+                return False
+            data = r.read()
+        if len(data) < 512:
+            return False
+        tmp = dest + ".part"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, dest)
+        return True
+    except Exception:
+        return False
+
+
+def mark_missed(dest):
+    """Remember a miss for a day so we don't ask again on every start."""
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        open(dest + ".miss", "w").close()
+    except OSError:
+        pass
+
+
+def recently_missed(dest):
+    try:
+        return time.time() - os.path.getmtime(dest + ".miss") < 86400
+    except OSError:
+        return False
+
+
+def fill_steam(games):
+    """Fetch artwork Steam has not cached locally and the short descriptions."""
+    changed = False
+    try:
+        with open(DETAILS, encoding="utf-8") as f:
+            details = json.load(f)
+    except (OSError, ValueError):
+        details = {}
+    cdn = "https://shared.steamstatic.com/store_item_assets/steam/apps/{}/{}"
+    for g in games:
+        if g["source"] != "steam":
+            continue
+        appid = g["appid"]
+        for kind, name in (("cover", "library_600x900.jpg"), ("hero", "library_hero.jpg"), ("logo", "logo.png")):
+            if g.get(kind):
+                continue
+            dest = os.path.join(ART, str(appid), name)
+            urls = [cdn.format(appid, name)]
+            # Newer games keep their portrait art as <hash>/library_capsule(_2x).jpg.
+            capsule = g.get("capsule", "")
+            if kind == "cover" and capsule:
+                h = os.path.basename(os.path.dirname(capsule))
+                if re.fullmatch(r"[0-9a-f]{40}", h):
+                    urls.insert(0, cdn.format(appid, h + "/library_capsule_2x.jpg"))
+            if os.path.isfile(dest):
+                g[kind] = dest
+                changed = True
+            elif not recently_missed(dest) and any(fetch(u, dest) for u in urls):
+                g[kind] = dest
+                changed = True
+            else:
+                if not recently_missed(dest):
+                    mark_missed(dest)
+                if kind == "cover" and capsule:
+                    g[kind] = capsule
+                    changed = True
+        key = str(appid)
+        if key not in details:
+            try:
+                req = urllib.request.Request(
+                    f"https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic,genres",
+                    headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    j = json.load(r).get(key, {})
+                d = j.get("data", {}) if j.get("success") else {}
+                details[key] = {
+                    "description": re.sub(r"<[^>]+>", "", d.get("short_description", "") or "").strip(),
+                    "genres": [x.get("description", "") for x in d.get("genres", [])][:3],
+                    "controller": d.get("controller_support", ""),
+                }
+            except Exception:
+                details[key] = None
+        d = details.get(key)
+        if d:
+            if d.get("description") and not g.get("description"):
+                g["description"] = d["description"]
+                changed = True
+            g["genres"] = d.get("genres", [])
+            g["controller"] = d.get("controller", "")
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        with open(DETAILS + ".part", "w", encoding="utf-8") as f:
+            json.dump(details, f)
+        os.replace(DETAILS + ".part", DETAILS)
+    except OSError:
+        pass
+    return changed
+
+
+def apply_details(games):
+    try:
+        with open(DETAILS, encoding="utf-8") as f:
+            details = json.load(f)
+    except (OSError, ValueError):
+        return
+    for g in games:
+        d = details.get(str(g.get("appid", "")))
+        if d:
+            g["description"] = g.get("description") or d.get("description", "")
+            g["genres"] = d.get("genres", [])
+            g["controller"] = d.get("controller", "")
+        for kind, name in (("cover", "library_600x900.jpg"), ("hero", "library_hero.jpg"), ("logo", "logo.png")):
+            if g["source"] == "steam" and not g.get(kind):
+                p = os.path.join(ART, str(g["appid"]), name)
+                if os.path.isfile(p):
+                    g[kind] = p
+                elif kind == "cover" and g.get("capsule"):
+                    g[kind] = g["capsule"]
+
+
+def main():
+    args = sys.argv[1:]
+    fetch_ok = "--no-fetch" not in args
+    atl_dir = ""
+    if "--atlauncher-dir" in args:
+        i = args.index("--atlauncher-dir")
+        atl_dir = args[i + 1] if i + 1 < len(args) else ""
+    games, sources = [], {}
+    if "--no-steam" not in args:
+        g, s = steam_games()
+        games += g
+        sources["steam"] = s
+    if "--no-atlauncher" not in args:
+        g, s = atlauncher_games(atl_dir)
+        games += g
+        sources["atlauncher"] = s
+    apply_details(games)
+    emit({"games": games, "sources": sources})
+    if fetch_ok and fill_steam(games):
+        emit({"games": games, "sources": sources})
+
+
+if __name__ == "__main__":
+    main()

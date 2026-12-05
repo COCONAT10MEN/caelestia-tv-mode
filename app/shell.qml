@@ -1,0 +1,108 @@
+//@ pragma Env QSG_RENDER_LOOP=threaded
+//@ pragma Env QT_QUICK_FLICKABLE_WHEEL_DECELERATION=10000
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.services
+import qs.ui
+
+// Caelestia TV Mode: its own Quickshell process (see bin/tv-mode), so nothing here can
+// take the desktop shell down. One full-screen overlay on the TV output.
+ShellRoot {
+    id: shell
+
+    // The output TV mode is on: the one it was opened for, else the configured TV,
+    // else the first screen.
+    property string wanted: Quickshell.env("TV_SCREEN") || TvConfig.data.outputName || ""
+    readonly property var target: {
+        const screens = Quickshell.screens;
+        return screens.find(s => s.name === shell.wanted) ?? (shell.wanted === "" ? screens[0] : null) ?? null;
+    }
+    property bool sawTarget: false
+
+    onTargetChanged: {
+        if (target) {
+            sawTarget = true;
+            TvState.screenName = target.name;
+            TvState.readMode();
+        } else if (sawTarget && TvConfig.data.exitOnDisconnect) {
+            // The TV was turned off or unplugged: back to the desktop.
+            Qt.quit();
+        }
+    }
+
+    Component.onCompleted: {
+        if (target) {
+            sawTarget = true;
+            TvState.screenName = target.name;
+            TvState.readMode();
+        }
+    }
+
+    Connections {
+        target: TvState
+
+        function onExitRequested(): void {
+            quitTimer.start();
+        }
+    }
+
+    Timer {
+        id: quitTimer
+
+        interval: 420
+        onTriggered: Qt.quit()
+    }
+
+    IpcHandler {
+        target: "tv"
+
+        function ping(): string {
+            return "pong";
+        }
+
+        // Open (or move) TV mode on a screen; "" keeps the current one.
+        function show(screen: string): void {
+            if (screen && screen !== shell.wanted)
+                shell.wanted = screen;
+            TvState.steppedAside = false;
+            TvState.leaving = false;
+        }
+
+        function exit(): void {
+            TvState.exit();
+        }
+
+        // Send a navigation action, as the controller would: up down left right accept
+        // back options details x prevTab nextTab homeTap homeHold.
+        function nav(action: string): void {
+            Input.send(action, false);
+        }
+    }
+
+    PanelWindow {
+        id: win
+
+        screen: shell.target
+        visible: shell.target !== null && !TvState.steppedAside
+        color: "black"
+
+        anchors {
+            top: true
+            bottom: true
+            left: true
+            right: true
+        }
+
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "caelestia-tv"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+        TvRoot {
+            anchors.fill: parent
+        }
+    }
+}

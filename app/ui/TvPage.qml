@@ -1,0 +1,98 @@
+import QtQuick
+import qs.services
+import qs.components
+
+// A full-screen page over the tabs (details, settings, search ...). It slides and fades
+// in, and out again on dismiss(). B goes back unless nav() handles it.
+FocusScope {
+    id: root
+
+    property real pixelScale: 1
+    property string backdrop: ""
+    property string scrim: "page"
+    property var hints: [{ button: "accept", label: qsTr("Select") }, { button: "back", label: qsTr("Back") }]
+    property bool leaving: false
+
+    signal closed
+
+    // Return true when the action was handled; B (back) closes the page otherwise.
+    function nav(a: string): bool {
+        return false;
+    }
+
+    function dismiss(): void {
+        if (root.leaving)
+            return;
+        root.leaving = true;
+        root.opacity = 0;
+        shift.x = 60;
+        destroyTimer.start();
+    }
+
+    width: 1920
+    height: 1080
+    opacity: 0
+
+    Component.onCompleted: {
+        opacity = 1;
+        shift.x = 0;
+    }
+
+    transform: Translate {
+        id: shift
+
+        x: 60
+
+        Behavior on x {
+            Anim {
+                type: Anim.DefaultSpatial
+            }
+        }
+    }
+
+    Behavior on opacity {
+        NumberAnimation {
+            duration: 260
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Timer {
+        id: destroyTimer
+
+        interval: 300
+        onTriggered: root.destroy()
+    }
+
+    // "B  Back to ..." in the top left.
+    property string backLabel: qsTr("Back")
+
+    Row {
+        x: 96
+        y: 48
+        spacing: 12
+        z: 10
+
+        ButtonGlyph {
+            anchors.verticalCenter: parent.verticalCenter
+            button: "back"
+            filled: false
+            size: 30
+            tint: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+        }
+
+        TText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.backLabel
+            font.pixelSize: 19
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+        }
+
+        MouseArea {
+            width: 200
+            height: 30
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.closed()
+        }
+    }
+}

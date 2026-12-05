@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Window placement and tracking for Caelestia TV Mode.
+
+Loads a small KWin script (helpers/kwin-tv.js) that asks this process about every new
+window. While TV mode has just launched something ("armed"), matching windows are moved
+to the TV output (and made fullscreen for apps), and TV mode is told when the last of
+them closes, so it can come back. Windows that have nothing to do with the launch,
+for example on another monitor, are never touched.
+
+stdin, one JSON object per line:
+  {"cmd": "output", "name": "HDMI-A-1"}
+  {"cmd": "arm", "title": "...", "steamAppId": 123, "cls": "firefox", "pid": 4242,
+   "fullscreen": false, "seconds": 120}
+  {"cmd": "disarm"}
+
+stdout, one JSON object per line:
+  {"e": "ready"} | {"e": "placed", "id", "cls", "caption", "tracked"}
+  {"e": "closed", "id", "tracked"} | {"e": "timeout"} | {"e": "error", "msg"}
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVICE = f"org.caelestia.TvMode.p{os.getpid()}"
+PATH = "/org/caelestia/TvMode"
+IFACE = "org.caelestia.TvMode"
+SCRIPT_NAME = f"caelestia-tv-mode-{os.getpid()}"
+IGNORED = {"quickshell", "org.quickshell", "plasmashell", "org.kde.plasmashell", "krunner",
+           "org.kde.krunner", "kwin", "kwin_wayland", "xwaylandvideobridge", "org.kde.polkit-kde-authentication-agent-1"}
+
+XML = f"""
+<node>
+  <interface name="{IFACE}">
+    <method name="Place">
+      <arg type="s" name="id" direction="in"/>
+      <arg type="i" name="pid" direction="in"/>
+      <arg type="s" name="cls" direction="in"/>
+      <arg type="s" name="caption" direction="in"/>
+      <arg type="b" name="move" direction="out"/>
+      <arg type="s" name="output" direction="out"/>
+      <arg type="b" name="fullscreen" direction="out"/>
+    </method>
+    <method name="Closed">
+      <arg type="s" name="id" direction="in"/>
+    </method>
+  </interface>
+</node>
+"""
+
+state = {
+    "output": "",
+    "arm": None,        # dict while armed
+    "armed_until": 0.0,
+    "tracked": {},      # window id -> cls
+    "script_id": None,
+}
+
+
+def emit(obj):
+    try:
+        sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError:
+        cleanup()
+        os._exit(0)
+
+
+def environ_of(pid):
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            return dict(x.split(b"=", 1) for x in f.read().split(b"\0") if b"=" in x)
+    except OSError:
+        return {}
+
+
+def descends_from(pid, root):
+    seen = 0
+    while pid and pid > 1 and seen < 64:
+        if pid == root:
+            return True
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                stat = f.read()
+            pid = int(stat[stat.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        seen += 1
+    return False
+
+
+def matches(pid, cls):
+    arm = state["arm"]
+    if not arm or time.monotonic() > state["armed_until"]:
+        return False
+    lcls = (cls or "").lower()
+    if lcls in IGNORED:
+        return False
+    app = arm.get("steamAppId")
+    if app:
+        if lcls == f"steam_app_{app}":
+            return True
+        env = environ_of(pid)
+        if env.get(b"SteamAppId") == str(app).encode() or env.get(b"SteamGameId") == str(app).encode():
+            return True
+        # Steam's own windows ("Steam", the update/launch dialogs) are not the game.
+        return False
+    if arm.get("pid") and descends_from(pid, int(arm["pid"])):
+        return True
+    want = (arm.get("cls") or "").lower()
+    if want and (lcls == want or lcls.endswith("." + want) or want.endswith("." + lcls)):
+        return True
+    # Anything else that appears right after a launch with nothing more specific to go by.
+    return arm.get("loose", False)
+
+
+def on_call(_conn, _sender, _path, _iface, method, params, invocation):
+    if method == "Place":
+        wid, pid, cls, caption = params.unpack()
+        ok = matches(pid, cls) and state["output"] != ""
+        if ok:
+            state["tracked"][wid] = cls
+            # The game is here: no need to keep waiting for it.
+            state["armed_until"] = max(state["armed_until"], time.monotonic() + 20)
+            emit({"e": "placed", "id": wid, "cls": cls, "caption": caption, "tracked": len(state["tracked"])})
+        full = bool(ok and state["arm"] and state["arm"].get("fullscreen"))
+        invocation.return_value(GLib.Variant("(bsb)", (ok, state["output"], full)))
+    elif method == "Closed":
+        (wid,) = params.unpack()
+        if state["tracked"].pop(wid, None) is not None:
+            emit({"e": "closed", "id": wid, "tracked": len(state["tracked"])})
+        invocation.return_value(None)
+    else:
+        invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
+
+
+def kwin(method, *args, path="/Scripting", iface="org.kde.kwin.Scripting"):
+    cmd = ["gdbus", "call", "--session", "-d", "org.kde.KWin", "-o", path, "-m", f"{iface}.{method}", *args]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def load_script():
+    with open(os.path.join(HERE, "kwin-tv.js"), encoding="utf-8") as f:
+        src = f.read().replace("%SERVICE%", SERVICE)
+    tmp = os.path.join(tempfile.gettempdir(), f"{SCRIPT_NAME}.js")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(src)
+    kwin("unloadScript", SCRIPT_NAME)
+    out = kwin("loadScript", tmp, SCRIPT_NAME)
+    if not out:
+        emit({"e": "error", "msg": "KWin did not load the window script"})
+        return
+    try:
+        sid = int(out.strip("()").split()[-1].rstrip(","))
+    except ValueError:
+        sid = -1
+    state["script_id"] = sid
+    # A loaded script only runs once asked to.
+    if sid < 0 or kwin("run", path=f"/Scripting/Script{sid}", iface="org.kde.kwin.Script") is None:
+        kwin("start")
+    emit({"e": "ready"})
+
+
+def cleanup():
+    try:
+        kwin("unloadScript", SCRIPT_NAME)
+    except Exception:
+        pass
+    try:
+        os.unlink(os.path.join(tempfile.gettempdir(), f"{SCRIPT_NAME}.js"))
+    except OSError:
+        pass
+
+
+_buf = bytearray()
+
+
+def on_stdin(*_):
+    # Raw reads: one read can carry several commands.
+    try:
+        data = os.read(sys.stdin.fileno(), 65536)
+    except OSError:
+        data = b""
+    if not data:
+        cleanup()
+        loop.quit()
+        return False
+    _buf.extend(data)
+    while b"\n" in _buf:
+        i = _buf.index(b"\n")
+        line = bytes(_buf[:i])
+        del _buf[: i + 1]
+        handle(line)
+    return True
+
+
+def handle(line):
+    try:
+        m = json.loads(line)
+    except ValueError:
+        return
+    cmd = m.get("cmd")
+    if cmd == "output":
+        state["output"] = m.get("name", "")
+    elif cmd == "arm":
+        state["arm"] = m
+        state["armed_until"] = time.monotonic() + float(m.get("seconds", 120))
+        state["tracked"] = {}
+    elif cmd == "disarm":
+        state["arm"] = None
+        state["tracked"] = {}
+
+
+def tick():
+    # Nothing showed up in time: let TV mode come back.
+    if state["arm"] and not state["tracked"] and time.monotonic() > state["armed_until"]:
+        state["arm"] = None
+        emit({"e": "timeout"})
+    return True
+
+
+def main():
+    global loop
+    try:
+        import ctypes
+        import ctypes.util
+        ctypes.CDLL(ctypes.util.find_library("c")).prctl(1, signal.SIGTERM)
+    except Exception:
+        pass
+
+    loop = GLib.MainLoop()
+    node = Gio.DBusNodeInfo.new_for_xml(XML)
+
+    def on_bus(conn, _name):
+        conn.register_object(PATH, node.interfaces[0], on_call, None, None)
+
+    def on_name(_conn, _name):
+        load_script()
+
+    Gio.bus_own_name(Gio.BusType.SESSION, SERVICE, Gio.BusNameOwnerFlags.NONE, on_bus, on_name, None)
+    GLib.io_add_watch(GLib.IOChannel.unix_new(sys.stdin.fileno()), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, on_stdin)
+    GLib.timeout_add_seconds(2, tick)
+    def stop(*_):
+        cleanup()
+        loop.quit()
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    loop.run()
+
+
+if __name__ == "__main__":
+    main()

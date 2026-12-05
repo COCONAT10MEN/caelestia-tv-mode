@@ -1,0 +1,229 @@
+import QtQuick
+import QtQuick.Effects
+import Quickshell.Widgets
+import qs.services
+import qs.components
+
+// A library tile: 2:3 cover (or 16:9 with `wide`), optional badge and progress bar.
+// Focused, it grows to 1.1 with a springy ease and gets the focus ring.
+Item {
+    id: root
+
+    property string title
+    property string cover
+    property string badge
+    property string tag
+    property real progress: 0
+    property bool focused
+    property bool showTitle: cover === "" || coverImg.status === Image.Error
+    property bool dashed            // the "Add ..." tile
+    property string addIcon: "add"
+    property real radius: width >= 200 ? 24 : 20
+    property real pixelScale: 1
+
+    signal clicked
+    signal hovered
+
+    // A stable colour pair from the title, for tiles without artwork.
+    readonly property var art: {
+        let h = 0;
+        for (let i = 0; i < title.length; i++)
+            h = (h * 31 + title.charCodeAt(i)) >>> 0;
+        const hue = (h % 360) / 360;
+        return [Qt.hsla(hue, 0.62, 0.55, 1), Qt.hsla((hue + 0.12) % 1, 0.55, 0.22, 1)];
+    }
+
+    z: focused ? 2 : 0
+    scale: focused ? 1.1 : 1
+
+    Behavior on scale {
+        Anim {
+            type: Anim.FastSpatial
+        }
+    }
+
+    // Shadow.
+    RectangularShadow {
+        anchors.fill: parent
+        visible: !root.dashed
+        radius: root.radius
+        offset.y: root.focused ? 30 : 10
+        blur: root.focused ? 60 : 30
+        spread: 0
+        color: Qt.rgba(0, 0, 0, root.focused ? 0.65 : 0.4)
+
+        Behavior on offset.y {
+            NumberAnimation {
+                duration: 280
+            }
+        }
+        Behavior on blur {
+            NumberAnimation {
+                duration: 280
+            }
+        }
+    }
+
+    ClippingRectangle {
+        anchors.fill: parent
+        radius: root.radius
+        visible: !root.dashed
+        color: "transparent"
+
+        Rectangle {
+            anchors.fill: parent
+            rotation: 0
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: root.art[0]
+                }
+                GradientStop {
+                    position: 0.6
+                    color: root.art[1]
+                }
+                GradientStop {
+                    position: 1
+                    color: "#0b0c14"
+                }
+            }
+        }
+
+        Image {
+            id: coverImg
+
+            anchors.fill: parent
+            source: root.cover ? (root.cover.startsWith("/") ? "file://" + root.cover : root.cover) : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            smooth: true
+            mipmap: true
+            sourceSize.width: Math.round(root.width * 1.1 * root.pixelScale)
+            opacity: status === Image.Ready ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 250
+                }
+            }
+        }
+
+        // Keeps the title readable over artwork.
+        Rectangle {
+            anchors.fill: parent
+            visible: root.showTitle || root.progress > 0
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.5
+                    color: "transparent"
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.rgba(0, 0, 0, root.showTitle ? 0.55 : 0.35)
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.badge !== "" || root.tag !== ""
+            x: root.tag ? 16 : 12
+            y: root.tag ? 14 : 12
+            width: badgeText.implicitWidth + 18
+            height: badgeText.implicitHeight + 10
+            radius: height / 2
+            color: Qt.rgba(0, 0, 0, 0.45)
+
+            TText {
+                id: badgeText
+
+                anchors.centerIn: parent
+                text: (root.tag || root.badge).toUpperCase()
+                font.pixelSize: 11
+                font.weight: 700
+                font.letterSpacing: 1.3
+                color: "white"
+            }
+        }
+
+        TText {
+            visible: root.showTitle
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 16
+            anchors.bottomMargin: root.progress > 0 ? 24 : (root.width > root.height ? 14 : 16)
+            text: root.title
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            font.pixelSize: root.width >= 200 ? 22 : (root.width > root.height ? 20 : 19)
+            font.weight: 700
+            font.letterSpacing: -0.2
+            lineHeight: 1.1
+            color: "white"
+        }
+
+        Rectangle {
+            visible: root.progress > 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 16
+            anchors.bottomMargin: 12
+            height: 5
+            radius: 3
+            color: Qt.rgba(1, 1, 1, 0.3)
+
+            Rectangle {
+                width: parent.width * Math.max(0, Math.min(1, root.progress))
+                height: parent.height
+                radius: 3
+                color: "white"
+            }
+        }
+    }
+
+    // The dashed "Add" tile.
+    Item {
+        anchors.fill: parent
+        visible: root.dashed
+
+        DashedBorder {
+            anchors.fill: parent
+            radius: root.radius
+            color: Qt.alpha(Colours.palette.m3onSurface, root.focused ? 0.7 : 0.35)
+        }
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 12
+
+            Symbol {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: root.addIcon
+                size: 40
+                weight: 400
+            }
+
+            TText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: root.title
+                font.pixelSize: root.width > root.height ? 19 : 20
+                font.weight: 500
+            }
+        }
+    }
+
+    FocusRing {
+        anchors.fill: parent
+        radius: root.radius + 4
+        shown: root.focused
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onEntered: root.hovered()
+        onClicked: root.clicked()
+    }
+}
