@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.1.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.1.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -38,6 +38,8 @@ or a mouse, and it shows your games, movies, shows and apps.
   you can pin apps to Home or hide them on the TV. Apps open full screen on the TV.
 - **Search** across games, movies, shows and apps with an on-screen keyboard (or a
   real one), and **Settings** you can change from the couch.
+- **Its own logo:** Caelestia's logo with a TV in the badge where the KDE mark usually
+  is (drawn over Caelestia's logo, which itself is left untouched).
 - **Colours that follow the artwork:** the whole screen takes its colours from whatever is
   in focus, using Caelestia's own colour engine.
 - **Made for a controller:** Xbox, PlayStation, Switch and most other pads, with the

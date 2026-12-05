@@ -113,6 +113,12 @@ Item {
                 active: root.started
 
                 sourceComponent: AnimatedLogo {}
+                // A TV in the badge instead of the KDE mark.
+                onLoaded: bootBadge.logo = item
+            }
+
+            TvBadge {
+                id: bootBadge
             }
         }
 

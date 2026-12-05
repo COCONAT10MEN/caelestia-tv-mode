@@ -87,9 +87,16 @@ Item {
         spacing: 14
 
         Logo {
+            id: logo
+
             width: 40
             height: 40
             anchors.verticalCenter: parent.verticalCenter
+
+            // A TV in the badge instead of the KDE mark.
+            TvBadge {
+                logo: logo
+            }
         }
 
         TText {
