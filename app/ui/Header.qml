@@ -86,16 +86,26 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
 
-        Logo {
-            id: logo
-
+        // Drawn at 4x and scaled down, so the small logo's curves come out smooth
+        // instead of stair-stepped.
+        Item {
             width: 40
             height: 40
             anchors.verticalCenter: parent.verticalCenter
+            layer.enabled: true
+            layer.smooth: true
+            layer.mipmap: true
+            layer.textureSize: Qt.size(Math.ceil(160 * TvState.pixelScale), Math.ceil(160 * TvState.pixelScale))
 
-            // A TV in the badge instead of the KDE mark.
-            TvBadge {
-                logo: logo
+            Logo {
+                id: logo
+
+                anchors.fill: parent
+
+                // A TV in the badge instead of the KDE mark.
+                TvBadge {
+                    logo: logo
+                }
             }
         }
 
@@ -182,9 +192,21 @@ Item {
 
                         TText {
                             anchors.verticalCenter: parent.verticalCenter
+                            // Room for the bold label either way, so the tabs never shift.
+                            width: boldLabel.advanceWidth
+                            horizontalAlignment: Text.AlignHCenter
                             text: tab.modelData.label
                             font.pixelSize: 20
                             font.weight: tab.current ? 600 : 500
+
+                            TextMetrics {
+                                id: boldLabel
+
+                                font.family: "Rubik"
+                                font.pixelSize: 20
+                                font.weight: 600
+                                text: tab.modelData.label
+                            }
                             color: tab.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
                         }
                     }

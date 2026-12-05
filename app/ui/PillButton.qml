@@ -18,6 +18,14 @@ Item {
 
     implicitWidth: row.implicitWidth + (button || icon ? 54 : 56)
     implicitHeight: fontSize * 2.9
+    // A new label (Play -> Resume) glides to its width instead of jumping.
+    width: implicitWidth
+
+    Behavior on width {
+        Anim {
+            type: Anim.FastSpatial
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -63,6 +71,7 @@ Item {
 
         TText {
             anchors.verticalCenter: parent.verticalCenter
+            animate: true
             text: root.text
             font.pixelSize: root.fontSize
             font.weight: root.primary ? 600 : 500

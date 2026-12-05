@@ -15,6 +15,13 @@ Rectangle {
     implicitWidth: label.implicitWidth + 28
     implicitHeight: label.implicitHeight + 14
     radius: height / 2
+    width: implicitWidth
+
+    Behavior on width {
+        Anim {
+            type: Anim.FastSpatial
+        }
+    }
     color: accent ? Colours.palette.m3primaryContainer : selected ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.1)
 
     Behavior on color {
@@ -25,6 +32,7 @@ Rectangle {
         id: label
 
         anchors.centerIn: parent
+        animate: true
         text: root.text.toUpperCase()
         font.pixelSize: root.fontSize
         font.weight: 600

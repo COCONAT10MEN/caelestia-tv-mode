@@ -30,6 +30,14 @@ Column {
     width: 860
     spacing: titleSize > 85 ? 20 : 16
 
+    // When the details or description change length, everything below glides.
+    move: Transition {
+        Anim {
+            properties: "y"
+            type: Anim.DefaultSpatial
+        }
+    }
+
     Row {
         spacing: 10
         visible: root.kind !== "" || root.source !== ""
@@ -50,6 +58,7 @@ Column {
 
     TText {
         width: parent.width
+        animate: true
         text: root.title
         font.pixelSize: root.titleSize
         font.weight: 700
@@ -63,6 +72,7 @@ Column {
     TText {
         width: parent.width
         visible: text !== ""
+        animate: true
         text: root.meta
         font.pixelSize: root.metaSize
         color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
@@ -71,6 +81,7 @@ Column {
     TText {
         width: Math.min(parent.width, 720)
         visible: text !== ""
+        animate: true
         text: root.description
         font.pixelSize: 22
         lineHeight: 1.45

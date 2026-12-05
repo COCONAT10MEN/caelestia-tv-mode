@@ -311,6 +311,7 @@ Item {
             TText {
                 width: parent.width
                 elide: Text.ElideRight
+                animate: true
                 text: root.focused?.title ?? ""
                 font.pixelSize: 30
                 font.weight: 700
@@ -319,6 +320,7 @@ Item {
             TText {
                 width: parent.width
                 elide: Text.ElideRight
+                animate: true
                 text: root.focused ? [root.focused.categoryLabel, root.focused.fromLabel].concat(root.focused.favourite ? [qsTr("Favorite")] : []).concat(root.focused.pinned ? [qsTr("Pinned to Home")] : []).join(" · ") : ""
                 font.pixelSize: 17
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.72)
@@ -342,6 +344,7 @@ Item {
                 id: ctrlText
 
                 anchors.centerIn: parent
+                animate: true
                 text: root.focused?.controllerLabel ?? ""
                 font.pixelSize: 16
                 font.weight: 600
@@ -576,6 +579,7 @@ Item {
                 bottomPadding: 8
                 width: parent.width
                 elide: Text.ElideRight
+                animate: true
                 text: root.focused?.title ?? ""
                 font.pixelSize: 18
                 font.weight: 600

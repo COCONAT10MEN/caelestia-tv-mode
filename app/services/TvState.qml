@@ -29,6 +29,14 @@ Singleton {
 
     // The output TV mode is on, and how it reads on the boot line.
     property string screenName: ""
+
+    // How the 1920 x 1080 layout maps to the screen (TvRoot keeps these current).
+    // At exactly 1:1 text is drawn natively, hinted to the pixel grid like the desktop
+    // shell; on a scaled-up layout (a 4K TV at 100 %) it is drawn as curves instead,
+    // which stay sharp at any scale.
+    property real uiScale: 1
+    property real pixelScale: 1
+    readonly property bool crispText: Math.abs(uiScale - 1) < 0.001
     property string modeText: ""
 
     readonly property string userName: {

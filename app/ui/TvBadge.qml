@@ -12,8 +12,9 @@ QtObject {
     property Item logo
     property Item tv: null
 
-    // Drawn in the KDE mark's 64 x 64 box, centred in the badge's circle.
-    readonly property string path: "M18,17 L46,17 Q50,17 50,21 L50,39 Q50,43 46,43 L18,43 Q14,43 14,39 L14,21 Q14,17 18,17 Z M21.5,22 L42.5,22 Q45,22 45,24.5 L45,35.5 Q45,38 42.5,38 L21.5,38 Q19,38 19,35.5 L19,24.5 Q19,22 21.5,22 Z M25,43 L39,43 L39,46 Q39,47.5 37.5,47.5 L26.5,47.5 Q25,47.5 25,46 Z"
+    // Drawn in the KDE mark's 64 x 64 box, centred in the badge's circle. One outline
+    // (body and stand together) plus the screen cut out: no shared edges, so no seams.
+    readonly property string path: "M18,17 L46,17 Q50,17 50,21 L50,39 Q50,43 46,43 L39,43 L39,46 Q39,47.5 37.5,47.5 L26.5,47.5 Q25,47.5 25,46 L25,43 L18,43 Q14,43 14,39 L14,21 Q14,17 18,17 Z M21.5,22 L42.5,22 Q45,22 45,24.5 L45,35.5 Q45,38 42.5,38 L21.5,38 Q19,38 19,35.5 L19,24.5 Q19,22 21.5,22 Z"
 
     readonly property Component shape: Component {
         Shape {
@@ -66,5 +67,9 @@ QtObject {
         });
         if (root.tv)
             mark.visible = false;
+        // The logo's third star sits under the badge with just its tip poking past the
+        // edge; on a big logo that tip shows as a stray sliver, so it goes.
+        if (root.logo.star3 !== undefined)
+            root.logo.star3.visible = false;
     }
 }

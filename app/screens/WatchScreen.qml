@@ -403,6 +403,7 @@ Item {
 
         TText {
             width: parent.width
+            animate: true
             text: root.focused?.title ?? ""
             font.pixelSize: 48
             font.weight: 700
@@ -415,6 +416,7 @@ Item {
         TText {
             width: parent.width
             visible: text !== ""
+            animate: true
             text: root.focused?.meta ?? ""
             font.pixelSize: 20
             color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
@@ -423,6 +425,7 @@ Item {
         TText {
             width: parent.width
             visible: text !== ""
+            animate: true
             text: root.focused?.description ?? ""
             font.pixelSize: 19
             lineHeight: 1.4

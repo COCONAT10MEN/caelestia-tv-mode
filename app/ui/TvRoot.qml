@@ -5,8 +5,8 @@ import qs.components
 import qs.screens
 
 // Everything on the TV. Laid out at 1920x1080 and scaled to the output (4K included);
-// text is drawn as curves and images are loaded at the real pixel size, so nothing
-// blurs. Every action from the controller, keyboard or mouse comes through dispatch().
+// text is pixel-sharp at 1080p and drawn as curves when scaled up, and images are
+// loaded at the real pixel size, so nothing blurs. Every action from the controller, keyboard or mouse comes through dispatch().
 FocusScope {
     id: root
 
@@ -20,6 +20,18 @@ FocusScope {
     readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || pageCovers) ? (topPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
+
+    Binding {
+        target: TvState
+        property: "uiScale"
+        value: root.s
+    }
+
+    Binding {
+        target: TvState
+        property: "pixelScale"
+        value: root.pixelScale
+    }
 
     onBackdropChanged: Colours.accentFrom(backdrop, false)
 

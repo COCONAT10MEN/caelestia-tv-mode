@@ -1,5 +1,6 @@
 import QtQuick
 import qs.services
+import qs.components
 import qs.ui
 
 // Home: a full-screen backdrop of the focused item, its hero section, and "Continue":
@@ -55,6 +56,12 @@ Item {
         x: 96
         // The mockup's 236, moved up only if a long description would reach the row.
         y: Math.min(236, 610 - height)
+
+        Behavior on y {
+            Anim {
+                type: Anim.DefaultSpatial
+            }
+        }
         width: 860
         descriptionLines: 2
         visible: root.items.length > 0 || row.current >= root.items.length
