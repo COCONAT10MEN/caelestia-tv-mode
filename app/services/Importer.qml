@@ -159,14 +159,14 @@ Singleton {
 
     // ---------------------------------------------------------------- folders
 
-    // Not while a video plays (reading files and making thumbnails could make it stutter):
-    // it runs when the video closes instead.
+    // Not while a video or a game runs (reading files and making thumbnails could make
+    // it stutter): it runs when TV mode is back instead.
     property bool autoPending: false
 
     function autoScan(): void {
         if (root.autoScanning || !root.pluginDir || !Media.loaded)
             return;
-        if (Player.running) {
+        if (Player.running || TvState.steppedAside) {
             root.autoPending = true;
             return;
         }
@@ -233,7 +233,7 @@ Singleton {
     }
 
     function repairNext(): void {
-        if (repairScan.running || repairFinalize.running || root.autoScanning || Player.running || !Media.loaded)
+        if (repairScan.running || repairFinalize.running || root.autoScanning || Player.running || TvState.steppedAside || !Media.loaded)
             return;
         const show = Media.items.find(m => !root.repaired.includes(m.id) && root.needsRepair(m));
         if (!show)
@@ -477,10 +477,10 @@ Singleton {
     }
 
     Connections {
-        target: Player
+        target: TvState
 
-        function onRunningChanged(): void {
-            if (!Player.running && (root.autoPending || Media.items.some(m => !root.repaired.includes(m.id) && root.needsRepair(m))))
+        function onSteppedAsideChanged(): void {
+            if (!TvState.steppedAside && !Player.running && (root.autoPending || Media.items.some(m => !root.repaired.includes(m.id) && root.needsRepair(m))))
                 startDelay.restart();
         }
     }

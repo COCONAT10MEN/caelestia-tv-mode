@@ -317,6 +317,18 @@ Singleton {
     // (episodes you already have keep their ids, so where you stopped is kept).
     function addEntry(entry: var): void {
         root.unignore(entry);
+        // A movie file that's already in the library (maybe from an older version, under
+        // another id) is updated in place, keeping where you stopped.
+        if (entry.kind === "movie" && entry.path) {
+            const same = root.items.find(m => m.kind === "movie" && m.path === entry.path);
+            if (same) {
+                entry = Object.assign({}, entry, { id: same.id, added: same.added ?? entry.added });
+                root.claim(entry, same.id);
+                root.put(entry);
+                root.added(entry);
+                return;
+            }
+        }
         const old = root.sameShow(entry);
         root.claim(entry, old?.id ?? entry.id);
         if (!old || entry.kind !== "show") {
