@@ -32,6 +32,8 @@ Item {
     property color m3onTertiaryContainer: pick("onTertiaryContainer", "#ffd7f2")
     property color m3error: pick("error", "#ffb4ab")
     property color m3onError: pick("onError", "#690005")
+    property color m3errorContainer: pick("errorContainer", "#93000a")
+    property color m3onErrorContainer: pick("onErrorContainer", "#ffdad6")
     property color m3surface: pick("surface", "#121318")
     property color m3onSurface: pick("onSurface", "#e4e1e9")
     property color m3surfaceVariant: pick("surfaceVariant", "#46464f")
@@ -66,6 +68,8 @@ Item {
     Behavior on m3tertiaryContainer { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
     Behavior on m3onTertiaryContainer { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
     Behavior on m3error { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
+    Behavior on m3errorContainer { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
+    Behavior on m3onErrorContainer { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
     Behavior on m3onError { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
     Behavior on m3surface { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }
     Behavior on m3onSurface { enabled: root.animate; ColorAnimation { duration: root.fadeMs; easing.type: Easing.InOutCubic } }

@@ -16,7 +16,21 @@ TvPage {
     // -1 while on the quick places row
     property int place: -1
 
+    // Shown as the page title instead of the default.
+    property string title: ""
+    property bool didPick: false
+
     signal picked(string path)
+    // Closed without choosing anything.
+    signal cancelled
+
+    Component.onDestruction: if (!root.didPick) root.cancelled()
+
+    function pick(path: string): void {
+        root.didPick = true;
+        root.picked(path);
+        root.dismiss();
+    }
 
     readonly property var videoExt: ["*.mkv", "*.mp4", "*.m4v", "*.avi", "*.mov", "*.webm", "*.wmv", "*.flv", "*.ts", "*.m2ts", "*.mpg", "*.mpeg", "*.ogv"]
     readonly property var imageExt: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.avif"]
@@ -52,8 +66,7 @@ TvPage {
             root.folder = path;
             root.index = 0;
         } else {
-            root.picked(path);
-            root.dismiss();
+            root.pick(path);
         }
     }
 
@@ -124,10 +137,8 @@ TvPage {
             root.open(root.index);
             return true;
         case "x":
-            if (root.mode !== "image") {
-                root.picked(root.folder);
-                root.dismiss();
-            }
+            if (root.mode !== "image")
+                root.pick(root.folder);
             return true;
         case "back":
             return root.up();
@@ -162,7 +173,7 @@ TvPage {
         spacing: 10
 
         TText {
-            text: root.mode === "folder" ? qsTr("Choose a folder") : root.mode === "video" ? qsTr("Choose a video or a folder") : qsTr("Choose an image")
+            text: root.title || (root.mode === "folder" ? qsTr("Choose a folder") : root.mode === "video" ? qsTr("Choose a video or a folder") : qsTr("Choose an image"))
             font.pixelSize: 56
             font.weight: 700
             font.letterSpacing: -1.1
@@ -177,6 +188,19 @@ TvPage {
         }
     }
 
+    // "Use this folder", for the mouse (X on the controller).
+    PillButton {
+        x: 1920 - 96 - width
+        y: 132
+        visible: root.mode !== "image"
+        text: qsTr("Use this folder")
+        icon: ""
+        button: "x"
+        primary: true
+        fontSize: 20
+        onClicked: root.pick(root.folder)
+    }
+
     // Quick places
     Row {
         x: 96
@@ -186,13 +210,13 @@ TvPage {
         Repeater {
             id: places
 
-            model: [
+            model: (TvConfig.data.showsFolder ? [{ label: qsTr("TV shows"), path: TvConfig.data.showsFolder, icon: "live_tv" }] : []).concat(TvConfig.data.moviesFolder ? [{ label: qsTr("Movies"), path: TvConfig.data.moviesFolder, icon: "movie" }] : []).concat([
                 { label: qsTr("Home"), path: root.home, icon: "home" },
                 { label: qsTr("Videos"), path: root.home + "/Videos", icon: "movie" },
                 { label: qsTr("Downloads"), path: root.home + "/Downloads", icon: "download" },
                 { label: qsTr("Drives"), path: "/mnt", icon: "hard_drive" },
                 { label: qsTr("Media"), path: "/run/media/" + (Quickshell.env("USER") || ""), icon: "usb" }
-            ]
+            ])
 
             Chip {
                 required property var modelData

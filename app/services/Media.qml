@@ -9,7 +9,8 @@ import Quickshell.Io
 //                 backdrop, runtime, source: "local" | "link", path | url,
 //                 seasons: [{ number, episodes: [{ id, number, title, path | url,
 //                                                  source, thumb, runtime }] }] }] }
-// Entries are built by helpers/media.py; where you stopped lives in History.
+// Entries are built by helpers/scan.py (folders) and helpers/media.py (links); where
+// you stopped lives in History.
 Singleton {
     id: root
 
@@ -17,6 +18,11 @@ Singleton {
     readonly property string dir: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode"
 
     property var items: []
+    // Found in the Movies / TV shows folders but not sure enough to add by themselves:
+    // scan candidates waiting for you to check them (Watch → "Check new videos").
+    property var review: []
+    // Files you skipped or removed: never offered again.
+    property var ignored: []
     property bool loaded: false
     // Adds still being built: [{ title, kind }]
     property var pending: []
@@ -41,6 +47,37 @@ Singleton {
 
     function epLabel(e: var): string {
         return qsTr("S%1 · E%2").arg(e.season).arg(e.number);
+    }
+
+    // Every file already in the library (so a folder scan only offers what's new).
+    function knownPaths(): var {
+        const out = [];
+        for (const m of root.items) {
+            if (m.path)
+                out.push(m.path);
+            for (const e of root.episodes(m))
+                if (e.path)
+                    out.push(e.path);
+        }
+        for (const c of root.review) {
+            if (c.path)
+                out.push(c.path);
+            for (const s of c.seasons ?? [])
+                for (const e of s.episodes)
+                    out.push(e.path);
+        }
+        return out;
+    }
+
+    function normTitle(t: string): string {
+        return (t || "").toLowerCase().replace(/&/g, "and").replace(/\b(the|a|an)\b/g, "").replace(/[^a-z0-9]+/g, "");
+    }
+
+    // The show in the library a new entry belongs to: same TMDB show, or same name.
+    function sameShow(entry: var): var {
+        if (entry.kind !== "show")
+            return root.find(entry.id);
+        return root.items.find(m => m.kind === "show" && (m.id === entry.id || (entry.tmdb && m.tmdb === entry.tmdb) || root.normTitle(m.title) === root.normTitle(entry.title))) ?? null;
     }
 
     function sourceOf(x: var): string {
@@ -173,6 +210,7 @@ Singleton {
                         title: m.title,
                         subtitle: [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).join(" · "),
                         source: root.sourceOf(m),
+                        subs: m.subs ?? [],
                         start: fromStart || !h || h.watched ? 0 : (h.position ?? 0)
                     }],
                 index: 0
@@ -190,7 +228,8 @@ Singleton {
                     subtitle: qsTr("%1 · Season %2 · Episode %3").arg(m.title).arg(e.season).arg(e.number),
                     badge: qsTr("E%1").arg(e.number),
                     source: root.sourceOf(e),
-                    thumb: e.thumb ? "file://" + e.thumb : "",
+                    subs: e.subs ?? [],
+                    thumb: e.thumb ? (e.thumb.startsWith("/") ? "file://" + e.thumb : e.thumb) : "",
                     start: (k === i && fromStart) || !h || h.watched ? 0 : (h.position ?? 0)
                 };
             }),
@@ -210,32 +249,226 @@ Singleton {
     // New episodes into an existing show: same season numbers join, files and links
     // already there are skipped.
     function merge(showId: string, entry: var): void {
+        root.unignore(entry);
         const show = root.find(showId);
         if (!show) {
             root.put(entry);
             return;
         }
         const next = JSON.parse(JSON.stringify(show));
-        const have = new Set(root.episodes(next).map(e => e.path || e.url));
-        for (const s of entry.seasons ?? []) {
-            let target = next.seasons.find(x => x.number === s.number);
-            if (!target) {
-                target = { number: s.number, episodes: [] };
-                next.seasons.push(target);
-            }
+        const src = e => e.path || e.url;
+        const incoming = new Set();
+        for (const s of entry.seasons ?? [])
             for (const e of s.episodes)
-                if (!have.has(e.path || e.url))
-                    target.episodes.push(e);
-            target.episodes.sort((a, b) => a.number - b.number);
+                incoming.add(src(e));
+        // Episodes found again are placed where the new scan puts them (an older import
+        // may have numbered them wrong), keeping their ids so watch history stays. Ones
+        // you moved or renamed by hand stay as you left them.
+        const kept = {};
+        const handEdited = new Set();
+        for (const s of next.seasons) {
+            s.episodes = s.episodes.filter(e => {
+                if (!incoming.has(src(e)))
+                    return true;
+                if (e.edited) {
+                    handEdited.add(src(e));
+                    return true;
+                }
+                kept[src(e)] = e;
+                return false;
+            });
         }
+        const ids = new Set(root.episodes(next).map(e => e.id));
+        for (const s of entry.seasons ?? []) {
+            for (const e of s.episodes) {
+                if (handEdited.has(src(e)))
+                    continue;
+                let target = next.seasons.find(x => x.number === s.number);
+                if (!target) {
+                    target = { number: s.number, episodes: [] };
+                    next.seasons.push(target);
+                }
+                let id = kept[src(e)]?.id;
+                if (!id) {
+                    id = `${showId}:${s.number}:${e.number}`;
+                    for (let k = 2; ids.has(id); k++)
+                        id = `${showId}:${s.number}:${e.number}:${k}`;
+                }
+                ids.add(id);
+                target.episodes.push(Object.assign({}, e, { id: id }));
+            }
+        }
+        for (const s of next.seasons)
+            s.episodes.sort((a, b) => a.number - b.number);
+        next.seasons = next.seasons.filter(s => s.episodes.length);
+        // Fill in what the show was missing (an older entry made without TMDB).
+        for (const k of ["cover", "backdrop", "description", "tmdb", "year"])
+            if (!next[k] && entry[k])
+                next[k] = entry[k];
+        if (!(next.genres ?? []).length && (entry.genres ?? []).length)
+            next.genres = entry.genres;
         next.seasons.sort((a, b) => a.number - b.number);
         const list = root.items.map(m => m.id === showId ? next : m);
         root.items = list;
         save.restart();
     }
 
+    // Adds a finished entry, or folds a show's new episodes into the one already there
+    // (episodes you already have keep their ids, so where you stopped is kept).
+    function addEntry(entry: var): void {
+        root.unignore(entry);
+        const old = root.sameShow(entry);
+        root.claim(entry, old?.id ?? entry.id);
+        if (!old || entry.kind !== "show") {
+            root.put(entry);
+            root.added(entry);
+            return;
+        }
+        root.merge(old.id, entry);
+        root.added(root.find(old.id));
+    }
+
+    // A file now added as this entry leaves any other show it was filed under before
+    // (an older import may have put a movie in with a show's episodes).
+    function claim(entry: var, keepId: string): void {
+        const paths = new Set([entry.path].concat(root.episodes(entry).map(e => e.path)).filter(p => p));
+        if (!paths.size)
+            return;
+        let changed = false;
+        const list = root.items.map(m => {
+            if (m.kind !== "show" || m.id === keepId || !root.episodes(m).some(e => paths.has(e.path) && !e.edited))
+                return m;
+            changed = true;
+            const next = JSON.parse(JSON.stringify(m));
+            for (const s of next.seasons)
+                s.episodes = s.episodes.filter(e => !paths.has(e.path) || e.edited);
+            next.seasons = next.seasons.filter(s => s.episodes.length);
+            return next;
+        }).filter(m => m.kind !== "show" || m.seasons.length);
+        if (changed) {
+            root.items = list;
+            save.restart();
+        }
+    }
+
     function remove(id: string): void {
+        const m = root.find(id);
+        // Files in a Movies / TV shows folder would come straight back: remember them.
+        if (m)
+            root.ignore([m.path].concat(root.episodes(m).map(e => e.path)).filter(p => p && root.inAutoFolder(p)));
         root.items = root.items.filter(m => m.id !== id);
+        save.restart();
+    }
+
+    function inAutoFolder(p: string): bool {
+        const dirs = [TvConfig.data.moviesFolder, TvConfig.data.showsFolder].filter(d => d);
+        return dirs.some(d => p === d || p.startsWith(d.replace(/\/$/, "") + "/"));
+    }
+
+    // Added again by hand: the folders may pick these files up again too.
+    function unignore(entry: var): void {
+        if (!root.ignored.length)
+            return;
+        const paths = new Set([entry.path].concat(root.episodes(entry).map(e => e.path)).filter(p => p));
+        const left = root.ignored.filter(p => !paths.has(p));
+        if (left.length !== root.ignored.length) {
+            root.ignored = left;
+            save.restart();
+        }
+    }
+
+    function ignore(paths: var): void {
+        if (!paths.length)
+            return;
+        root.ignored = Array.from(new Set(root.ignored.concat(paths)));
+        save.restart();
+    }
+
+    // Edits from the Edit page: { title, year, description, cover, backdrop, ... }.
+    function update(id: string, fields: var): void {
+        root.items = root.items.map(m => m.id === id ? Object.assign({}, m, fields) : m);
+        save.restart();
+    }
+
+    // Replaces an entry with a rebuilt one (a new TMDB match), keeping its id and the
+    // ids of episodes it already had, so the watch history stays.
+    function replace(id: string, entry: var): void {
+        const old = root.find(id);
+        if (!old)
+            return;
+        const next = JSON.parse(JSON.stringify(entry));
+        next.id = old.id;
+        next.added = old.added ?? next.added;
+        if (next.kind === "show") {
+            const byPath = {};
+            for (const e of root.episodes(old))
+                byPath[e.path || e.url] = e.id;
+            for (const s of next.seasons)
+                for (const e of s.episodes)
+                    e.id = byPath[e.path || e.url] ?? `${old.id}:${s.number}:${e.number}`;
+        }
+        root.items = root.items.map(m => m.id === id ? next : m);
+        save.restart();
+    }
+
+    // Moves / renumbers / renames one episode. fields: { season, number, title }.
+    function editEpisode(showId: string, episodeId: string, fields: var): void {
+        const show = root.find(showId);
+        if (!show)
+            return;
+        const next = JSON.parse(JSON.stringify(show));
+        let ep = null;
+        for (const s of next.seasons) {
+            const i = s.episodes.findIndex(e => e.id === episodeId);
+            if (i >= 0) {
+                ep = s.episodes.splice(i, 1)[0];
+                if (fields.season === undefined)
+                    fields.season = s.number;
+                break;
+            }
+        }
+        if (!ep)
+            return;
+        if (fields.number !== undefined)
+            ep.number = Math.max(0, fields.number);
+        if (fields.title !== undefined)
+            ep.title = fields.title;
+        // A later scan of the folder leaves it where you put it.
+        ep.edited = true;
+        let target = next.seasons.find(s => s.number === fields.season);
+        if (!target) {
+            target = { number: Math.max(0, fields.season), episodes: [] };
+            next.seasons.push(target);
+        }
+        target.episodes.push(ep);
+        target.episodes.sort((a, b) => a.number - b.number);
+        next.seasons = next.seasons.filter(s => s.episodes.length).sort((a, b) => a.number - b.number);
+        root.items = root.items.map(m => m.id === showId ? next : m);
+        save.restart();
+    }
+
+    function removeEpisode(showId: string, episodeId: string): void {
+        const show = root.find(showId);
+        if (!show)
+            return;
+        const next = JSON.parse(JSON.stringify(show));
+        for (const s of next.seasons) {
+            const e = s.episodes.find(e => e.id === episodeId);
+            if (e && e.path && root.inAutoFolder(e.path))
+                root.ignore([e.path]);
+            s.episodes = s.episodes.filter(e => e.id !== episodeId);
+        }
+        next.seasons = next.seasons.filter(s => s.episodes.length);
+        if (!next.seasons.length) {
+            root.remove(showId);
+            return;
+        }
+        root.items = root.items.map(m => m.id === showId ? next : m);
+        save.restart();
+    }
+
+    function setReview(list: var): void {
+        root.review = list;
         save.restart();
     }
 
@@ -287,7 +520,7 @@ Singleton {
         interval: 300
         onTriggered: {
             Quickshell.execDetached(["mkdir", "-p", root.dir]);
-            file.setText(JSON.stringify({ items: root.items }, null, 1));
+            file.setText(JSON.stringify({ items: root.items, review: root.review, ignored: root.ignored }, null, 1));
         }
     }
 
@@ -302,6 +535,8 @@ Singleton {
             try {
                 const j = JSON.parse(text());
                 root.items = Array.isArray(j?.items) ? j.items : [];
+                root.review = Array.isArray(j?.review) ? j.review : [];
+                root.ignored = Array.isArray(j?.ignored) ? j.ignored : [];
             } catch (e) {}
             root.loaded = true;
         }

@@ -15,6 +15,8 @@ import qs.components
 import qs.components.controls
 import qs.services
 import qs.modules.nexus.common
+import qs.components.filedialog
+import qs.utils
 
 PageBase {
     id: root
@@ -44,8 +46,18 @@ PageBase {
             fetchArtwork: true,
             hiddenApps: [],
             appsFullscreen: true,
-            autoplayNext: true
+            autoplayNext: true,
+            showsFolder: "",
+            moviesFolder: ""
         })
+
+    function shortPath(p: string): string {
+        const home = Quickshell.env("HOME");
+        return p.startsWith(home + "/") ? "~" + p.substring(home.length) : p;
+    }
+
+    // Which folder setting the folder dialog is choosing for.
+    property string pickingFor: ""
 
     function get(key: string): var {
         const v = root.cfg[key];
@@ -105,6 +117,15 @@ PageBase {
     // Non-visual helpers: PageBase only takes items as children.
     Item {
         visible: false
+
+        FileDialog {
+            id: folderDialog
+
+            selectFolder: true
+            title: root.pickingFor === "moviesFolder" ? qsTr("Choose the movies folder") : qsTr("Choose the TV shows folder")
+            cwd: Paths.cwdSegments(root.get(root.pickingFor || "showsFolder"))
+            onAccepted: path => root.set(root.pickingFor, path.replace(/^file:\/\//, "").replace(/\/+$/, ""))
+        }
 
 
         FileView {
@@ -353,9 +374,53 @@ PageBase {
             text: qsTr("Watch")
         }
 
-        ToggleRow {
+        RowButton {
             Layout.fillWidth: true
             first: true
+            icon: "live_tv"
+            trailingIcon: "folder_open"
+            text: qsTr("TV shows folder")
+            subtext: root.get("showsFolder") ? root.shortPath(root.get("showsFolder")) : qsTr("Not set. New shows put in this folder show up in TV mode by themselves.")
+            onClicked: {
+                root.pickingFor = "showsFolder";
+                folderDialog.open();
+            }
+        }
+
+        RowButton {
+            Layout.fillWidth: true
+            icon: "movie"
+            trailingIcon: "folder_open"
+            text: qsTr("Movies folder")
+            subtext: root.get("moviesFolder") ? root.shortPath(root.get("moviesFolder")) : qsTr("Not set. New movies put in this folder show up in TV mode by themselves.")
+            onClicked: {
+                root.pickingFor = "moviesFolder";
+                folderDialog.open();
+            }
+        }
+
+        RowButton {
+            Layout.fillWidth: true
+            visible: root.get("showsFolder") !== "" || root.get("moviesFolder") !== ""
+            icon: "folder_off"
+            text: qsTr("Stop using these folders")
+            subtext: qsTr("What's already in the library stays")
+            onClicked: {
+                root.set("showsFolder", "");
+                root.set("moviesFolder", "");
+            }
+        }
+
+        InfoRow {
+            Layout.fillWidth: true
+            icon: "fact_check"
+            wrapSubtext: true
+            label: qsTr("How new videos are added")
+            subtext: qsTr("When TV mode is open, it checks these folders. What it's sure about is added straight away; anything else waits in Watch → “New to check” so you can confirm it first.")
+        }
+
+        ToggleRow {
+            Layout.fillWidth: true
             text: qsTr("Play the next episode automatically")
             checked: root.get("autoplayNext")
             onToggled: root.set("autoplayNext", checked)
@@ -363,13 +428,28 @@ PageBase {
 
         TextFieldRow {
             Layout.fillWidth: true
-            last: true
             label: qsTr("TMDB API key")
             subtext: qsTr("Optional: posters, backdrops and episode names for movies and shows. Stays on this computer.")
             value: root.get("metadataKey")
             placeholderText: qsTr("Not set")
             field.echoMode: TextInput.Password
             onEditingFinished: v => root.set("metadataKey", v.trim())
+        }
+
+        // TMDB's terms ask for their logo and this notice wherever their data is used.
+        InfoRow {
+            Layout.fillWidth: true
+            last: true
+            wrapSubtext: true
+            label: qsTr("Movie and show details from TMDB")
+            subtext: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            leadingComponent: Image {
+                source: "file://" + root.pluginDir + "/app/assets/tmdb.svg"
+                width: 120
+                height: Math.round(120 * 35.52 / 273.42)
+                sourceSize.width: 240
+                fillMode: Image.PreserveAspectFit
+            }
         }
 
         SectionHeader {

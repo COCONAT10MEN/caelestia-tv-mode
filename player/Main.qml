@@ -80,9 +80,40 @@ Window {
     }
 
     function quit(): void {
+        if (curtain.closing)
+            return;
         report();
         Out.write(JSON.stringify({ e: "exit" }));
-        Qt.quit();
+        // Fade to black, then go: TV mode comes back from black behind it.
+        curtain.closing = true;
+        mpv.setProperty("pause", true);
+        quitTimer.start();
+    }
+
+    Timer {
+        id: quitTimer
+
+        interval: 320
+        onTriggered: Qt.quit()
+    }
+
+    // First frame on screen: tell TV mode it can step aside (it's black there too).
+    property bool announced: false
+
+    onFrameSwapped: {
+        if (!win.announced) {
+            win.announced = true;
+            Out.write(JSON.stringify({ e: "ready" }));
+            liftFallback.start();
+        }
+    }
+
+    // A slow start (a stream) still shows the overlay and the spinner after a moment.
+    Timer {
+        id: liftFallback
+
+        interval: 1600
+        onTriggered: curtain.lift()
     }
 
     function seekBy(sec: real): void {
@@ -183,6 +214,10 @@ Window {
         onFileLoaded: {
             win.loaded = true;
             win.buffering = false;
+            // Subtitle files found next to the video when it was added.
+            for (const sub of win.item?.subs ?? [])
+                mpv.command(["sub-add", String(sub), "auto"]);
+            curtain.lift();
         }
 
         onEndFile: reason => {
@@ -1046,6 +1081,32 @@ Window {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Black over everything while opening and closing, so the hand-over from and back
+    // to TV mode has no cut.
+    Rectangle {
+        id: curtain
+
+        property bool closing: false
+        property bool lifted: false
+
+        function lift(): void {
+            curtain.lifted = true;
+        }
+
+        anchors.fill: parent
+        z: 1000
+        color: "black"
+        opacity: closing || !lifted ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: curtain.closing ? 280 : 600
+                easing.type: curtain.closing ? Easing.InQuad : Easing.OutCubic
             }
         }
     }

@@ -53,6 +53,10 @@ Singleton {
             property string atlauncherDir: ""
             property list<string> libraryFolders: []
             property string metadataKey: ""
+            // Default folders: anything new in them is picked up by itself.
+            property string moviesFolder: ""
+            property string showsFolder: ""
+            property string lastImportFolder: ""
             property bool fetchArtwork: true
             property list<string> hiddenApps: []
             property list<string> pinnedApps: []

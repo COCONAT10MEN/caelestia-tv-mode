@@ -18,7 +18,7 @@ TvPage {
     property string confirm: ""
     readonly property bool typing: editing !== ""
 
-    signal browseFolder(var done)
+    signal browseFolder(var done, string start)
 
     readonly property var cfg: TvConfig.data
 
@@ -67,8 +67,13 @@ TvPage {
         action("rescan", Library.scanning ? qsTr("Looking for games…") : qsTr("Look for new games now"), "", "refresh");
 
         sec("watch", qsTr("Watch"));
+        action("showsFolder", qsTr("TV shows folder"), root.cfg.showsFolder ? root.cfg.showsFolder : qsTr("Not set. New shows in this folder appear by themselves."), "folder_open", { folderKey: "showsFolder" });
+        action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set. New movies in this folder appear by themselves."), "folder_open", { folderKey: "moviesFolder" });
+        if (root.cfg.showsFolder || root.cfg.moviesFolder)
+            action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
-        r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For posters and details when you add movies and shows"), value: root.cfg.metadataKey });
+        r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
+        r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
 
         sec("apps", qsTr("Apps"));
         toggle("appsFullscreen", qsTr("Open apps full screen"));
@@ -89,6 +94,10 @@ TvPage {
         { button: "x", label: qsTr("Delete") },
         { button: "options", label: qsTr("Done") },
         { button: "back", label: qsTr("Cancel") }
+    ] : root.current?.folderKey ? [
+        { button: "accept", label: qsTr("Choose folder") },
+        { button: "x", label: qsTr("Clear") },
+        { button: "back", label: qsTr("Back") }
     ] : root.current?.kind === "choice" ? [
         { button: "accept", label: qsTr("Change") },
         { button: "back", label: qsTr("Back") }
@@ -105,7 +114,7 @@ TvPage {
     onRowsChanged: if (index >= rows.length || rows[index]?.kind === "section") index = firstFrom(Math.min(index, rows.length - 1), -1)
 
     function selectable(r: var): bool {
-        return r && r.kind !== "section" && r.kind !== "info";
+        return r && r.kind !== "section" && r.kind !== "info" && r.kind !== "tmdb";
     }
 
     function firstFrom(i: int, dir: int): int {
@@ -165,9 +174,17 @@ TvPage {
             root.browseFolder(path => {
                 if (path && !root.cfg.libraryFolders.includes(path))
                     root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).concat([path]));
-            });
+            }, "");
         } else if (r.id === "rescan") {
             Library.rescan();
+        } else if (r.folderKey) {
+            const start = root.cfg[r.folderKey] || "";
+            root.browseFolder(path => {
+                if (path)
+                    root.setKey(r.folderKey, path.replace(/\/$/, ""));
+            }, start);
+        } else if (r.id === "autoScan") {
+            Importer.autoScan();
         } else if (r.id === "exit") {
             TvState.exit();
         } else if (r.folder !== undefined) {
@@ -233,6 +250,11 @@ TvPage {
         case "accept":
             root.run(root.current);
             return true;
+        case "x":
+            // Stop using a default folder.
+            if (root.current?.folderKey)
+                root.setKey(root.current.folderKey, "");
+            return true;
         }
         return false;
     }
@@ -286,7 +308,32 @@ TvPage {
             readonly property bool isSection: modelData.kind === "section"
 
             width: 1040
-            height: isSection ? (index === 0 ? 50 : 78) : 84
+            height: isSection ? (index === 0 ? 50 : 78) : modelData.kind === "tmdb" ? 96 : 84
+
+            // TMDB's notice and logo, as its terms ask.
+            Row {
+                visible: row.modelData.kind === "tmdb"
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 22
+
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: Qt.resolvedUrl("../assets/tmdb.svg")
+                    sourceSize.height: Math.ceil(22 * TvState.pixelScale)
+                    height: 22
+                    fillMode: Image.PreserveAspectFit
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 760
+                    wrapMode: Text.Wrap
+                    text: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    font.pixelSize: 16
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
+                }
+            }
 
             TText {
                 visible: row.isSection
@@ -301,7 +348,7 @@ TvPage {
             }
 
             Rectangle {
-                visible: !row.isSection
+                visible: !row.isSection && row.modelData.kind !== "tmdb"
                 anchors.fill: parent
                 anchors.topMargin: 3
                 anchors.bottomMargin: 3

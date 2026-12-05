@@ -52,7 +52,7 @@ ShellRoot {
     Timer {
         id: quitTimer
 
-        interval: 420
+        interval: 560
         onTriggered: Qt.quit()
     }
 
@@ -95,8 +95,11 @@ ShellRoot {
         id: win
 
         screen: shell.target
-        visible: shell.target !== null && !TvState.steppedAside
-        color: "black"
+        // Hidden for a game once it has faded out; for the video player as soon as the
+        // player is showing (black on black, so nothing flashes).
+        visible: shell.target !== null && (!TvState.steppedAside || (!Player.running && TvState.presence > 0.001))
+        // See-through, so TV mode fades in over the desktop and out to it.
+        color: "transparent"
 
         anchors {
             top: true

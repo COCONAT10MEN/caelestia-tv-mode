@@ -23,6 +23,11 @@ Singleton {
     property bool leaving: false
     // A game or app TV mode launched is running: the TV UI is hidden until it exits.
     property bool steppedAside: false
+    // Black over the whole UI: the hand-over to and from the video player.
+    property bool curtain: false
+    // How much of TV mode is on screen (0..1): it fades in over the desktop, out to a
+    // game or the desktop. The window is unmapped only once this reaches 0.
+    property real presence: 0
     property string runningTitle: ""
     // Full-screen pages over the tabs (details, show page, settings, player ...).
     property var pages: []

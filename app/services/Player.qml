@@ -28,6 +28,9 @@ Singleton {
         listFile.path = path;
         proc.command = [root.pluginDir + "/bin/tv-player", "run", TvState.screenName, path];
         root.waiting = true;
+        // TV mode fades to black first; the player opens black and fades its video in,
+        // so there's no cut between the two.
+        TvState.curtain = true;
         // Starts once the playlist is on disk (onSaved).
         listFile.setText(JSON.stringify(playlist));
         History.played(root.current.id);
@@ -51,9 +54,13 @@ Singleton {
                 return;
             root.waiting = false;
             proc.running = true;
-            TvState.steppedAside = true;
+            // Hidden when the player says its window is up; this is only a fallback.
+            handOver.restart();
         }
-        onSaveFailed: root.waiting = false
+        onSaveFailed: {
+            root.waiting = false;
+            TvState.curtain = false;
+        }
     }
 
     Process {
@@ -68,7 +75,10 @@ Singleton {
                 } catch (e) {
                     return;
                 }
-                if (m.e === "pos" && m.d > 0) {
+                if (m.e === "ready") {
+                    handOver.stop();
+                    TvState.steppedAside = true;
+                } else if (m.e === "pos" && m.d > 0) {
                     History.update(m.id, { position: m.t, duration: m.d, lastPlayed: Math.floor(Date.now() / 1000), watched: m.t / m.d > 0.95 });
                 } else if (m.e === "item") {
                     History.played(m.id);
@@ -78,9 +88,26 @@ Singleton {
             }
         }
         onExited: {
+            handOver.stop();
             root.current = null;
             Quickshell.execDetached(["sh", "-c", `rm -f '${root.runtime}'/playlist-*.json`]);
+            // Back under the curtain (the player faded to black), then lift it.
             TvState.steppedAside = false;
+            lift.restart();
         }
+    }
+
+    Timer {
+        id: handOver
+
+        interval: 6000
+        onTriggered: if (proc.running) TvState.steppedAside = true
+    }
+
+    Timer {
+        id: lift
+
+        interval: 140
+        onTriggered: TvState.curtain = false
     }
 }

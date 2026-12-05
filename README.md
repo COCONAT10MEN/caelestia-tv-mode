@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.2.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.3.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -24,11 +24,20 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **Games:** Steam (every library folder), ATLauncher instances and your own shortcuts,
   with covers, backdrops, play time and when you last played. Pick a game and TV mode
   steps aside. It comes back when the game closes.
-- **Watch:** movies and shows in one place, from video files, folders of episodes or
-  stream links (YouTube and anything else yt-dlp can open). Add them from the TV with
-  the controller, with posters and details fetched for you if you like. Shows get their
-  own page with seasons and episodes. TV mode remembers where you stopped, marks what
-  you've watched and plays the next episode by itself.
+- **Watch:** TV shows and movies, each on its own (never mixed), plus Continue watching.
+  Point it at a folder and it works out the rest: shows, seasons (including "Part 2"
+  continuing a season), episode numbers, and which files are movies. It then matches
+  everything with TMDB (if you add a key) and shows you what it found, with posters,
+  before anything is added. Each find says how sure it is (**Sure**, **Probably**,
+  **Not sure**) and why, and you can change the match, edit it or skip it.
+  Set a **TV shows folder** and a **Movies folder** and anything new put there shows up
+  by itself. Stream links (YouTube and anything else yt-dlp can open) work too.
+  TV mode remembers where you stopped, marks what you've watched and plays the next
+  episode by itself.
+- **Edit anything:** title, description, cover and backdrop of any movie, show, game or
+  app, a show's episodes (move, renumber, rename, remove), or a different TMDB match.
+  Games and apps are only changed in TV mode: Steam, ATLauncher and your desktop
+  launcher are never touched, and **Reset** undoes every edit.
 - **A proper TV player:** a full-screen player built on mpv with a seek bar, ±10 s,
   previous/next, subtitles, audio tracks, speed, **Skip intro** and an **Up next** card.
   Hardware video decoding, and the video is drawn on its own so the menus never stutter.
@@ -93,8 +102,9 @@ Everything is in *Settings → Display & Sound → TV Mode*:
   works too (it runs this same shortcut).
 - **Colours from the artwork**, and your name for the greeting
 - **Games:** Steam, extra Steam library folders, ATLauncher, and downloading missing artwork
-- **Watch:** play the next episode automatically, and an optional TMDB key for posters.
-  The key stays on your computer.
+- **Watch:** a **TV shows folder** and a **Movies folder** that TV mode checks for new
+  videos, playing the next episode automatically, and an optional TMDB key for posters,
+  episode names and details. The key stays on your computer.
 - **Apps:** open apps full screen, and bring back apps you hid on the TV
 
 The same settings are inside TV mode too (the gear in the top bar, or **Start/≡** on
@@ -102,16 +112,38 @@ Home), laid out for the controller.
 
 ### Adding movies and shows
 
-In **Watch**, choose **+ Add** (or press **X**):
+In **Watch**, choose **New** (or press **X**) and pick **TV show**, **Movie** or
+**Stream link**:
 
-1. Pick **Movie** or **Show** and type a title with the on-screen keyboard (a real
-   keyboard works too, and **Paste** pastes a link you copied).
-2. Choose the source: a video file, a folder of episodes, or a stream link. Episodes are
-   found from names like `S01E02`, `1x02` or `Season 1` folders.
-3. Optionally pick a poster and a backdrop, or leave **Fetch artwork and details** on.
+1. Choose the folder (or a single file). For a show, choose the show's own folder;
+   seasons inside it are found by themselves, from folder names like `Season 2` or
+   `Ben 10 Alien Force Season 1` and file names like `S01E02`, `1x02`, `E05` or `- 05`.
+2. TV mode reads the names and, with a TMDB key, looks everything up. You then see what
+   it found: poster, title, year, seasons ("Season 1 · 25 of 25"), and how sure it is,
+   with the reasons.
+3. Fix anything that's off: **Change match** (search TMDB, or keep the file names),
+   **Edit**, or **Skip this**. Nothing is added until you press **≡ Add**.
 
-On a show's page, **+ Add episodes** adds more files or links to the same show. A
-show's episodes can mix local files and links.
+**Default folders.** Set a TV shows folder and a Movies folder in Settings (on the TV or
+on the desktop). Whenever TV mode is open it checks them. What it is sure about is added
+straight away; anything it isn't sure about waits under **N new to check** in Watch.
+Videos inside a folder called `Movies`, or with a release year and no episode number,
+are treated as movies.
+
+On a show's page, **Add episodes** adds more files to the same show, and **Edit →
+Episodes and seasons** lets you fix the order by hand. Episodes you moved yourself stay
+where you put them, even when the folder is checked again.
+
+### TMDB
+
+Posters, backdrops, episode names and descriptions come from
+[TMDB](https://www.themoviedb.org) when you add your own free API key (themoviedb.org →
+Settings → API). Without a key everything still works, from the file names and frames
+of the videos.
+
+<img src="app/assets/tmdb.svg" width="160" alt="TMDB logo" />
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ### Controls
 
@@ -125,7 +157,7 @@ show's episodes can mix local files and links.
 | LB / RB | Shift+Tab / Tab | Switch tabs |
 | Home / PS (tap) | Home | Go to Home |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
-| X / □ | X | Watch: add · Show page: play from the start · Keyboard: delete |
+| X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
 
 In the player: **A** pauses or plays (or skips the intro while that button is showing),
 **left/right** jump 10 s, and any other button brings up the controls. With the controls
@@ -184,8 +216,9 @@ you don't want them.
   colour scheme.
 - Helpers in `helpers/`:
   - `library.py` reads Steam and ATLauncher.
-  - `media.py` turns files, folders and links into movies and shows (ffprobe,
-    ffmpegthumbnailer, yt-dlp, and TMDB when you give it a key).
+  - `scan.py` reads folders into shows, seasons, episodes and movies, matches them with
+    TMDB, and builds the entries you confirmed (ffprobe, ffmpegthumbnailer).
+  - `media.py` turns stream links into entries (yt-dlp).
   - `apps.py` shares favourites with Caelestia's launcher (`launcher.favouriteApps` in
     `shell.json`).
   - `gamepad.py` reads controllers through SDL3.
@@ -214,7 +247,7 @@ updater/        update checks (always asks first)
 - [SDL](https://libsdl.org): controller support
 - [KDE Key Chords](https://github.com/COCONAT10MEN/kde-key-chords): the Meta+T+V shortcut
 - [mpv](https://mpv.io), [MpvQt](https://invent.kde.org/libraries/mpvqt), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [ffmpegthumbnailer](https://github.com/dirkvdb/ffmpegthumbnailer): video playback, streams and thumbnails
-- [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key)
+- [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
 ## License

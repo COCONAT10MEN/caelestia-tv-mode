@@ -12,8 +12,40 @@ FocusScope {
     property string scrim: "page"
     property var hints: [{ button: "accept", label: qsTr("Select") }, { button: "back", label: qsTr("Back") }]
     property bool leaving: false
+    // A full page over this one: once it has faded in, this one stops drawing, so
+    // nothing of it shows through the page on top (overlay sheets keep it visible).
+    readonly property bool covered: {
+        const kids = root.parent?.children ?? [];
+        let above = false;
+        for (let i = 0; i < kids.length; i++) {
+            const p = kids[i];
+            if (p === root)
+                above = true;
+            else if (above && !(p.overlay ?? false) && !(p.leaving ?? false))
+                return true;
+        }
+        return false;
+    }
+    property bool hidden: false
 
     signal closed
+
+    visible: !hidden
+    onCoveredChanged: {
+        if (covered) {
+            hideTimer.restart();
+        } else {
+            hideTimer.stop();
+            hidden = false;
+        }
+    }
+
+    Timer {
+        id: hideTimer
+
+        interval: 320
+        onTriggered: root.hidden = true
+    }
 
     // Return true when the action was handled; B (back) closes the page otherwise.
     function nav(a: string): bool {

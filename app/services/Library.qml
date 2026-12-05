@@ -36,9 +36,10 @@ Singleton {
             }))
 
     readonly property var games: {
+        const _ = Overrides.items;
         const all = root.scanned.concat(root.shortcuts).map(g => {
             const h = History.lastPlayed(g.id);
-            return h > (g.lastPlayed || 0) ? Object.assign({}, g, { lastPlayed: h }) : g;
+            return Overrides.apply(h > (g.lastPlayed || 0) ? Object.assign({}, g, { lastPlayed: h }) : g);
         });
         return all;
     }

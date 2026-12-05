@@ -26,12 +26,14 @@ TvPage {
 
     signal play(var playlist)
     signal addEpisodes(var show)
+    signal edit(var show)
 
     readonly property var eps: seasons[season]?.episodes ?? []
     readonly property var buttons: [
         { id: "resume", label: live?.cta ?? qsTr("Play"), primary: true },
-        { id: "add", label: qsTr("+ Add episodes") },
-        { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show") }
+        { id: "add", label: qsTr("Add episodes"), icon: "add" },
+        { id: "edit", label: qsTr("Edit"), icon: "edit" },
+        { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show"), icon: "delete" }
     ]
 
     backdrop: show?.backdrop || show?.cover || ""
@@ -69,6 +71,8 @@ TvPage {
                 root.play(Media.playlistFor(root.show, up, !root.live?.upNext));
         } else if (id === "add") {
             root.addEpisodes(root.show);
+        } else if (id === "edit") {
+            root.edit(root.show);
         } else if (id === "remove") {
             if (root.confirmRemove) {
                 Media.remove(root.show.id);
@@ -200,6 +204,7 @@ TvPage {
                     text: modelData.label
                     primary: modelData.primary ?? false
                     button: modelData.primary ? "accept" : ""
+                    icon: modelData.icon ?? ""
                     fontSize: 21
                     focused: root.zone === 0 && root.button === index
                     onClicked: {

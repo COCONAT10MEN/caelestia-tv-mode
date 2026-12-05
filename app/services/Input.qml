@@ -33,6 +33,8 @@ Singleton {
         case "x": return ps ? "□" : sw ? "Y" : "X";
         case "details": return ps ? "△" : sw ? "X" : "Y";
         case "options": return "≡";
+        case "left": return "◀";
+        case "right": return "▶";
         default: return button;
         }
     }

@@ -176,17 +176,41 @@ Item {
                         x: 20
                         spacing: 10
 
-                        Symbol {
+                        // Outlined and filled icons crossfade. Animating the font's fill
+                        // axis instead left some glyphs (the controller, the screen)
+                        // only partly filled.
+                        Item {
+                            id: tabIcon
+
+                            property real fill: tab.current ? 1 : 0
+
                             anchors.verticalCenter: parent.verticalCenter
-                            text: tab.modelData.icon
-                            size: 26
-                            fill: tab.current ? 1 : 0
-                            color: tab.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+                            width: 26
+                            height: 26
+                            scale: 0.92 + 0.08 * fill
 
                             Behavior on fill {
                                 Anim {
                                     type: Anim.DefaultEffects
                                 }
+                            }
+
+                            Symbol {
+                                anchors.centerIn: parent
+                                text: tab.modelData.icon
+                                size: 26
+                                fill: 0
+                                opacity: 1 - tabIcon.fill
+                                color: Colours.palette.m3onSurface
+                            }
+
+                            Symbol {
+                                anchors.centerIn: parent
+                                text: tab.modelData.icon
+                                size: 26
+                                fill: 1
+                                opacity: tabIcon.fill
+                                color: Colours.palette.m3onPrimaryContainer
                             }
                         }
 

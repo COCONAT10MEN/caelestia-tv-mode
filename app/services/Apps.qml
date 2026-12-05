@@ -38,6 +38,7 @@ Singleton {
         const tvHidden = TvConfig.data.hiddenApps;
         const pinned = TvConfig.data.pinnedApps;
         const favs = root.desktopFavourites;
+        const _ = Overrides.items;
         const out = [];
         const seen = new Set();
         for (const e of DesktopEntries.applications.values) {
@@ -162,7 +163,7 @@ Singleton {
         if (e.runInTerminal && cmd.length)
             cmd = ["konsole", "-e"].concat(cmd);
         const title = e.name;
-        return {
+        return Overrides.apply({
             id: "app:" + e.id,
             desktopId: e.id,
             type: "app",
@@ -193,7 +194,7 @@ Singleton {
             launch: cmd,
             workingDirectory: e.workingDirectory ?? "",
             source: "app"
-        };
+        });
     }
 
     function launch(a: var): void {

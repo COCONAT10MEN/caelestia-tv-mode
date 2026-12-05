@@ -15,11 +15,47 @@ FocusScope {
     readonly property var screens: [home, games, watch, apps]
     readonly property Item currentScreen: screens[TvState.tab]
     readonly property Item topPage: pageStack.children.length > 0 ? pageStack.children[pageStack.children.length - 1] : null
-    // Overlay pages (the Add sheet) keep the screen behind them, backdrop included.
-    readonly property bool pageCovers: topPage !== null && !(topPage.overlay ?? false)
-    readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || pageCovers) ? (topPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
+    // Overlay pages (the link sheet) keep what's behind them, backdrop included. The tabs
+    // are hidden as soon as any full page is open, even under an overlay.
+    readonly property Item coverPage: {
+        for (let i = pageStack.children.length - 1; i >= 0; i--) {
+            const p = pageStack.children[i];
+            if (!(p.overlay ?? false) && !(p.leaving ?? false))
+                return p;
+        }
+        return null;
+    }
+    readonly property bool pageCovers: coverPage !== null
+    readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || !(topPage.overlay ?? false)) ? (topPage.backdrop ?? "") : coverPage ? (coverPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
+
+    // Fades in over the desktop on start, out to a game while it runs, and out to the
+    // desktop when leaving. With the video player the curtain (black) does the hiding.
+    readonly property bool present: !TvState.leaving && !(TvState.steppedAside && !Player.running)
+    property real presence: 0
+    opacity: presence
+    Component.onCompleted: presence = Qt.binding(() => root.present ? 1 : 0)
+
+    Behavior on presence {
+        NumberAnimation {
+            duration: root.present ? 520 : 440
+            easing.type: root.present ? Easing.OutCubic : Easing.InCubic
+        }
+    }
+
+    transform: Scale {
+        origin.x: root.width / 2
+        origin.y: root.height / 2
+        xScale: 1.035 - 0.035 * root.presence
+        yScale: 1.035 - 0.035 * root.presence
+    }
+
+    Binding {
+        target: TvState
+        property: "presence"
+        value: root.presence
+    }
 
     Binding {
         target: TvState
@@ -235,6 +271,36 @@ FocusScope {
         root.openPage(addSheet, props ?? {});
     }
 
+    function importMedia(props: var): void {
+        root.openPage(importPage, props ?? {});
+    }
+
+    // Edit page for any card.
+    function edit(card: var): void {
+        if (!card)
+            return;
+        const mode = card.type === "media" ? "media" : card.type === "app" ? "app" : "game";
+        root.openPage(editPage, { mode: mode, itemId: card.id });
+    }
+
+    function browse(mode: string, title: string, folder: string, done: var, cancelled: var): void {
+        const props = { mode: mode, title: title ?? "" };
+        if (folder)
+            props.folder = folder;
+        const picker = root.openPage(filePicker, props);
+        if (picker) {
+            picker.picked.connect(done);
+            if (cancelled)
+                picker.cancelled.connect(cancelled);
+        }
+    }
+
+    function changeMatch(kind: string, query: string, year: int, currentId: int, done: var): void {
+        const page = root.openPage(matchPage, { kind: kind, query: query, year: year, currentId: currentId });
+        if (page)
+            page.picked.connect(done);
+    }
+
     function secondary(card: var): void {
         const s = card?.secondary;
         if (!s)
@@ -248,7 +314,7 @@ FocusScope {
     Backdrop {
         anchors.fill: parent
         source: root.backdrop
-        scrim: root.pageCovers ? (root.topPage.scrim ?? "page") : "hero"
+        scrim: root.pageCovers ? ((root.topPage.overlay ? root.coverPage : root.topPage).scrim ?? "page") : "hero"
         pixelScale: root.pixelScale
         opacity: TvState.booting ? 0 : 1
     }
@@ -434,17 +500,18 @@ FocusScope {
         height: root.height / root.s
     }
 
-    // Leaving: fade to black.
+    // The curtain: black while handing over to the video player and back.
     Rectangle {
         anchors.fill: parent
+        z: 100
         color: "black"
-        opacity: TvState.leaving ? 1 : 0
+        opacity: TvState.curtain ? 1 : 0
         visible: opacity > 0
 
         Behavior on opacity {
             NumberAnimation {
-                duration: 380
-                easing.type: Easing.InQuad
+                duration: TvState.curtain ? 300 : 520
+                easing.type: TvState.curtain ? Easing.InQuad : Easing.OutCubic
             }
         }
     }
@@ -467,7 +534,14 @@ FocusScope {
             onOpenDetails: card => root.details(card)
             onOpenAdd: {
                 TvState.setTab(2);
-                root.addMedia({});
+                Qt.callLater(() => {
+                    if (root.watch) {
+                        root.watch.index = -1;
+                        root.watch.topFocus = "new";
+                        root.watch.menuIndex = 0;
+                        root.watch.menuOpen = true;
+                    }
+                });
             }
         }
     }
@@ -496,7 +570,9 @@ FocusScope {
             onPlay: card => root.play(card)
             onOpenShow: card => root.openPage(showPage, { card: card })
             onOpenDetails: card => root.details(card)
-            onOpenAdd: root.addMedia({})
+            onOpenImport: kind => root.importMedia({ kind: kind })
+            onOpenLink: root.addMedia({ source: "link" })
+            onOpenReview: root.importMedia({ kind: "auto" })
         }
     }
 
@@ -515,6 +591,7 @@ FocusScope {
         id: detailsPage
 
         DetailsPage {
+            onEdit: card => root.edit(card)
             onPlay: card => root.play(card)
             onPlayFromStart: card => root.playFromStart(card)
             onSecondary: card => root.secondary(card)
@@ -526,7 +603,8 @@ FocusScope {
 
         ShowPage {
             onPlay: playlist => Player.play(playlist)
-            onAddEpisodes: show => root.addMedia({ mergeInto: show.id })
+            onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
+            onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
         }
     }
 
@@ -549,14 +627,48 @@ FocusScope {
     }
 
     Component {
+        id: importPage
+
+        ImportPage {
+            onBrowse: (mode, title, folder, done, cancelled) => root.browse(mode, title, folder, done, cancelled)
+            onChangeMatch: (c, done) => root.changeMatch(c.kind, c.guess?.title ?? c.title, c.guess?.year ?? 0, c.tmdb ?? 0, tmdbId => {
+                const i = Importer.candidates.findIndex(x => x.key === c.key);
+                if (i >= 0)
+                    Importer.setCandidate(i, Object.assign({}, c, { notes: [qsTr("Matching…")] }));
+                Importer.rematch(c, tmdbId, done);
+            })
+            onEditCandidate: (c, done) => root.openPage(editPage, { mode: "candidate", candidate: c, done: done })
+        }
+    }
+
+    Component {
+        id: matchPage
+
+        MatchPage {}
+    }
+
+    Component {
+        id: editPage
+
+        EditPage {
+            onBrowseImage: done => root.browse("image", qsTr("Choose a picture"), "", done, null)
+            onChangeMatch: (kind, query, year, currentId, done) => root.changeMatch(kind, query, year, currentId, done)
+            onOpenEpisodes: showId => root.openPage(episodesPage, { showId: showId })
+            onRemoved: root.closeAllPages()
+        }
+    }
+
+    Component {
+        id: episodesPage
+
+        EpisodesPage {}
+    }
+
+    Component {
         id: settingsPage
 
         SettingsPage {
-            onBrowseFolder: done => {
-                const picker = root.openPage(filePicker, { mode: "folder", folder: Quickshell.env("HOME") });
-                if (picker)
-                    picker.picked.connect(done);
-            }
+            onBrowseFolder: (done, start) => root.browse("folder", qsTr("Choose a folder"), start || Quickshell.env("HOME"), done, null)
         }
     }
 

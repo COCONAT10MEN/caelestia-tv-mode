@@ -3,8 +3,9 @@ import qs.services
 import qs.components
 import qs.ui
 
-// Watch (Movies.dc.html): movies and shows in one place. Filters All · Movies · Shows ·
-// Continue watching and "+ Add" above a grid of 2:3 covers ("Movie · 2024 · local").
+// Watch: TV shows and movies, each on its own (never mixed), plus Continue watching.
+// "New" opens a small menu (TV show / Movie / Stream link) and then asks for the folder.
+// New videos found in the default folders that need a look show up as "to check".
 // A plays a movie or opens a show; Y (or ≡) opens the details.
 Item {
     id: root
@@ -15,67 +16,146 @@ Item {
     signal play(var card)
     signal openShow(var card)
     signal openDetails(var card)
-    signal openAdd
+    signal openImport(string kind)
+    signal openLink
+    signal openReview
 
-    // all | movie | show | continue
-    property string filter: "all"
-    // -1: the filter row; 0..: the grid
-    property int index: Media.items.length ? 0 : -1
-    // In the filter row: 0-3 the filters, 4 "+ Add"
-    property int filterIndex: 4
+    // show | movie | continue
+    property string filter: Media.shows.length || !Media.movies.length ? "show" : "movie"
+    // -1: the top row; 0..: the grid
+    property int index: cards.length ? 0 : -1
+    // Focus in the top row: an id from topRow.
+    property string topFocus: "new"
+    property bool menuOpen: false
+    property int menuIndex: 0
 
-    readonly property var filters: [["all", qsTr("All")], ["movie", qsTr("Movies")], ["show", qsTr("Shows")], ["continue", qsTr("Continue watching")]]
+    readonly property var filters: [
+        { id: "show", label: qsTr("TV shows"), count: Media.shows.length },
+        { id: "movie", label: qsTr("Movies"), count: Media.movies.length },
+        { id: "continue", label: qsTr("Continue watching"), count: Media.continueItems.length }
+    ]
+    readonly property var topRow: filters.map(f => f.id).concat(Media.review.length ? ["review"] : []).concat(["new"])
+    readonly property var menu: [
+        { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
+        { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") },
+        { id: "link", icon: "link", label: qsTr("Stream link"), sub: qsTr("A video or a playlist from the web") }
+    ]
 
     readonly property var cards: {
         const _ = History.items;
         if (root.filter === "continue")
             return Media.continueItems;
-        return Media.items.filter(m => root.filter === "all" || m.kind === root.filter).map(m => Media.card(m));
+        return (root.filter === "show" ? Media.shows : Media.movies).map(m => Media.card(m));
     }
     readonly property var focused: index >= 0 && index < cards.length ? cards[index] : null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
     readonly property var headerItems: Shared.defaultHeader
-    readonly property var hints: root.focused ? [
+    readonly property var hints: root.menuOpen ? [
+        { button: "accept", label: qsTr("Choose") },
+        { button: "back", label: qsTr("Close") }
+    ] : root.focused ? [
         { button: "accept", label: root.focused.mediaKind === "show" ? qsTr("Open") : root.focused.cta },
         { button: "details", label: qsTr("Details") },
+        { button: "x", label: qsTr("New") },
         { button: "back", label: qsTr("Back") }
     ] : [
         { button: "accept", label: qsTr("Select") },
         { button: "back", label: qsTr("Back") }
     ]
 
-    onCardsChanged: if (index >= cards.length) index = cards.length - 1
+    // The top row has the focus because you went there (not just because nothing was
+    // loaded yet), so a list that fills in later doesn't pull the focus away.
+    property bool inTop: false
+
+    onIndexChanged: if (index >= 0) inTop = false
+    onCardsChanged: {
+        if (index >= cards.length)
+            index = cards.length - 1;
+        else if (index < 0 && !inTop && cards.length)
+            index = 0;
+    }
+    onFilterChanged: {
+        grid.contentY = -grid.topMargin;
+        root.index = root.inTop || !root.cards.length ? -1 : 0;
+    }
 
     Connections {
         target: Media
 
         function onAdded(entry: var): void {
-            root.filter = "all";
-            root.index = 0;
+            root.filter = entry.kind === "movie" ? "movie" : "show";
+            Qt.callLater(() => {
+                const i = root.cards.findIndex(c => c.id === entry.id);
+                if (i >= 0)
+                    root.index = i;
+            });
         }
+    }
+
+    function choose(id: string): void {
+        root.menuOpen = false;
+        if (id === "link")
+            root.openLink();
+        else
+            root.openImport(id);
     }
 
     function nav(a: string): bool {
         const cols = 5;
+        if (root.menuOpen) {
+            switch (a) {
+            case "up":
+                root.menuIndex = Math.max(0, root.menuIndex - 1);
+                return true;
+            case "down":
+                root.menuIndex = Math.min(root.menu.length - 1, root.menuIndex + 1);
+                return true;
+            case "accept":
+                root.choose(root.menu[root.menuIndex].id);
+                return true;
+            case "back":
+            case "left":
+            case "right":
+            case "x":
+                root.menuOpen = false;
+                return true;
+            }
+            return true;
+        }
+        if (a === "x") {
+            root.index = -1;
+            root.inTop = true;
+            root.topFocus = "new";
+            root.menuIndex = 0;
+            root.menuOpen = true;
+            return true;
+        }
         if (root.index < 0) {
+            const i = root.topRow.indexOf(root.topFocus);
             switch (a) {
             case "left":
-                root.filterIndex = Math.max(0, root.filterIndex - 1);
+                root.topFocus = root.topRow[Math.max(0, i - 1)];
+                if (root.filters.some(f => f.id === root.topFocus))
+                    root.filter = root.topFocus;
                 return true;
             case "right":
-                root.filterIndex = Math.min(4, root.filterIndex + 1);
+                root.topFocus = root.topRow[Math.min(root.topRow.length - 1, i + 1)];
+                if (root.filters.some(f => f.id === root.topFocus))
+                    root.filter = root.topFocus;
                 return true;
             case "down":
                 if (root.cards.length)
-                    root.index = Math.min(root.cards.length - 1, Math.min(root.filterIndex, cols - 1));
+                    root.index = 0;
                 return true;
             case "accept":
-                if (root.filterIndex === 4) {
-                    root.openAdd();
-                } else {
-                    root.filter = root.filters[root.filterIndex][0];
-                    root.index = -1;
+                if (root.topFocus === "new") {
+                    root.menuIndex = 0;
+                    root.menuOpen = true;
+                } else if (root.topFocus === "review") {
+                    root.openReview();
+                } else if (root.cards.length) {
+                    root.index = 0;
                 }
                 return true;
             case "up":
@@ -96,8 +176,9 @@ Item {
             if (root.index >= cols)
                 root.index -= cols;
             else {
-                root.filterIndex = root.filters.findIndex(f => f[0] === root.filter);
+                root.topFocus = root.filter;
                 root.index = -1;
+                root.inTop = true;
             }
             return true;
         case "down":
@@ -114,9 +195,6 @@ Item {
             if (root.focused)
                 root.openDetails(root.focused);
             return true;
-        case "x":
-            root.openAdd();
-            return true;
         }
         return false;
     }
@@ -130,7 +208,9 @@ Item {
             root.play(c);
     }
 
-    // Filters and "+ Add"
+    readonly property bool topActive: root.active && TvState.zone === "content" && root.index < 0 && !root.menuOpen
+
+    // Kinds (never mixed) and Continue watching
     Row {
         x: 96
         y: 168
@@ -144,12 +224,12 @@ Item {
 
                 required property var modelData
                 required property int index
-                readonly property bool chosen: root.filter === modelData[0]
+                readonly property bool chosen: root.filter === modelData.id
 
-                width: chipText.implicitWidth + 40
-                height: 46
-                radius: 23
-                color: chosen ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.08)
+                width: chipRow.implicitWidth + 40
+                height: 50
+                radius: 25
+                color: chosen ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, area.containsMouse ? 0.14 : 0.08)
 
                 Behavior on color {
                     CAnim {}
@@ -158,25 +238,54 @@ Item {
                 FocusRing {
                     anchors.fill: parent
                     radius: height / 2
-                    shown: root.active && TvState.zone === "content" && root.index < 0 && root.filterIndex === chip.index
+                    shown: root.topActive && root.topFocus === chip.modelData.id
                 }
 
-                TText {
-                    id: chipText
+                Row {
+                    id: chipRow
 
                     anchors.centerIn: parent
-                    text: chip.modelData[1]
-                    font.pixelSize: 18
-                    font.weight: 500
-                    color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    spacing: 10
+
+                    TText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: chip.modelData.label
+                        font.pixelSize: 19
+                        font.weight: chip.chosen ? 600 : 500
+                        color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: chip.modelData.count > 0
+                        width: Math.max(28, countText.implicitWidth + 14)
+                        height: 28
+                        radius: 14
+                        color: chip.chosen ? Qt.alpha(Colours.palette.m3onSecondaryContainer, 0.14) : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+
+                        TText {
+                            id: countText
+
+                            anchors.centerIn: parent
+                            text: String(chip.modelData.count)
+                            font.pixelSize: 15
+                            font.weight: 600
+                            color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                        }
+                    }
                 }
 
                 MouseArea {
+                    id: area
+
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        root.filter = chip.modelData[0];
-                        root.filterIndex = chip.index;
+                        root.index = -1;
+                        root.inTop = true;
+                        root.filter = chip.modelData.id;
+                        root.topFocus = chip.modelData.id;
                         TvState.zone = "content";
                     }
                 }
@@ -184,34 +293,122 @@ Item {
         }
     }
 
-    Rectangle {
+    // Right side of the top row: things to check, and New.
+    Row {
+        id: actions
+
         x: 96 + 1080 - width
         y: 166
-        width: addText.implicitWidth + 44
-        height: 50
-        radius: 25
-        color: Colours.palette.m3primary
+        spacing: 12
+        layoutDirection: Qt.RightToLeft
 
-        FocusRing {
-            anchors.fill: parent
-            radius: height / 2
-            shown: root.active && TvState.zone === "content" && root.index < 0 && root.filterIndex === 4
+        Rectangle {
+            id: newBtn
+
+            width: newRow.implicitWidth + 44
+            height: 54
+            radius: 27
+            color: Colours.palette.m3primary
+
+            FocusRing {
+                anchors.fill: parent
+                radius: height / 2
+                shown: (root.topActive && root.topFocus === "new") || root.menuOpen
+            }
+
+            Row {
+                id: newRow
+
+                anchors.centerIn: parent
+                spacing: 8
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "add"
+                    size: 26
+                    weight: 600
+                    color: Colours.palette.m3onPrimary
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("New")
+                    font.pixelSize: 19
+                    font.weight: 600
+                    color: Colours.palette.m3onPrimary
+                }
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "expand_more"
+                    size: 24
+                    color: Colours.palette.m3onPrimary
+                    rotation: root.menuOpen ? 180 : 0
+
+                    Behavior on rotation {
+                        Anim {
+                            type: Anim.FastSpatial
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    root.index = -1;
+                    root.inTop = true;
+                    root.topFocus = "new";
+                    root.menuIndex = 0;
+                    root.menuOpen = !root.menuOpen;
+                    TvState.zone = "content";
+                }
+            }
         }
 
-        TText {
-            id: addText
+        Rectangle {
+            id: reviewBtn
 
-            anchors.centerIn: parent
-            text: qsTr("+ Add")
-            font.pixelSize: 18
-            font.weight: 600
-            color: Colours.palette.m3onPrimary
-        }
+            visible: Media.review.length > 0
+            width: reviewRow.implicitWidth + 40
+            height: 54
+            radius: 27
+            color: Colours.palette.m3tertiaryContainer
 
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.openAdd()
+            FocusRing {
+                anchors.fill: parent
+                radius: height / 2
+                shown: root.topActive && root.topFocus === "review"
+            }
+
+            Row {
+                id: reviewRow
+
+                anchors.centerIn: parent
+                spacing: 10
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "fact_check"
+                    size: 24
+                    color: Colours.palette.m3onTertiaryContainer
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Media.review.length === 1 ? qsTr("1 new to check") : qsTr("%1 new to check").arg(Media.review.length)
+                    font.pixelSize: 18
+                    font.weight: 600
+                    color: Colours.palette.m3onTertiaryContainer
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openReview()
+            }
         }
     }
 
@@ -232,8 +429,35 @@ Item {
         highlightFollowsCurrentItem: false
         model: root.cards.length
         cacheBuffer: 800
+        opacity: root.menuOpen ? 0.35 : 1
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.DefaultEffects
+            }
+        }
 
         onCurrentIndexChanged: positionTimer.restart()
+
+        // New cards rise in: on a kind switch or a newly added item.
+        add: Transition {
+            ParallelAnimation {
+                NumberAnimation {
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: 320
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    property: "scale"
+                    from: 0.92
+                    to: 1
+                    duration: 380
+                    easing.type: Easing.OutBack
+                }
+            }
+        }
 
         Timer {
             id: positionTimer
@@ -261,7 +485,7 @@ Item {
 
             required property int index
             readonly property var card: root.cards[index] ?? null
-            readonly property bool on: root.active && TvState.zone === "content" && root.index === index
+            readonly property bool on: root.active && TvState.zone === "content" && root.index === index && !root.menuOpen
 
             width: grid.cellWidth
             height: grid.cellHeight
@@ -274,7 +498,7 @@ Item {
                 height: 290
                 title: cell.card?.title ?? ""
                 cover: cell.card?.cover ?? ""
-                badge: cell.card?.badge ?? ""
+                badge: root.filter === "continue" ? (cell.card?.badge ?? "") : ""
                 progress: cell.card?.progress ?? 0
                 focused: cell.on
                 pixelScale: root.pixelScale
@@ -312,7 +536,16 @@ Item {
                 TText {
                     width: parent.width
                     elide: Text.ElideRight
-                    text: cell.card?.sub ?? ""
+                    text: {
+                        const m = cell.card?.item;
+                        if (!m)
+                            return "";
+                        if (m.kind === "show") {
+                            const n = m.seasons?.length ?? 0;
+                            return n === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(n);
+                        }
+                        return [m.year ? String(m.year) : "", Media.len(m.runtime)].filter(x => x).join(" · ");
+                    }
                     font.pixelSize: 15
                     color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
                 }
@@ -320,12 +553,19 @@ Item {
         }
     }
 
-    // Adds still being built.
+    // Background work: folder pickup, adding.
     Row {
         x: 96
         y: 1080 - 150
         spacing: 14
-        visible: Media.pending.length > 0
+        opacity: status.text !== "" ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.DefaultEffects
+            }
+        }
 
         LoadingDots {
             anchors.verticalCenter: parent.verticalCenter
@@ -333,19 +573,12 @@ Item {
         }
 
         TText {
+            id: status
+
             anchors.verticalCenter: parent.verticalCenter
-            text: Media.pending.length === 1 ? qsTr("Adding %1…").arg(Media.pending[0].title) : qsTr("Adding %1 items…").arg(Media.pending.length)
+            text: Importer.state === "adding" ? (Importer.total ? qsTr("Adding to your library… %1 of %2").arg(Importer.done).arg(Importer.total) : qsTr("Adding to your library…")) : Importer.autoScanning ? Importer.autoText : Media.pending.length ? qsTr("Adding %1…").arg(Media.pending[0].title) : ""
             font.pixelSize: 20
         }
-    }
-
-    TText {
-        x: 96
-        y: 1080 - 150
-        visible: Media.pending.length === 0 && Media.lastError !== ""
-        text: Media.lastError
-        font.pixelSize: 20
-        color: Colours.palette.m3error
     }
 
     // Nothing yet
@@ -354,17 +587,25 @@ Item {
         y: 300
         spacing: 14
         visible: root.cards.length === 0
+        opacity: visible ? 1 : 0
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.DefaultEffects
+            }
+        }
 
         TText {
-            text: root.filter === "continue" ? qsTr("Nothing to pick up") : Media.items.length ? qsTr("Nothing here") : qsTr("Nothing to watch yet")
+            text: root.filter === "continue" ? qsTr("Nothing to pick up") : root.filter === "show" ? qsTr("No TV shows yet") : qsTr("No movies yet")
             font.pixelSize: 48
             font.weight: 700
         }
 
         TText {
-            width: 900
+            width: 960
             wrapMode: Text.Wrap
-            text: root.filter === "continue" ? qsTr("Movies and shows you stop in the middle of show up here.") : qsTr("Add a movie or a show: a video file, a folder of episodes, or a stream link. Press + Add above.")
+            lineHeight: 1.3
+            text: root.filter === "continue" ? qsTr("Movies and shows you stop in the middle of show up here.") : root.filter === "show" ? qsTr("Press New → TV show and pick the show's folder. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set a TV shows folder in Settings: new shows there appear by themselves.") : qsTr("Press New → Movie and pick a movie, or a folder of them. You check the matches before anything is added.\n\nOr set a Movies folder in Settings: new movies there appear by themselves.")
             font.pixelSize: 22
             color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
         }
@@ -377,12 +618,12 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 130
         spacing: 14
-        visible: root.focused !== null
-        opacity: visible ? 1 : 0
+        opacity: root.focused !== null && !root.menuOpen ? 1 : 0
+        visible: opacity > 0
 
         Behavior on opacity {
-            NumberAnimation {
-                duration: 250
+            Anim {
+                type: Anim.DefaultEffects
             }
         }
 
@@ -433,6 +674,125 @@ Item {
             maximumLineCount: 4
             elide: Text.ElideRight
             color: Qt.alpha(Colours.palette.m3onSurface, 0.82)
+        }
+    }
+
+    // The New menu, dropping down from its button.
+    Item {
+        id: menuBox
+
+        x: actions.x + actions.width - width
+        y: actions.y + 54 + 12
+        width: 440
+        height: menuCol.implicitHeight + 24
+        opacity: root.menuOpen ? 1 : 0
+        visible: opacity > 0
+        scale: root.menuOpen ? 1 : 0.92
+        transformOrigin: Item.TopRight
+        z: 20
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.FastEffects
+            }
+        }
+
+        Behavior on scale {
+            Anim {
+                type: Anim.FastSpatial
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 28
+            color: Colours.palette.m3surfaceContainerHigh
+        }
+
+        Column {
+            id: menuCol
+
+            x: 12
+            y: 12
+            width: parent.width - 24
+            spacing: 4
+
+            Repeater {
+                model: root.menu
+
+                Item {
+                    id: opt
+
+                    required property var modelData
+                    required property int index
+                    readonly property bool on: root.menuIndex === index
+
+                    width: menuCol.width
+                    height: 84
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 20
+                        color: opt.on ? Colours.palette.m3secondaryContainer : (optArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.08) : "transparent")
+
+                        Behavior on color {
+                            CAnim {}
+                        }
+                    }
+
+                    Rectangle {
+                        x: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 52
+                        height: 52
+                        radius: 26
+                        color: opt.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+
+                        Behavior on color {
+                            CAnim {}
+                        }
+
+                        Symbol {
+                            anchors.centerIn: parent
+                            text: opt.modelData.icon
+                            size: 28
+                            color: opt.on ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                        }
+                    }
+
+                    Column {
+                        x: 84
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 100
+                        spacing: 2
+
+                        TText {
+                            text: opt.modelData.label
+                            font.pixelSize: 21
+                            font.weight: 600
+                            color: opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                        }
+
+                        TText {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: opt.modelData.sub
+                            font.pixelSize: 16
+                            color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
+                        }
+                    }
+
+                    MouseArea {
+                        id: optArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: root.menuIndex = opt.index
+                        onClicked: root.choose(opt.modelData.id)
+                    }
+                }
+            }
         }
     }
 }
