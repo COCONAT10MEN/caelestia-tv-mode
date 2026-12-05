@@ -26,6 +26,7 @@ PageBase {
     // The config as it is on disk; keys this page does not know are kept as they are.
     property var cfg: ({})
     property bool running: false
+    property bool chordsReady: true
 
     readonly property var defaults: ({
             outputName: "",
@@ -130,12 +131,25 @@ PageBase {
             onExited: code => root.running = code === 0
         }
 
+        // Is the KDE Key Chords add-on (for Meta+T+V) running?
+        Process {
+            id: chordCheck
+
+            command: ["systemctl", "--user", "is-active", "--quiet", "key-chords.service"]
+            onExited: code => root.chordsReady = code === 0
+        }
+
         Timer {
             interval: 2000
             repeat: true
             triggeredOnStart: true
             running: root.visible
-            onTriggered: if (!runningCheck.running) runningCheck.running = true
+            onTriggered: {
+                if (!runningCheck.running)
+                    runningCheck.running = true;
+                if (!chordCheck.running)
+                    chordCheck.running = true;
+            }
         }
     }
 
@@ -229,7 +243,6 @@ PageBase {
 
         ShortcutRow {
             Layout.fillWidth: true
-            last: true
             visible: root.shortcut !== null
             actionName: "tvMode"
             label: qsTr("Open or close on the focused screen")
@@ -245,6 +258,15 @@ PageBase {
             }
             onKeybindEdited: newKey => KeybindsModel.setKey("tvMode", newKey)
             onResetClicked: KeybindsModel.resetKey("tvMode")
+        }
+
+        InfoRow {
+            Layout.fillWidth: true
+            last: true
+            icon: "keyboard_command_key"
+            label: qsTr("Meta+T+V also opens or closes it")
+            wrapSubtext: true
+            subtext: root.chordsReady ? qsTr("Hold Meta, press T, then V. Meta+T and Meta+V on their own work as before.") : qsTr("Setting up… this needs the free KDE Key Chords add-on, which TV mode installs for you when Caelestia starts (it needs internet once).")
         }
 
         SectionHeader {

@@ -1,0 +1,51 @@
+#!/bin/sh
+# Sets up Meta+T+V (hold Meta, press T, then V) for TV mode.
+# KDE can't do two-step shortcuts on its own when V is already a shortcut (Meta+V is the
+# clipboard) and Meta+T belongs to the tile editor, so TV mode uses the free KDE Key Chords
+# add-on (https://github.com/COCONAT10MEN/kde-key-chords). This installs it if it is
+# missing, keeps it updated and running, and gives it TV mode's chord, which simply runs
+# TV mode's own shortcut (so changing that one in Settings changes nothing here).
+# Prints READY, INSTALLED or FAILED:<why>.
+REPO=https://github.com/COCONAT10MEN/kde-key-chords.git
+APP="${XDG_DATA_HOME:-$HOME/.local/share}/kde-key-chords"
+CHORDS="${XDG_CONFIG_HOME:-$HOME/.config}/key-chords/chords.d"
+STAMP="${XDG_STATE_HOME:-$HOME/.local/state}/caelestia-tv-mode/key-chords-checked"
+
+mkdir -p "$CHORDS" "$(dirname "$STAMP")"
+CHORD='{
+  "name": "TV mode",
+  "leader": "Meta+T",
+  "key": "V",
+  "invoke": { "component": "caelestia-shell", "shortcut": "caelestia-shortcut-tvMode" }
+}'
+if [ "$(cat "$CHORDS/caelestia-tv-mode.json" 2>/dev/null)" != "$CHORD" ]; then
+    printf '%s\n' "$CHORD" > "$CHORDS/caelestia-tv-mode.json.tmp" && mv "$CHORDS/caelestia-tv-mode.json.tmp" "$CHORDS/caelestia-tv-mode.json"
+fi
+
+if [ ! -x "$APP/key-chords" ]; then
+    command -v git >/dev/null || { echo "FAILED:git is missing"; exit 1; }
+    tmp=$(mktemp -d) || exit 1
+    if ! timeout 60 git clone -q --depth 1 "$REPO" "$tmp/kde-key-chords" 2>/dev/null; then
+        rm -rf "$tmp"; echo "FAILED:could not download KDE Key Chords"; exit 1
+    fi
+    out=$(sh "$tmp/kde-key-chords/install.sh" 2>&1)
+    status=$?
+    rm -rf "$tmp"
+    [ $status -eq 0 ] || { echo "FAILED:$(printf '%s' "$out" | tail -n1)"; exit 1; }
+    date +%s > "$STAMP"
+    echo INSTALLED
+    exit 0
+fi
+
+# Installed: keep it updated (once a day) and running.
+now=$(date +%s)
+last=$(cat "$STAMP" 2>/dev/null || echo 0)
+if [ -d "$APP/.git" ] && [ $((now - last)) -gt 86400 ]; then
+    before=$(git -C "$APP" rev-parse HEAD 2>/dev/null)
+    timeout 30 git -C "$APP" pull -q --ff-only 2>/dev/null && echo "$now" > "$STAMP"
+    [ "$(git -C "$APP" rev-parse HEAD 2>/dev/null)" != "$before" ] && sh "$APP/install.sh" >/dev/null 2>&1
+fi
+if ! systemctl --user is-active --quiet key-chords.service; then
+    sh "$APP/install.sh" >/dev/null 2>&1 || { echo "FAILED:KDE Key Chords would not start"; exit 1; }
+fi
+echo READY

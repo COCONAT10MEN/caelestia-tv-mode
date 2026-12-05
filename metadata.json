@@ -1,9 +1,9 @@
 {
   "id": "caelestia-tv-mode",
   "name": "TV Mode",
-  "description": "A full-screen, controller-first home for your TV: Steam and other games, movies, shows and apps, with colours that follow the artwork. Opens when the TV is connected or with Meta+Alt+T, and runs apart from the desktop so it can never take it down.",
+  "description": "A full-screen, controller-first home for your TV: Steam and other games, movies, shows and apps, with colours that follow the artwork. Opens when the TV is connected or with Meta+T+V (hold Meta, press T, then V) or Meta+Alt+T, and runs apart from the desktop so it can never take it down.",
   "icon": "icon.svg",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "repository": "https://github.com/COCONAT10MEN/caelestia-tv-mode",
   "caelestiaTested": "2.7.6",
   "type": "quickshell",

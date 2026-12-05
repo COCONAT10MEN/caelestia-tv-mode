@@ -11,7 +11,8 @@ import "updater"
 // crash on the TV can never take the desktop shell down with it. This file:
 //   * adds the TV Mode page to Settings (patch.py, re-applied after updates),
 //   * owns the shortcut (Meta+Alt+T by default) that opens or closes TV mode on
-//     the screen you are working on,
+//     the screen you are working on, plus Meta+T+V (hold Meta, press T, then V)
+//     through the KDE Key Chords add-on, which it installs and keeps running,
 //   * opens TV mode when the chosen TV is connected or switched on.
 Scope {
     id: root
@@ -78,6 +79,34 @@ Scope {
         description: qsTr("TV mode: open or close it on the focused screen")
         key: "Meta+Alt+T"
         onPressed: Quickshell.execDetached([root.tvBin, "toggle", root.focusedScreen()])
+    }
+
+    // Meta+T+V: KDE can't do this two-step shortcut on its own, so TV mode sets up the
+    // free KDE Key Chords add-on (bin/key-chords-setup). Offline? It tries again later.
+    Process {
+        id: chordSetup
+
+        running: true
+        command: ["sh", root.pluginDir + "/bin/key-chords-setup"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const result = text.trim();
+                if (result === "INSTALLED") {
+                    console.info("[caelestia-tv-mode] installed KDE Key Chords for Meta+T+V");
+                    Toaster.toast(qsTr("TV Mode"), qsTr("Meta+T+V now opens TV mode: hold Meta, press T, then V. Meta+T and Meta+V on their own work as before."), "keyboard");
+                } else if (result !== "READY") {
+                    console.warn("[caelestia-tv-mode] Meta+T+V is not set up yet: " + result.replace(/^FAILED:/, ""));
+                    chordRetry.start();
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: chordRetry
+
+        interval: 600000
+        onTriggered: chordSetup.running = true
     }
 
     IpcHandler {

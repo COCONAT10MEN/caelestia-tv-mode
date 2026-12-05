@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.1.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.2.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -19,8 +19,8 @@ your TV is on into a full-screen home for the couch. You can use a controller, a
 or a mouse, and it shows your games, movies, shows and apps.
 
 - **Wakes up with the TV.** Turn on or plug in your TV and TV mode opens on it, with a
-  short wake-up animation. Press **Meta+Alt+T** to open or close it on the screen you
-  are working on.
+  short wake-up animation. Press **Meta+T+V** (hold Meta, press T, then V) or
+  **Meta+Alt+T** to open or close it on the screen you are working on.
 - **Games:** Steam (every library folder), ATLauncher instances and your own shortcuts,
   with covers, backdrops, play time and when you last played. Pick a game and TV mode
   steps aside. It comes back when the game closes.
@@ -50,7 +50,12 @@ or a mouse, and it shows your games, movies, shows and apps.
 
 ## Installation
 
-**Requirements:** Caelestia KDE (tested on 2.7.6), `python3`, and SDL3 (`sdl3`) for controllers.
+**Requirements:** Caelestia KDE (tested on 2.7.6), `python3`, `git`, and SDL3 (`sdl3`) for controllers.
+
+**Meta+T+V** needs [KDE Key Chords](https://github.com/COCONAT10MEN/kde-key-chords), a small
+free add-on that lets KDE do two-step shortcuts. TV mode installs it for you the first time
+Caelestia starts (it needs internet once) and keeps it updated. Meta+T on its own still
+opens KDE's tile editor, and Meta+V on its own is still the clipboard.
 
 For movies and shows you also need:
 
@@ -84,7 +89,8 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **TV:** which screen is your TV. Out of the box it is any HDMI screen.
 - **Start when the TV is connected** and **Close when the TV is disconnected**
 - **Open TV mode now** / **Close TV mode**
-- **Shortcut:** Meta+Alt+T by default. You can change it right there.
+- **Shortcut:** Meta+Alt+T by default. You can change it right there. **Meta+T+V** always
+  works too (it runs this same shortcut).
 - **Colours from the artwork**, and your name for the greeting
 - **Games:** Steam, extra Steam library folders, ATLauncher, and downloading missing artwork
 - **Watch:** play the next episode automatically, and an optional TMDB key for posters.
@@ -140,7 +146,13 @@ Remove the TV Mode page from Settings first:
 python3 ~/.config/caelestia/plugins/caelestia-tv-mode/patch.py revert ~/.config/quickshell/caelestia
 ```
 
-Then remove the plugin in *Settings → Plugins* and restart the shell. Your settings, play
+Then remove the plugin in *Settings → Plugins* and restart the shell. To remove KDE Key
+Chords too (it gives Meta+T back to the tile editor):
+
+```bash
+sh ~/.local/share/kde-key-chords/uninstall.sh
+```
+ Your settings, play
 history and cached artwork are in `~/.config/caelestia/tv-mode.json`,
 `~/.local/share/caelestia-tv-mode` and `~/.cache/caelestia-tv-mode`. Delete them too if
 you don't want them.
@@ -151,6 +163,7 @@ you don't want them.
 | --- | --- |
 | TV mode does not open when the TV turns on | Pick your TV in Settings → TV Mode → TV, and check "Start when the TV is connected" is on |
 | The shortcut does nothing | KDE may already use it. Change it in Settings → TV Mode |
+| Meta+T+V does nothing | Settings → TV Mode shows whether KDE Key Chords is running. `key-chords status` and `journalctl --user -u key-chords` say why |
 | The controller does nothing | Install SDL3 (`sudo pacman -S sdl3`), then reopen TV mode |
 | Videos open in plain mpv | The player couldn't be built. Install `mpvqt cmake ninja extra-cmake-modules`; the reason is in `~/.cache/caelestia-tv-mode/player-build.log` |
 | A stream link can't be added | Install `yt-dlp` |
@@ -187,6 +200,7 @@ shell/          the TV Mode page for Settings
 app/            TV mode itself (a separate Quickshell config)
 bin/tv-mode     open | toggle | close | running
 bin/tv-player   build | run (the video player)
+bin/key-chords-setup  installs/updates KDE Key Chords and adds the Meta+T+V chord
 player/         the video player (C++, MpvQt)
 helpers/        library and media scanners, controller input, window placement, favourites
 patch.py        idempotent, revertible patcher for the Settings page
@@ -198,6 +212,7 @@ updater/        update checks (always asks first)
 
 - [caelestia-kde](https://github.com/caelestia-kde/caelestia) by [ladybug-me](https://github.com/ladybug-me) and [0xSolanaceae](https://github.com/0xSolanaceae): the shell, logo and colour engine this builds on
 - [SDL](https://libsdl.org): controller support
+- [KDE Key Chords](https://github.com/COCONAT10MEN/kde-key-chords): the Meta+T+V shortcut
 - [mpv](https://mpv.io), [MpvQt](https://invent.kde.org/libraries/mpvqt), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [ffmpegthumbnailer](https://github.com/dirkvdb/ffmpegthumbnailer): video playback, streams and thumbnails
 - [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key)
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
