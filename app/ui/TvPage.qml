@@ -72,6 +72,7 @@ FocusScope {
         y: 48
         spacing: 12
         z: 10
+        visible: root.backLabel !== ""
 
         ButtonGlyph {
             anchors.verticalCenter: parent.verticalCenter

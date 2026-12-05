@@ -1,16 +1,496 @@
 import QtQuick
+import Quickshell
 import qs.services
+import qs.components
 
+// TV mode's settings, made for the controller. The same file (tv-mode.json) is edited
+// from Settings -> Display & Sound -> TV Mode on the desktop, so both stay in step.
+//   up/down  move · A  toggle / edit / run · left/right  change a choice
 TvPage {
     id: root
 
+    // Jump to a section on open ("profile" from the avatar in the top bar).
     property string section: ""
+    property int index: 0
+    // Text being edited with the on-screen keyboard (row id), "" when none.
+    property string editing: ""
+    property string draft: ""
+    property string confirm: ""
+    readonly property bool typing: editing !== ""
+
+    signal browseFolder(var done)
+
+    readonly property var cfg: TvConfig.data
+
+    function screenKey(s: var): string {
+        return s && (s.model || s.serialNumber) ? `${s.model ?? ""}|${s.serialNumber ?? ""}` : "";
+    }
+
+    readonly property var outputChoices: {
+        const out = [{ name: "", edid: "", label: qsTr("Automatic: any HDMI screen") }];
+        for (const s of Quickshell.screens)
+            out.push({ name: s.name, edid: root.screenKey(s), label: s.model ? `${s.model} (${s.name})` : s.name });
+        // The chosen TV isn't connected right now: keep it in the list.
+        if (root.cfg.outputName && !out.some(o => o.name === root.cfg.outputName))
+            out.push({ name: root.cfg.outputName, edid: root.cfg.outputEdid, label: qsTr("%1 (not connected)").arg(root.cfg.outputName) });
+        return out;
+    }
+    readonly property int outputIndex: Math.max(0, outputChoices.findIndex(o => o.name === (cfg.outputName ?? "")))
+
+    readonly property var hiddenApps: Apps.all.filter(a => a.hidden)
+
+    readonly property var rows: {
+        const r = [];
+        const sec = (id, label) => r.push({ kind: "section", id: id, label: label });
+        const toggle = (key, label, sub) => r.push({ kind: "toggle", id: key, key: key, label: label, sub: sub ?? "", on: !!root.cfg[key] });
+        const action = (id, label, sub, icon, extra) => r.push(Object.assign({ kind: "action", id: id, label: label, sub: sub ?? "", icon: icon ?? "chevron_right" }, extra ?? {}));
+
+        sec("tv", qsTr("TV"));
+        r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
+        toggle("autoStart", qsTr("Start when the TV connects"));
+        toggle("exitOnDisconnect", qsTr("Close when the TV disconnects"));
+
+        sec("profile", qsTr("Profile"));
+        r.push({ kind: "text", id: "profileName", key: "profileName", label: qsTr("Your name"), sub: qsTr("For “Welcome back” on the boot screen"), value: root.cfg.profileName || TvState.userName });
+
+        sec("look", qsTr("Look"));
+        toggle("dynamicColour", qsTr("Colours from the artwork"), qsTr("The accent follows the focused game, movie or video"));
+        toggle("showConnection", qsTr("Show the connection line"), qsTr("Resolution and refresh rate on the boot screen"));
+
+        sec("games", qsTr("Games"));
+        toggle("steam", qsTr("Steam"));
+        toggle("atlauncher", qsTr("ATLauncher"), qsTr("Minecraft instances"));
+        toggle("fetchArtwork", qsTr("Download missing artwork"), qsTr("Covers Steam hasn't cached yet"));
+        for (const f of root.cfg.libraryFolders)
+            action("folder:" + f, f, root.confirm === "folder:" + f ? qsTr("Press again to remove this folder") : qsTr("Extra Steam library"), "delete", { folder: f });
+        action("addFolder", qsTr("Add a Steam library folder"), qsTr("Only if a library is missing"), "create_new_folder");
+        action("rescan", Library.scanning ? qsTr("Looking for games…") : qsTr("Look for new games now"), "", "refresh");
+
+        sec("watch", qsTr("Watch"));
+        toggle("autoplayNext", qsTr("Play the next episode automatically"));
+        r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For posters and details when you add movies and shows"), value: root.cfg.metadataKey });
+
+        sec("apps", qsTr("Apps"));
+        toggle("appsFullscreen", qsTr("Open apps full screen"));
+        if (root.hiddenApps.length === 0)
+            r.push({ kind: "info", id: "noHidden", label: qsTr("No apps are hidden on TV"), sub: qsTr("Press ≡ on an app in Apps to hide it") });
+        for (const a of root.hiddenApps)
+            action("unhide:" + a.desktopId, qsTr("Show %1 again").arg(a.title), qsTr("Hidden on TV"), "visibility", { app: a });
+
+        sec("leave", qsTr("TV mode"));
+        action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
+        return r;
+    }
+    readonly property var current: rows[index] ?? null
+
+    backLabel: qsTr("Back")
+    hints: root.editing !== "" ? [
+        { button: "accept", label: qsTr("Type") },
+        { button: "x", label: qsTr("Delete") },
+        { button: "options", label: qsTr("Done") },
+        { button: "back", label: qsTr("Cancel") }
+    ] : root.current?.kind === "choice" ? [
+        { button: "accept", label: qsTr("Change") },
+        { button: "back", label: qsTr("Back") }
+    ] : [
+        { button: "accept", label: qsTr("Select") },
+        { button: "back", label: qsTr("Back") }
+    ]
+
+    Component.onCompleted: {
+        const s = root.rows.findIndex(r => r.kind === "section" && r.id === root.section);
+        root.index = root.firstFrom(s >= 0 ? s : 0, 1);
+    }
+
+    onRowsChanged: if (index >= rows.length || rows[index]?.kind === "section") index = firstFrom(Math.min(index, rows.length - 1), -1)
+
+    function selectable(r: var): bool {
+        return r && r.kind !== "section" && r.kind !== "info";
+    }
+
+    function firstFrom(i: int, dir: int): int {
+        for (let k = i; k >= 0 && k < root.rows.length; k += dir)
+            if (root.selectable(root.rows[k]))
+                return k;
+        for (let k = i; k >= 0 && k < root.rows.length; k -= dir)
+            if (root.selectable(root.rows[k]))
+                return k;
+        return 0;
+    }
+
+    function setKey(key: string, value: var): void {
+        TvConfig.data[key] = value;
+        TvConfig.save();
+    }
+
+    function cycleOutput(step: int): void {
+        const n = root.outputChoices.length;
+        const o = root.outputChoices[(root.outputIndex + step + n) % n];
+        TvConfig.data.outputName = o.name;
+        TvConfig.data.outputEdid = o.edid;
+        TvConfig.save();
+    }
+
+    function typeText(t: string): void {
+        keyboard.type(t);
+    }
+
+    function finishEdit(save: bool): void {
+        if (save)
+            root.setKey(root.editing, root.draft.trim());
+        root.editing = "";
+    }
+
+    function run(r: var): void {
+        if (!r)
+            return;
+        const was = root.confirm;
+        root.confirm = "";
+        switch (r.kind) {
+        case "toggle":
+            root.setKey(r.key, !r.on);
+            return;
+        case "choice":
+            root.cycleOutput(1);
+            return;
+        case "text":
+            root.draft = root.cfg[r.key] ?? "";
+            keyboard.text = root.draft;
+            keyboard.row = 1;
+            keyboard.col = 0;
+            root.editing = r.key;
+            return;
+        }
+        if (r.id === "addFolder") {
+            root.browseFolder(path => {
+                if (path && !root.cfg.libraryFolders.includes(path))
+                    root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).concat([path]));
+            });
+        } else if (r.id === "rescan") {
+            Library.rescan();
+        } else if (r.id === "exit") {
+            TvState.exit();
+        } else if (r.folder !== undefined) {
+            if (was === r.id)
+                root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).filter(f => f !== r.folder));
+            else
+                root.confirm = r.id;
+        } else if (r.app) {
+            Apps.setHidden(r.app, false);
+        }
+    }
+
+    function nav(a: string): bool {
+        if (root.editing !== "") {
+            if (a === "back") {
+                root.finishEdit(false);
+                return true;
+            }
+            if (a === "options") {
+                root.finishEdit(true);
+                return true;
+            }
+            keyboard.nav(a);
+            return true;
+        }
+        switch (a) {
+        case "up":
+        case "down":
+            {
+                const dir = a === "down" ? 1 : -1;
+                for (let k = root.index + dir; k >= 0 && k < root.rows.length; k += dir)
+                    if (root.selectable(root.rows[k])) {
+                        root.index = k;
+                        break;
+                    }
+                root.confirm = "";
+                return true;
+            }
+        case "left":
+        case "right":
+            if (root.current?.kind === "choice")
+                root.cycleOutput(a === "right" ? 1 : -1);
+            else if (root.current?.kind === "toggle" && root.current.on !== (a === "right"))
+                root.setKey(root.current.key, a === "right");
+            return true;
+        case "prevPage":
+        case "nextPage":
+        case "prevTab":
+        case "nextTab":
+            {
+                // Jump between sections.
+                const dir = a === "nextPage" || a === "nextTab" ? 1 : -1;
+                let k = root.index + dir;
+                while (k >= 0 && k < root.rows.length && root.rows[k].kind !== "section")
+                    k += dir;
+                if (dir < 0)
+                    while (k > 0 && root.rows[k - 1]?.kind !== "section")
+                        k--;
+                if (k >= 0 && k < root.rows.length)
+                    root.index = root.firstFrom(k, 1);
+                return true;
+            }
+        case "accept":
+            root.run(root.current);
+            return true;
+        }
+        return false;
+    }
 
     TText {
         x: 96
-        y: 200
+        y: 150
         text: qsTr("Settings")
-        font.pixelSize: 80
+        font.pixelSize: 56
         font.weight: 700
+    }
+
+    TText {
+        x: 96
+        y: 222
+        width: 1000
+        wrapMode: Text.Wrap
+        text: qsTr("Also in Settings → Display & Sound → TV Mode on the desktop.")
+        font.pixelSize: 19
+        color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+    }
+
+    ListView {
+        id: list
+
+        x: 96 - 12
+        y: 280
+        width: 1040 + 24
+        height: 1080 - y - 100
+        clip: true
+        interactive: false
+        leftMargin: 12
+        topMargin: 8
+        bottomMargin: 40
+        model: root.rows
+        currentIndex: root.index
+        // An invisible highlight, so the list scrolls to keep the focused row in view.
+        highlight: Item {}
+        highlightFollowsCurrentItem: true
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: 140
+        preferredHighlightEnd: height - 160
+        highlightMoveDuration: 280
+
+        delegate: Item {
+            id: row
+
+            required property var modelData
+            required property int index
+            readonly property bool on: root.index === index && root.editing === ""
+            readonly property bool isSection: modelData.kind === "section"
+
+            width: 1040
+            height: isSection ? (index === 0 ? 50 : 78) : 84
+
+            TText {
+                visible: row.isSection
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 12
+                x: 8
+                text: row.modelData.label.toUpperCase()
+                font.pixelSize: 15
+                font.weight: 700
+                font.letterSpacing: 1.6
+                color: Colours.palette.m3primary
+            }
+
+            Rectangle {
+                visible: !row.isSection
+                anchors.fill: parent
+                anchors.topMargin: 3
+                anchors.bottomMargin: 3
+                radius: 24
+                color: row.on ? Colours.palette.m3surfaceContainerHigh : Qt.alpha(Colours.palette.m3surfaceContainer, 0.7)
+
+                Behavior on color {
+                    CAnim {}
+                }
+
+                FocusRing {
+                    anchors.fill: parent
+                    radius: 28
+                    shown: row.on
+                }
+
+                Column {
+                    x: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x - 380
+                    spacing: 3
+
+                    TText {
+                        width: parent.width
+                        elide: Text.ElideMiddle
+                        text: row.modelData.label
+                        font.pixelSize: 21
+                        font.weight: 500
+                        color: row.modelData.id === "exit" ? Colours.palette.m3error : Colours.palette.m3onSurface
+                    }
+
+                    TText {
+                        width: parent.width
+                        visible: text !== ""
+                        elide: Text.ElideRight
+                        text: row.modelData.sub ?? ""
+                        font.pixelSize: 16
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.62)
+                    }
+                }
+
+                // Toggle
+                Rectangle {
+                    visible: row.modelData.kind === "toggle"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 64
+                    height: 36
+                    radius: 18
+                    color: row.modelData.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.16)
+
+                    Behavior on color {
+                        CAnim {}
+                    }
+
+                    Rectangle {
+                        x: row.modelData.on ? parent.width - width - 5 : 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: row.modelData.on ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.7)
+
+                        Behavior on x {
+                            Anim {
+                                type: Anim.FastSpatial
+                            }
+                        }
+                    }
+                }
+
+                // Value (choice, text)
+                Row {
+                    visible: row.modelData.kind === "choice" || row.modelData.kind === "text"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 22
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: row.modelData.kind === "choice"
+                        text: "chevron_left"
+                        size: 26
+                        opacity: row.on ? 0.9 : 0.35
+                    }
+
+                    TText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, 320)
+                        elide: Text.ElideRight
+                        text: {
+                            const v = row.modelData.value ?? "";
+                            if (row.modelData.secret)
+                                return v ? "•".repeat(Math.min(12, v.length)) + v.slice(-4) : qsTr("Not set");
+                            return v || qsTr("Not set");
+                        }
+                        font.pixelSize: 19
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                    }
+
+                    Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.modelData.kind === "choice" ? "chevron_right" : "edit"
+                        size: 26
+                        opacity: row.on ? 0.9 : 0.35
+                    }
+                }
+
+                Symbol {
+                    visible: row.modelData.kind === "action"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: row.modelData.icon ?? "chevron_right"
+                    size: 28
+                    color: row.modelData.id === "exit" || root.confirm === row.modelData.id ? Colours.palette.m3error : Colours.palette.m3onSurface
+                    opacity: row.on ? 1 : 0.5
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !row.isSection && root.editing === ""
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: if (root.selectable(row.modelData)) root.index = row.index
+                    onClicked: root.run(row.modelData)
+                }
+            }
+        }
+    }
+
+    // Editing a text setting.
+    Rectangle {
+        x: 1180
+        y: 280
+        width: keyboard.implicitWidth + 64
+        height: editCol.implicitHeight + 64
+        radius: 32
+        color: Colours.palette.m3surfaceContainerHigh
+        opacity: root.editing !== "" ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
+
+        Column {
+            id: editCol
+
+            x: 32
+            y: 32
+            spacing: 22
+
+            TText {
+                text: root.rows.find(r => r.key === root.editing)?.label ?? ""
+                font.pixelSize: 24
+                font.weight: 600
+            }
+
+            Rectangle {
+                width: keyboard.implicitWidth
+                height: 60
+                radius: 30
+                color: Colours.palette.m3surfaceContainer
+                border.width: 3
+                border.color: Colours.palette.m3primary
+
+                TText {
+                    x: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 48
+                    elide: Text.ElideLeft
+                    text: root.draft !== "" ? (root.editing === "metadataKey" && root.draft.length > 8 ? root.draft.slice(0, 4) + "…" + root.draft.slice(-4) : root.draft) : qsTr("Type, or paste with the Paste key")
+                    font.pixelSize: 22
+                    color: root.draft !== "" ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, 0.5)
+                }
+            }
+
+            Keyboard {
+                id: keyboard
+
+                text: root.draft
+                onEdited: t => root.draft = t
+                onDone: root.finishEdit(true)
+            }
+        }
     }
 }

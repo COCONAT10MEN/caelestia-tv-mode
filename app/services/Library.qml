@@ -119,6 +119,9 @@ Singleton {
             args.push("--atlauncher-dir", TvConfig.data.atlauncherDir);
         if (!TvConfig.data.fetchArtwork)
             args.push("--no-fetch");
+        for (const f of TvConfig.data.libraryFolders)
+            if (f)
+                args.push("--steam-library", f);
         scan.command = args;
         root.scanning = true;
         scan.running = true;
@@ -174,6 +177,14 @@ Singleton {
         }
 
         function onAtlauncherDirChanged(): void {
+            root.rescan();
+        }
+
+        function onLibraryFoldersChanged(): void {
+            root.rescan();
+        }
+
+        function onFetchArtworkChanged(): void {
             root.rescan();
         }
     }

@@ -9,11 +9,13 @@ Rectangle {
     property string text
     property bool accent
     property real fontSize: 16
+    property bool selected
+    property bool focused
 
     implicitWidth: label.implicitWidth + 28
     implicitHeight: label.implicitHeight + 14
     radius: height / 2
-    color: accent ? Colours.palette.m3primaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+    color: accent ? Colours.palette.m3primaryContainer : selected ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.1)
 
     Behavior on color {
         CAnim {}
@@ -27,6 +29,12 @@ Rectangle {
         font.pixelSize: root.fontSize
         font.weight: 600
         font.letterSpacing: root.fontSize * 0.1
-        color: root.accent ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+        color: root.accent ? Colours.palette.m3onPrimaryContainer : root.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+    }
+
+    FocusRing {
+        anchors.fill: parent
+        radius: height / 2
+        shown: root.focused
     }
 }

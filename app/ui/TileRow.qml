@@ -101,6 +101,7 @@ Item {
             dashed: isAdd
             title: isAdd ? root.addLabel : (item.title || "")
             cover: isAdd ? "" : (root.size === "wide" ? (item.wideCover || item.hero || item.cover || "") : (item.cover || ""))
+            icon: isAdd ? "" : (item.icon || "")
             badge: isAdd ? "" : (item.badge || "")
             tag: isAdd ? "" : (item.tag || "")
             progress: isAdd ? 0 : (item.progress || 0)

@@ -80,6 +80,15 @@ ShellRoot {
         function nav(action: string): void {
             Input.send(action, false);
         }
+
+        // To the running video player: "act <action>" or "quit".
+        function player(line: string): void {
+            Player.send(line);
+        }
+
+        function playing(): bool {
+            return Player.running;
+        }
     }
 
     PanelWindow {

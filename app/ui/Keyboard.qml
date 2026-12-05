@@ -1,0 +1,256 @@
+import QtQuick
+import Quickshell
+import qs.services
+import qs.components
+
+// On-screen keyboard for the controller. D-pad moves, A types; X deletes, Y adds a
+// space, Start (or "Done") finishes. A physical keyboard types straight into the
+// field as well (TvRoot forwards keys while a page is `typing`).
+Item {
+    id: root
+
+    property string text
+    property bool symbols: false
+    property bool shift: false
+    property int row: 1
+    property int col: 0
+
+    signal edited(string text)
+    signal done
+
+    readonly property var letters: [
+        "1234567890".split(""),
+        "qwertyuiop".split(""),
+        "asdfghjkl'".split(""),
+        "zxcvbnm,.-".split("")
+    ]
+    readonly property var symbolRows: [
+        "1234567890".split(""),
+        "!@#$%&*()?".split(""),
+        "/\\:;_+=\"~|".split(""),
+        "[]{}<>^`,.".split("")
+    ]
+    // The bottom row: [id, label, width in keys]
+    readonly property var bottomKeys: [
+        ["shift", "", 1.5],
+        ["symbols", "", 1.5],
+        ["space", qsTr("Space"), 3],
+        ["back", "", 1.2],
+        ["paste", qsTr("Paste"), 1.4],
+        ["done", qsTr("Done"), 1.4]
+    ]
+    readonly property var rows: symbols ? symbolRows : letters
+    readonly property real key: 52
+    readonly property real gap: 8
+
+    implicitWidth: 10 * key + 9 * gap
+    implicitHeight: 5 * key + 4 * gap
+
+    function type(t: string): void {
+        if (t === "\b")
+            root.text = root.text.slice(0, -1);
+        else
+            root.text += t;
+        root.edited(root.text);
+    }
+
+    function press(id: string): void {
+        switch (id) {
+        case "shift":
+            root.shift = !root.shift;
+            break;
+        case "symbols":
+            root.symbols = !root.symbols;
+            break;
+        case "space":
+            root.type(" ");
+            break;
+        case "back":
+            root.type("\b");
+            break;
+        case "paste":
+            if (Quickshell.clipboardText)
+                root.type(Quickshell.clipboardText.trim());
+            break;
+        case "done":
+            root.done();
+            break;
+        default:
+            root.type(root.shift && !root.symbols ? id.toUpperCase() : id);
+            if (root.shift && root.text.length > 1)
+                root.shift = false;
+        }
+    }
+
+    // Column in the bottom row nearest to a column of the letter rows.
+    function bottomIndexFor(c: int): int {
+        let x = 0;
+        for (let i = 0; i < root.bottomKeys.length; i++) {
+            x += root.bottomKeys[i][2];
+            if (c < x * 10 / 10)
+                return i;
+        }
+        return root.bottomKeys.length - 1;
+    }
+
+    function bottomStart(i: int): int {
+        let x = 0;
+        for (let k = 0; k < i; k++)
+            x += root.bottomKeys[k][2];
+        return Math.min(9, Math.floor(x));
+    }
+
+    function nav(a: string): bool {
+        const last = root.rows.length;
+        switch (a) {
+        case "up":
+            if (root.row === 0)
+                return false;
+            if (root.row === last)
+                root.col = root.bottomStart(root.col);
+            root.row--;
+            return true;
+        case "down":
+            if (root.row === last)
+                return false;
+            root.row++;
+            if (root.row === last)
+                root.col = root.bottomIndexFor(root.col);
+            return true;
+        case "left":
+            root.col = root.col > 0 ? root.col - 1 : (root.row === last ? root.bottomKeys.length - 1 : 9);
+            return true;
+        case "right":
+            root.col = root.row === last ? (root.col + 1) % root.bottomKeys.length : (root.col + 1) % 10;
+            return true;
+        case "accept":
+            root.press(root.row === last ? root.bottomKeys[root.col][0] : root.rows[root.row][root.col]);
+            return true;
+        case "x":
+            root.type("\b");
+            return true;
+        case "details":
+            root.type(" ");
+            return true;
+        case "options":
+            root.done();
+            return true;
+        case "prevTab":
+            root.shift = !root.shift;
+            return true;
+        case "nextTab":
+            root.symbols = !root.symbols;
+            return true;
+        }
+        return false;
+    }
+
+    component Key: Rectangle {
+        id: k
+
+        property string label
+        property string icon
+        property bool on
+        property bool lit
+        property real units: 1
+
+        signal hit
+
+        width: root.key * units + root.gap * (units - 1)
+        height: root.key
+        radius: 16
+        color: on ? Colours.palette.m3primary : lit ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+        scale: on ? 1.08 : 1
+        z: on ? 1 : 0
+
+        Behavior on scale {
+            Anim {
+                type: Anim.FastSpatial
+            }
+        }
+        Behavior on color {
+            CAnim {}
+        }
+
+        TText {
+            anchors.centerIn: parent
+            visible: k.icon === ""
+            text: k.label
+            font.pixelSize: k.label.length > 1 ? 18 : 24
+            font.weight: 500
+            color: k.on ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+        }
+
+        Symbol {
+            anchors.centerIn: parent
+            visible: k.icon !== ""
+            text: k.icon
+            size: 26
+            color: k.on ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: k.hit()
+        }
+    }
+
+    Column {
+        spacing: root.gap
+
+        Repeater {
+            model: root.rows
+
+            Row {
+                id: keyRow
+
+                required property var modelData
+                required property int index
+
+                spacing: root.gap
+
+                Repeater {
+                    model: keyRow.modelData
+
+                    Key {
+                        required property string modelData
+                        required property int index
+
+                        label: root.shift && !root.symbols ? modelData.toUpperCase() : modelData
+                        on: root.row === keyRow.index && root.col === index
+                        onHit: {
+                            root.row = keyRow.index;
+                            root.col = index;
+                            root.press(modelData);
+                        }
+                    }
+                }
+            }
+        }
+
+        Row {
+            spacing: root.gap
+
+            Repeater {
+                model: root.bottomKeys
+
+                Key {
+                    required property var modelData
+                    required property int index
+
+                    units: modelData[2]
+                    label: modelData[0] === "symbols" ? (root.symbols ? "abc" : "?123") : modelData[1]
+                    icon: modelData[0] === "shift" ? (root.shift ? "shift_lock" : "shift") : modelData[0] === "back" ? "backspace" : ""
+                    lit: (modelData[0] === "shift" && root.shift) || modelData[0] === "done"
+                    on: root.row === root.rows.length && root.col === index
+                    onHit: {
+                        root.row = root.rows.length;
+                        root.col = index;
+                        root.press(modelData[0]);
+                    }
+                }
+            }
+        }
+    }
+}

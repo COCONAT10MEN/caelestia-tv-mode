@@ -117,6 +117,14 @@ Scope {
     // shell started, so restarting the shell does not throw you into TV mode.
     property var known: []
 
+    // Compile the video player ahead of time (only when it is missing or out of date),
+    // a little after the shell starts, so the first video on the TV starts at once.
+    Timer {
+        running: true
+        interval: 30000
+        onTriggered: Quickshell.execDetached(["nice", "-n", "15", root.pluginDir + "/bin/tv-player", "build"])
+    }
+
     Component.onCompleted: {
         root.known = Quickshell.screens.map(s => s.name);
         iconFile.setText(iconSvg);

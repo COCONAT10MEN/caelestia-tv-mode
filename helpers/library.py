@@ -20,6 +20,7 @@ Sources
   ATLauncher  every instances/*/instance.json: loader, Minecraft version, mods.
 
 Usage: library.py [--no-fetch] [--atlauncher-dir DIR] [--no-steam] [--no-atlauncher]
+                  [--steam-library DIR]...
 """
 
 import json
@@ -201,7 +202,7 @@ def find_art(cache_dir, appid):
     return found
 
 
-def steam_games():
+def steam_games(extra=()):
     root = steam_root()
     if not root:
         return [], {"available": False}
@@ -212,6 +213,14 @@ def steam_games():
             libs.append(v["path"])
     if root not in libs:
         libs.insert(0, root)
+    # Libraries Steam doesn't list (Settings -> More Steam library folders). A folder
+    # may be the library itself or its steamapps folder.
+    for p in extra:
+        p = os.path.expanduser(p.rstrip("/"))
+        if os.path.basename(p) == "steamapps":
+            p = os.path.dirname(p)
+        if p and p not in libs:
+            libs.append(p)
 
     games = {}
     for lib in libs:
@@ -492,8 +501,9 @@ def main():
         i = args.index("--atlauncher-dir")
         atl_dir = args[i + 1] if i + 1 < len(args) else ""
     games, sources = [], {}
+    extra = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--steam-library"]
     if "--no-steam" not in args:
-        g, s = steam_games()
+        g, s = steam_games(extra)
         games += g
         sources["steam"] = s
     if "--no-atlauncher" not in args:

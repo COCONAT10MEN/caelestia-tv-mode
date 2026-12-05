@@ -19,9 +19,16 @@ Singleton {
     property int windows: 0
     property string error: ""
 
+    // TV_DRY_RUN=1: nothing is launched (used when testing TV mode).
+    readonly property bool dryRun: Quickshell.env("TV_DRY_RUN") === "1"
+
     function launch(item: var, opts: var): void {
         if (!item || !item.launch || item.launch.length === 0)
             return;
+        if (root.dryRun) {
+            console.warn("[dry run] would launch " + item.title + ": " + JSON.stringify(item.launch));
+            return;
+        }
         opts = opts ?? {};
         root.error = "";
         root.current = item;
@@ -47,7 +54,11 @@ Singleton {
             runner.command = item.launch;
             runner.running = true;
         } else {
-            Quickshell.execDetached(item.launch);
+            // Apps start in their own folder, or home (not TV mode's folder).
+            Quickshell.execDetached({
+                command: item.launch,
+                workingDirectory: item.workingDirectory || Quickshell.env("HOME")
+            });
         }
         stepAside.restart();
     }

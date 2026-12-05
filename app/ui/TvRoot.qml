@@ -15,7 +15,9 @@ FocusScope {
     readonly property var screens: [home, games, watch, apps]
     readonly property Item currentScreen: screens[TvState.tab]
     readonly property Item topPage: pageStack.children.length > 0 ? pageStack.children[pageStack.children.length - 1] : null
-    readonly property string backdrop: TvState.booting ? "" : (topPage ? (topPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
+    // Overlay pages (the Add sheet) keep the screen behind them, backdrop included.
+    readonly property bool pageCovers: topPage !== null && !(topPage.overlay ?? false)
+    readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || pageCovers) ? (topPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
 
@@ -25,6 +27,9 @@ FocusScope {
 
     function dispatch(a: string, repeat: bool): void {
         if (TvState.leaving)
+            return;
+        // The video player reads the controller itself.
+        if (Player.running)
             return;
         if (a === "homeHold") {
             TvState.exit();
@@ -91,6 +96,29 @@ FocusScope {
     // Keyboard: arrows, Enter/Space, Esc/Backspace, Tab, Menu; hold Esc to leave.
     Keys.onPressed: event => {
         Input.usingPad = false;
+        // A text field is open: the keyboard types into it.
+        if (root.topPage?.typing) {
+            if (event.key === Qt.Key_Backspace) {
+                root.topPage.typeText("\b");
+                event.accepted = true;
+                return;
+            }
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.dispatch("options", false);
+                event.accepted = true;
+                return;
+            }
+            if (event.text.length === 1 && event.text.charCodeAt(0) >= 32 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                root.topPage.typeText(event.text);
+                event.accepted = true;
+                return;
+            }
+            if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
+                root.topPage.typeText(Quickshell.clipboardText.trim());
+                event.accepted = true;
+                return;
+            }
+        }
         let a = "";
         switch (event.key) {
         case Qt.Key_Up: a = "up"; break;
@@ -137,11 +165,12 @@ FocusScope {
 
     // ------------------------------------------------------------------ pages
 
-    function openPage(comp: Component, props: var): void {
+    function openPage(comp: Component, props: var): var {
         const page = comp.createObject(pageStack, Object.assign({ pixelScale: root.pixelScale }, props ?? {}));
         if (page) {
             page.closed.connect(() => root.closePage());
         }
+        return page;
     }
 
     function closePage(): void {
@@ -158,12 +187,40 @@ FocusScope {
     function play(card: var): void {
         if (!card)
             return;
+        if (card.type === "media") {
+            const m = Media.find(card.id) ?? card.item;
+            if (m)
+                Player.play(Media.playlistFor(m, card.upNext ?? null, false));
+            return;
+        }
+        if (card.type === "app") {
+            Apps.launch(card);
+            return;
+        }
         if (card.type === "game") {
-            if (card.item.installed === false && card.item.install)
+            if (card.item.installed === false && card.item.install && !Launcher.dryRun)
                 Quickshell.execDetached(card.item.install);
             else
                 Launcher.launch(card.item, { fullscreen: false });
         }
+    }
+
+    function playFromStart(card: var): void {
+        const m = card ? (Media.find(card.id) ?? card.item) : null;
+        if (m)
+            Player.play(Media.playlistFor(m, card.upNext ?? null, true));
+    }
+
+    // Details for anything: shows get their own page.
+    function details(card: var): void {
+        if (card?.type === "media" && card.mediaKind === "show")
+            root.openPage(showPage, { card: card });
+        else
+            root.openPage(detailsPage, { card: card });
+    }
+
+    function addMedia(props: var): void {
+        root.openPage(addSheet, props ?? {});
     }
 
     function secondary(card: var): void {
@@ -179,7 +236,7 @@ FocusScope {
     Backdrop {
         anchors.fill: parent
         source: root.backdrop
-        scrim: root.topPage ? (root.topPage.scrim ?? "page") : "hero"
+        scrim: root.pageCovers ? (root.topPage.scrim ?? "page") : "hero"
         pixelScale: root.pixelScale
         opacity: TvState.booting ? 0 : 1
     }
@@ -206,7 +263,7 @@ FocusScope {
             id: tabsLayer
 
             anchors.fill: parent
-            opacity: root.topPage ? 0 : 1
+            opacity: root.pageCovers ? 0 : 1
             visible: opacity > 0
 
             Behavior on opacity {
@@ -219,6 +276,8 @@ FocusScope {
                 model: [homeComp, gamesComp, watchComp, appsComp]
 
                 Item {
+                    id: tabItem
+
                     required property int index
                     required property var modelData
                     readonly property bool current: TvState.tab === index
@@ -229,7 +288,7 @@ FocusScope {
                     z: current ? 1 : 0
 
                     transform: Translate {
-                        x: parent.current ? 0 : 40
+                        x: tabItem.current ? 0 : 40
 
                         Behavior on x {
                             Anim {
@@ -247,7 +306,7 @@ FocusScope {
 
                     Loader {
                         anchors.fill: parent
-                        sourceComponent: parent.modelData
+                        sourceComponent: tabItem.modelData
                     }
                 }
             }
@@ -274,6 +333,7 @@ FocusScope {
                 anchors.rightMargin: 96
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 34
+                visible: root.topPage === null
                 hints: root.currentScreen?.hints ?? []
             }
         }
@@ -392,8 +452,11 @@ FocusScope {
             active: TvState.tab === 0 && !root.topPage
             Component.onCompleted: root.home = this
             onPlay: card => root.play(card)
-            onOpenDetails: card => root.openPage(detailsPage, { card: card })
-            onOpenAdd: TvState.setTab(2)
+            onOpenDetails: card => root.details(card)
+            onOpenAdd: {
+                TvState.setTab(2);
+                root.addMedia({});
+            }
         }
     }
 
@@ -418,6 +481,10 @@ FocusScope {
             pixelScale: root.pixelScale
             active: TvState.tab === 2 && !root.topPage
             Component.onCompleted: root.watch = this
+            onPlay: card => root.play(card)
+            onOpenShow: card => root.openPage(showPage, { card: card })
+            onOpenDetails: card => root.details(card)
+            onOpenAdd: root.addMedia({})
         }
     }
 
@@ -428,6 +495,7 @@ FocusScope {
             pixelScale: root.pixelScale
             active: TvState.tab === 3 && !root.topPage
             Component.onCompleted: root.apps = this
+            onSearch: root.openPage(searchPage, {})
         }
     }
 
@@ -436,14 +504,48 @@ FocusScope {
 
         DetailsPage {
             onPlay: card => root.play(card)
+            onPlayFromStart: card => root.playFromStart(card)
             onSecondary: card => root.secondary(card)
         }
     }
 
     Component {
+        id: showPage
+
+        ShowPage {
+            onPlay: playlist => Player.play(playlist)
+            onAddEpisodes: show => root.addMedia({ mergeInto: show.id })
+        }
+    }
+
+    Component {
+        id: addSheet
+
+        AddSheet {
+            onBrowse: (mode, done) => {
+                const picker = root.openPage(filePicker, { mode: mode });
+                if (picker)
+                    picker.picked.connect(done);
+            }
+        }
+    }
+
+    Component {
+        id: filePicker
+
+        FilePicker {}
+    }
+
+    Component {
         id: settingsPage
 
-        SettingsPage {}
+        SettingsPage {
+            onBrowseFolder: done => {
+                const picker = root.openPage(filePicker, { mode: "folder", folder: Quickshell.env("HOME") });
+                if (picker)
+                    picker.picked.connect(done);
+            }
+        }
     }
 
     Component {
@@ -451,6 +553,7 @@ FocusScope {
 
         SearchPage {
             onPlay: card => root.play(card)
+            onOpenDetails: card => root.details(card)
         }
     }
 }

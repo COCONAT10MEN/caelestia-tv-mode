@@ -11,6 +11,8 @@ Item {
 
     property string title
     property string cover
+    // An app's icon, drawn in the middle (pinned apps on Home).
+    property string icon
     property string badge
     property string tag
     property real progress: 0
@@ -106,6 +108,21 @@ Item {
                     duration: 250
                 }
             }
+        }
+
+        Image {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height * 0.36 - height / 2
+            width: Math.round(root.width * 0.46)
+            height: width
+            visible: root.icon !== "" && root.cover === ""
+            source: root.icon
+            sourceSize.width: Math.ceil(width * 1.1 * root.pixelScale)
+            sourceSize.height: Math.ceil(width * 1.1 * root.pixelScale)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            smooth: true
+            mipmap: true
         }
 
         // Keeps the title readable over artwork.

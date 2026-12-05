@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.0.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.1.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -24,6 +24,20 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **Games:** Steam (every library folder), ATLauncher instances and your own shortcuts,
   with covers, backdrops, play time and when you last played. Pick a game and TV mode
   steps aside. It comes back when the game closes.
+- **Watch:** movies and shows in one place, from video files, folders of episodes or
+  stream links (YouTube and anything else yt-dlp can open). Add them from the TV with
+  the controller, with posters and details fetched for you if you like. Shows get their
+  own page with seasons and episodes. TV mode remembers where you stopped, marks what
+  you've watched and plays the next episode by itself.
+- **A proper TV player:** a full-screen player built on mpv with a seek bar, ±10 s,
+  previous/next, subtitles, audio tracks, speed, **Skip intro** and an **Up next** card.
+  Hardware video decoding, and the video is drawn on its own so the menus never stutter.
+- **Apps:** the same apps as your desktop launcher, Android apps from Waydroid included,
+  sorted into Favorites, Internet, Multimedia, Games and so on. Each app says whether it
+  works well with a controller. Favorites are shared with the desktop launcher, and
+  you can pin apps to Home or hide them on the TV. Apps open full screen on the TV.
+- **Search** across games, movies, shows and apps with an on-screen keyboard (or a
+  real one), and **Settings** you can change from the couch.
 - **Colours that follow the artwork:** the whole screen takes its colours from whatever is
   in focus, using Caelestia's own colour engine.
 - **Made for a controller:** Xbox, PlayStation, Switch and most other pads, with the
@@ -32,11 +46,23 @@ or a mouse, and it shows your games, movies, shows and apps.
   desktop shell. If a game, a video or TV mode itself crashes or overloads, the desktop
   keeps running.
 
-Movies, shows, the video player and the Apps tab are coming in the next versions.
-
 ## Installation
 
 **Requirements:** Caelestia KDE (tested on 2.7.6), `python3`, and SDL3 (`sdl3`) for controllers.
+
+For movies and shows you also need:
+
+- `mpv`, `mpvqt`, `cmake` and `ninja`. The video player is compiled on your computer the
+  first time it is needed (in the background, in a few seconds), so it always matches your
+  Qt. Without them, videos still play in plain mpv.
+- `ffmpeg` and `ffmpegthumbnailer` for lengths and episode thumbnails.
+- `yt-dlp` for stream links.
+
+On Arch and CachyOS:
+
+```bash
+sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp
+```
 
 Grab the zip from the [latest release](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/latest), unzip it and double-click
 **Install** inside.
@@ -61,6 +87,23 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **Games:** Steam, extra Steam library folders, ATLauncher, and downloading missing artwork
 - **Watch:** play the next episode automatically, and an optional TMDB key for posters.
   The key stays on your computer.
+- **Apps:** open apps full screen, and bring back apps you hid on the TV
+
+The same settings are inside TV mode too (the gear in the top bar, or **Start/≡** on
+Home), laid out for the controller.
+
+### Adding movies and shows
+
+In **Watch**, choose **+ Add** (or press **X**):
+
+1. Pick **Movie** or **Show** and type a title with the on-screen keyboard (a real
+   keyboard works too, and **Paste** pastes a link you copied).
+2. Choose the source: a video file, a folder of episodes, or a stream link. Episodes are
+   found from names like `S01E02`, `1x02` or `Season 1` folders.
+3. Optionally pick a poster and a backdrop, or leave **Fetch artwork and details** on.
+
+On a show's page, **+ Add episodes** adds more files or links to the same show. A
+show's episodes can mix local files and links.
 
 ### Controls
 
@@ -74,6 +117,12 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 | LB / RB | Shift+Tab / Tab | Switch tabs |
 | Home / PS (tap) | Home | Go to Home |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
+| X / □ | X | Watch: add · Show page: play from the start · Keyboard: delete |
+
+In the player: **A** pauses or plays (or skips the intro while that button is showing),
+**left/right** jump 10 s, and any other button brings up the controls. With the controls
+up: **X** subtitles, **Y** audio track, **LB/RB** previous/next episode. **B** hides the
+controls, or leaves the video when they're hidden or it's paused.
 
 ## Updating
 
@@ -101,6 +150,9 @@ you don't want them.
 | TV mode does not open when the TV turns on | Pick your TV in Settings → TV Mode → TV, and check "Start when the TV is connected" is on |
 | The shortcut does nothing | KDE may already use it. Change it in Settings → TV Mode |
 | The controller does nothing | Install SDL3 (`sudo pacman -S sdl3`), then reopen TV mode |
+| Videos open in plain mpv | The player couldn't be built. Install `mpvqt cmake ninja extra-cmake-modules`; the reason is in `~/.cache/caelestia-tv-mode/player-build.log` |
+| A stream link can't be added | Install `yt-dlp` |
+| An app is missing from Apps | Apps hidden in the desktop launcher are hidden here too. Apps you hid on the TV come back from Settings → TV Mode |
 | Want to see what it is doing | `cat $XDG_RUNTIME_DIR/caelestia-tv-mode/tv.log` |
 
 ## How it works
@@ -108,11 +160,19 @@ you don't want them.
 - `main.qml` runs inside the Caelestia shell, but it stays small. It owns the shortcut,
   watches for the TV, and adds the Settings page. Caelestia has no hook for Settings
   pages, so `patch.py` inserts a clearly marked, revertible block on every shell start.
-- `bin/tv-mode` starts TV mode as its own Quickshell process from `app/`. TV mode reuses
+- `bin/tv-mode` starts TV mode as its own Quickshell process from `app/`.
+- `bin/tv-player` builds and runs the video player (`player/`): a small C++ program using
+  KDE's MpvQt, the libmpv wrapper Haruna uses. It renders the video into its own
+  framebuffer and talks to TV mode over stdin/stdout, so even a stuck video can't freeze
+  TV mode, let alone the desktop. TV mode reuses
   Caelestia's logo and animation files as they are, and reads the theme from Caelestia's
   colour scheme.
 - Helpers in `helpers/`:
   - `library.py` reads Steam and ATLauncher.
+  - `media.py` turns files, folders and links into movies and shows (ffprobe,
+    ffmpegthumbnailer, yt-dlp, and TMDB when you give it a key).
+  - `apps.py` shares favourites with Caelestia's launcher (`launcher.favouriteApps` in
+    `shell.json`).
   - `gamepad.py` reads controllers through SDL3.
   - `windows.py` with a small KWin script puts launched games on the TV and notices when
     they close. It only touches windows TV mode launched.
@@ -124,7 +184,9 @@ main.qml        plugin entry: shortcut, TV detection, Settings page, icon
 shell/          the TV Mode page for Settings
 app/            TV mode itself (a separate Quickshell config)
 bin/tv-mode     open | toggle | close | running
-helpers/        library scanner, controller input, window placement
+bin/tv-player   build | run (the video player)
+player/         the video player (C++, MpvQt)
+helpers/        library and media scanners, controller input, window placement, favourites
 patch.py        idempotent, revertible patcher for the Settings page
 heal.py         adapts the patch to small Caelestia changes, and undoes it if anything breaks
 updater/        update checks (always asks first)
@@ -134,6 +196,8 @@ updater/        update checks (always asks first)
 
 - [caelestia-kde](https://github.com/caelestia-kde/caelestia) by [ladybug-me](https://github.com/ladybug-me) and [0xSolanaceae](https://github.com/0xSolanaceae): the shell, logo and colour engine this builds on
 - [SDL](https://libsdl.org): controller support
+- [mpv](https://mpv.io), [MpvQt](https://invent.kde.org/libraries/mpvqt), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [ffmpegthumbnailer](https://github.com/dirkvdb/ffmpegthumbnailer): video playback, streams and thumbnails
+- [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key)
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
 ## License

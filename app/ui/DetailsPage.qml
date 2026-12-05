@@ -12,13 +12,32 @@ TvPage {
     readonly property bool favorite: (TvConfig.data.favorites ?? []).indexOf(card?.id ?? "") >= 0
 
     signal play(var card)
+    signal playFromStart(var card)
     signal secondary(var card)
+
+    readonly property bool isMedia: card?.type === "media"
+    readonly property bool isApp: card?.type === "app"
+    property bool confirmRemove: false
 
     backdrop: card ? (card.hero || card.cover || "") : ""
     backLabel: qsTr("Back")
 
     readonly property var actions: {
         const a = [{ id: "play", label: card?.cta ?? qsTr("Play"), primary: true, button: "accept" }];
+        if (root.isMedia) {
+            if ((card?.progress ?? 0) > 0)
+                a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
+            a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
+            a.push({ id: "remove", label: root.confirmRemove ? qsTr("Press again to remove") : qsTr("Remove"), icon: "delete" });
+            return a;
+        }
+        if (root.isApp) {
+            const app = Apps.all.find(x => x.id === card.id) ?? card;
+            if (!app.favouriteByRegex)
+                a.push({ id: "appFavourite", label: app.favourite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites"), icon: app.favourite ? "favorite" : "favorite_border" });
+            a.push({ id: "appPin", label: app.pinned ? qsTr("Unpin from Home") : qsTr("Pin to Home"), icon: "push_pin" });
+            return a;
+        }
         if (card?.secondary)
             a.push({ id: "secondary", label: card.secondary.label, button: "details" });
         a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
@@ -34,8 +53,27 @@ TvPage {
     ]
 
     function run(id: string): void {
-        if (id === "play")
+        if (id !== "remove")
+            root.confirmRemove = false;
+        if (id === "restart")
+            root.playFromStart(root.card);
+        else if (id === "remove") {
+            if (root.confirmRemove) {
+                Media.remove(root.card.id);
+                root.closed();
+            } else {
+                root.confirmRemove = true;
+            }
+        } else if (id === "play")
             root.play(root.card);
+        else if (id === "appFavourite" || id === "appPin") {
+            const app = Apps.all.find(x => x.id === root.card.id);
+            if (app && id === "appFavourite")
+                Apps.setFavourite(app, !app.favourite);
+            else if (app)
+                Apps.setPinned(app, !app.pinned);
+            root.index = 0;
+        }
         else if (id === "secondary")
             root.secondary(root.card);
         else if (id === "favorite") {
@@ -54,9 +92,11 @@ TvPage {
     function nav(a: string): bool {
         switch (a) {
         case "left":
+            root.confirmRemove = false;
             root.index = Math.max(0, root.index - 1);
             return true;
         case "right":
+            root.confirmRemove = false;
             root.index = Math.min(root.actions.length - 1, root.index + 1);
             return true;
         case "accept":
@@ -84,6 +124,7 @@ TvPage {
             radius: 28
             title: root.card?.title ?? ""
             cover: root.card?.cover ?? ""
+            icon: root.card?.icon ?? ""
             pixelScale: root.pixelScale
             anchors.top: parent.top
         }
