@@ -9,6 +9,10 @@ import qs.components
 Item {
     id: root
 
+    // The button tips, beside the clock (when the bar is at the bottom).
+    property var hints: []
+    property bool tipsShown: false
+
     height: 140
 
     Row {
@@ -59,6 +63,21 @@ Item {
         anchors.rightMargin: 96
         anchors.verticalCenter: parent.verticalCenter
         spacing: 22
+
+        Hints {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.tipsShown
+            hints: root.hints
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.tipsShown && TvConfig.data.showHints
+            width: 2
+            height: 26
+            radius: 1
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+        }
 
         Row {
             anchors.verticalCenter: parent.verticalCenter

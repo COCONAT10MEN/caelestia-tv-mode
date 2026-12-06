@@ -16,9 +16,9 @@ Item {
     readonly property string position: ["top", "bottom", "left", "right"].indexOf(TvConfig.data.navPosition) >= 0 ? TvConfig.data.navPosition : "bottom"
     readonly property bool vertical: position === "left" || position === "right"
 
-    readonly property real cell: 60
-    readonly property real thickness: 76
-    readonly property real homeSize: 96
+    readonly property real cell: 56
+    readonly property real thickness: 68
+    readonly property real homeSize: 84
 
     readonly property var items: [
         { id: "profile", kind: "profile" },
@@ -212,9 +212,9 @@ Item {
 
                 x: root.vertical ? (bar.width - width) / 2 : a
                 y: root.vertical ? a : (bar.height - height) / 2
-                width: root.vertical ? 56 : Math.max(0, b - a)
-                height: root.vertical ? Math.max(0, b - a) : 56
-                radius: 28
+                width: root.vertical ? 50 : Math.max(0, b - a)
+                height: root.vertical ? Math.max(0, b - a) : 50
+                radius: 25
                 color: Colours.palette.m3secondaryContainer
                 opacity: onHome ? 0 : 1
 
@@ -330,9 +330,9 @@ Item {
                         Rectangle {
                             visible: !c.divider && !c.home && !c.chosen && area.containsMouse
                             anchors.centerIn: parent
-                            width: 52
-                            height: 52
-                            radius: 26
+                            width: 48
+                            height: 48
+                            radius: 24
                             color: Qt.alpha(Colours.palette.m3onSurface, 0.08)
                         }
 
@@ -341,7 +341,7 @@ Item {
                         Item {
                             id: icon
 
-                            readonly property real px: c.home ? 40 : 30
+                            readonly property real px: c.home ? 36 : 28
                             readonly property real fill: c.chosen ? 1 : 0
 
                             visible: !c.divider && c.modelData.kind !== "profile"
@@ -395,9 +395,9 @@ Item {
                             Component.onCompleted: if (c.modelData.kind === "profile") Morph.mark("navProfile", avatar)
                             visible: c.modelData.kind === "profile"
                             anchors.centerIn: parent
-                            width: 44
-                            height: 44
-                            size: 44
+                            width: 40
+                            height: 40
+                            size: 40
                             profile: Profiles.active
                         }
 
@@ -405,7 +405,7 @@ Item {
                             visible: !c.divider
                             anchors.centerIn: parent
                             anchors.margins: 0
-                            width: (c.home ? root.homeSize : (c.modelData.kind === "profile" ? 44 : 52)) + 8
+                            width: (c.home ? root.homeSize : (c.modelData.kind === "profile" ? 40 : 48)) + 8
                             height: width
                             radius: width / 2
                             shown: c.focused

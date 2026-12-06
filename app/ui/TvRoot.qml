@@ -27,11 +27,13 @@ FocusScope {
         return null;
     }
     readonly property bool pageCovers: coverPage !== null
-    // Room for the navigation bar (see screensBox).
+    // Room for the navigation bar: the screens are never scaled (that softens text);
+    // they shift over whole pixels beside a side bar and stop short of a bottom one.
     readonly property string navPosition: navBar.position
-    readonly property real contentScale: navPosition === "bottom" ? 0.92 : navPosition === "top" ? 1 : 0.94
-    // Hints sit above the bar when it is at the bottom and showing.
-    readonly property real hintsBottom: navPosition === "bottom" && !pageCovers ? 22 + navBar.height + 14 : 34
+    readonly property real contentShift: navPosition === "left" ? 40 : navPosition === "right" ? -40 : 0
+    // With the bar at the bottom the button tips go up by the clock, so the bottom
+    // holds only the bar (full pages hide the bar and keep their tips at the bottom).
+    readonly property bool tipsUp: navPosition === "bottom" && !pageCovers
     readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || !(topPage.overlay ?? false)) ? (topPage.backdrop ?? "") : coverPage ? (coverPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
@@ -71,14 +73,8 @@ FocusScope {
 
     Binding {
         target: TvState
-        property: "contentScale"
-        value: root.contentScale
-    }
-
-    Binding {
-        target: TvState
         property: "bottomInset"
-        value: root.navPosition === "bottom" ? 96 : 0
+        value: root.navPosition === "bottom" ? navBar.height + 18 : 0
     }
 
     Binding {
@@ -485,20 +481,19 @@ FocusScope {
                 }
             }
 
-            // The tabs' screens make room for the navigation bar: a little smaller, away
-            // from the edge it sits on (none at the top, where the old bar was).
+            // The tabs' screens, moved clear of a side bar.
             Item {
                 id: screensBox
 
-                anchors.fill: parent
+                width: parent.width
+                height: parent.height
+                x: root.contentShift
                 // Comes back out to the tabs (a profile picked): settles from closer in.
                 property real entry: 1
 
-                scale: root.contentScale * entry
-                transformOrigin: navBar.position === "left" ? Item.Right : navBar.position === "right" ? Item.Left : Item.Top
+                scale: entry
 
-                Behavior on scale {
-                    enabled: !arrival.running
+                Behavior on x {
                     Anim {
                         type: Anim.DefaultSpatial
                     }
@@ -590,14 +585,17 @@ FocusScope {
 
             TopCorners {
                 width: parent.width
+                tipsShown: root.tipsUp
+                // The tab's tips, or an overlay's (the Steam account card) over it.
+                hints: root.topPage ? (root.topPage.typing && !Input.usingPad ? [] : (root.topPage.hints ?? [])) : (root.currentScreen?.hints ?? [])
             }
 
             NavBar {
                 id: navBar
 
                 // Placed by position (anchors switched at run time leave a stretched size).
-                x: position === "left" ? 22 : position === "right" ? parent.width - width - 22 : (parent.width - width) / 2
-                y: position === "top" ? 22 : position === "bottom" ? parent.height - height - 22 : (parent.height - height) / 2
+                x: position === "left" ? 16 : position === "right" ? parent.width - width - 16 : (parent.width - width) / 2
+                y: position === "top" ? 22 : position === "bottom" ? parent.height - height - 14 : (parent.height - height) / 2
                 onAction: id => {
                     if (id === "settings")
                         root.openPage(settingsPage, {});
@@ -614,8 +612,8 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.rightMargin: 96
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: root.hintsBottom
-                visible: root.topPage === null
+                anchors.bottomMargin: 34
+                visible: root.topPage === null && !root.tipsUp
                 hints: root.currentScreen?.hints ?? []
             }
         }
@@ -636,8 +634,8 @@ FocusScope {
             anchors.right: parent.right
             anchors.rightMargin: 96
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: root.hintsBottom
-            visible: root.topPage !== null && !(root.topPage.bare ?? false)
+            anchors.bottomMargin: 34
+            visible: root.topPage !== null && !(root.topPage.bare ?? false) && !root.tipsUp
             // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
             hints: root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? [])
         }

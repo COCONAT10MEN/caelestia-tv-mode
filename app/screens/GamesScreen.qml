@@ -304,6 +304,6 @@ Item {
         let bottom = 16;
         for (let k = 0; k <= i && k < rowRepeater.count; k++)
             bottom += (rowRepeater.itemAt(k)?.height ?? 0) + (k > 0 ? rowsColumn.spacing : 0);
-        return Math.max(0, bottom - (viewport.height - 70));
+        return Math.max(0, bottom - (viewport.height - (TvState.bottomInset > 0 ? 12 : 70)));
     }
 }

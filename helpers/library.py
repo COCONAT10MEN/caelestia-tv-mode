@@ -183,23 +183,54 @@ def steam_root():
 
 
 def find_art(cache_dir, appid):
-    """Local artwork for an app from Steam's librarycache (any layout) and ours."""
+    """Steam's own cached artwork for an app. Steam keeps each version of a picture in
+    its own <hash>/ folder and leaves the old ones behind, so the newest file wins
+    (the first one found could be years old)."""
     found = {}
     names = {"cover": "library_600x900.jpg", "hero": "library_hero.jpg", "logo": "logo.png",
-             "header": "header.jpg", "capsule": "library_capsule.jpg"}
-    for base in (os.path.join(cache_dir, str(appid)), os.path.join(ART, str(appid))):
-        if not os.path.isdir(base):
-            continue
+             "header": "library_header.jpg", "capsule": "library_capsule.jpg"}
+    base = os.path.join(cache_dir, str(appid))
+    best = {}
+    if os.path.isdir(base):
         for dirpath, _dirs, files in os.walk(base):
             for kind, name in names.items():
-                if kind not in found and name in files:
-                    found[kind] = os.path.join(dirpath, name)
+                if name in files:
+                    p = os.path.join(dirpath, name)
+                    try:
+                        t = os.path.getmtime(p)
+                    except OSError:
+                        continue
+                    if kind not in best or t > best[kind]:
+                        best[kind] = t
+                        found[kind] = p
     # Older flat layout: librarycache/<appid>_library_600x900.jpg
-    for kind, name in names.items():
+    for kind, name in list(names.items()) + [("header", "header.jpg")]:
         p = os.path.join(cache_dir, f"{appid}_{name}")
         if kind not in found and os.path.isfile(p):
             found[kind] = p
     return found
+
+
+def capsule_hash(capsule):
+    h = os.path.basename(os.path.dirname(capsule or ""))
+    return h if re.fullmatch(r"[0-9a-f]{40}", h) else ""
+
+
+def downloaded_art(appid, kind, capsule):
+    """Artwork TV mode downloaded earlier, if it still matches what Steam shows. A cover
+    made from Steam's current portrait art is named after its version, so a new one is
+    fetched when the game's art changes; the old unversioned download is never used
+    over Steam's own newer picture."""
+    d = os.path.join(ART, str(appid))
+    if kind == "cover":
+        h = capsule_hash(capsule)
+        if h:
+            p = os.path.join(d, f"capsule-{h}_2x.jpg")
+            return p if os.path.isfile(p) else ""
+        p = os.path.join(d, "library_600x900.jpg")
+        return p if os.path.isfile(p) else ""
+    p = os.path.join(d, {"hero": "library_hero.jpg", "logo": "logo.png"}[kind])
+    return p if os.path.isfile(p) else ""
 
 
 
@@ -450,16 +481,19 @@ def fill_steam(games):
             continue
         appid = g["appid"]
         for kind, name in (("cover", "library_600x900.jpg"), ("hero", "library_hero.jpg"), ("logo", "logo.png")):
-            if g.get(kind):
-                continue
-            dest = os.path.join(ART, str(appid), name)
-            urls = [cdn.format(appid, name)]
-            # Newer games keep their portrait art as <hash>/library_capsule(_2x).jpg.
             capsule = g.get("capsule", "")
-            if kind == "cover" and capsule:
-                h = os.path.basename(os.path.dirname(capsule))
-                if re.fullmatch(r"[0-9a-f]{40}", h):
-                    urls.insert(0, cdn.format(appid, h + "/library_capsule_2x.jpg"))
+            # Steam's small portrait capsule stands in until the sharp one is here.
+            if g.get(kind) and not (kind == "cover" and capsule and g[kind] == capsule):
+                continue
+            h = capsule_hash(capsule) if kind == "cover" else ""
+            if h:
+                # Steam's current portrait art (the unversioned library_600x900.jpg on
+                # the CDN can be the game's launch art), sharp version.
+                dest = os.path.join(ART, str(appid), f"capsule-{h}_2x.jpg")
+                urls = [cdn.format(appid, h + "/library_capsule_2x.jpg")]
+            else:
+                dest = os.path.join(ART, str(appid), name)
+                urls = [cdn.format(appid, name)]
             if os.path.isfile(dest):
                 g[kind] = dest
                 changed = True
@@ -517,10 +551,10 @@ def apply_details(games):
             g["description"] = g.get("description") or d.get("description", "")
             g["genres"] = d.get("genres", [])
             g["controller"] = d.get("controller", "")
-        for kind, name in (("cover", "library_600x900.jpg"), ("hero", "library_hero.jpg"), ("logo", "logo.png")):
+        for kind in ("cover", "hero", "logo"):
             if g["source"] == "steam" and not g.get(kind):
-                p = os.path.join(ART, str(g["appid"]), name)
-                if os.path.isfile(p):
+                p = downloaded_art(g["appid"], kind, g.get("capsule", ""))
+                if p:
                     g[kind] = p
                 elif kind == "cover" and g.get("capsule"):
                     g[kind] = g["capsule"]

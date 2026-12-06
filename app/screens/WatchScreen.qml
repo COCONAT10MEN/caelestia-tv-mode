@@ -421,7 +421,7 @@ Item {
         x: 96 - 14
         y: 244
         width: 1080 + 28 + 28
-        height: 1080 - y - 96
+        height: 1080 - y - Math.max(96, TvState.bottomInset)
         clip: true
         topMargin: 20
         leftMargin: 14
