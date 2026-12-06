@@ -54,7 +54,6 @@ Item {
     readonly property var focused: index >= 0 && index < cards.length ? cards[index] : null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
-    readonly property var headerItems: Shared.defaultHeader
     readonly property var hints: root.menuOpen ? [
         { button: "accept", label: qsTr("Choose") },
         { button: "back", label: qsTr("Close") }

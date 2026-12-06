@@ -27,7 +27,6 @@ Item {
     readonly property var focused: row.currentItem
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
-    readonly property var headerItems: Shared.defaultHeader
     readonly property var hints: [
         { button: "accept", label: qsTr("Select") },
         { button: "back", label: qsTr("Back") },

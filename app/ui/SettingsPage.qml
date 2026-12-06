@@ -55,6 +55,7 @@ TvPage {
         action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
 
         sec("look", qsTr("Look"));
+        r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), sub: qsTr("Where the bar with Home, the tabs, Search, Settings and your profile sits"), value: root.navNames[root.navIndex] });
         toggle("dynamicColour", qsTr("Colours from the artwork"), qsTr("The accent follows the focused game, movie or video"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("Resolution and refresh rate on the boot screen"));
         toggle("showHints", qsTr("Show button tips"), qsTr("Which button does what, at the bottom of the screen. Holding Esc / Home still shows its progress when they're off"));
@@ -138,6 +139,19 @@ TvPage {
         TvConfig.save();
     }
 
+    readonly property var navPositions: ["bottom", "top", "left", "right"]
+    readonly property var navNames: [qsTr("Bottom"), qsTr("Top"), qsTr("Left"), qsTr("Right")]
+    readonly property int navIndex: Math.max(0, navPositions.indexOf(cfg.navPosition ?? "bottom"))
+
+    function cycle(id: string, step: int): void {
+        if (id === "navPosition") {
+            TvConfig.data.navPosition = root.navPositions[(root.navIndex + step + 4) % 4];
+            TvConfig.save();
+        } else {
+            root.cycleOutput(step);
+        }
+    }
+
     function cycleOutput(step: int): void {
         const n = root.outputChoices.length;
         const o = root.outputChoices[(root.outputIndex + step + n) % n];
@@ -166,7 +180,7 @@ TvPage {
             root.setKey(r.key, !r.on);
             return;
         case "choice":
-            root.cycleOutput(1);
+            root.cycle(r.id, 1);
             return;
         case "text":
             root.draft = root.cfg[r.key] ?? "";
@@ -234,7 +248,7 @@ TvPage {
         case "left":
         case "right":
             if (root.current?.kind === "choice")
-                root.cycleOutput(a === "right" ? 1 : -1);
+                root.cycle(root.current.id, a === "right" ? 1 : -1);
             else if (root.current?.kind === "toggle" && root.current.on !== (a === "right"))
                 root.setKey(root.current.key, a === "right");
             return true;

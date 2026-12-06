@@ -26,6 +26,11 @@ FocusScope {
         return null;
     }
     readonly property bool pageCovers: coverPage !== null
+    // Room for the navigation bar (see screensBox).
+    readonly property string navPosition: navBar.position
+    readonly property real contentScale: navPosition === "bottom" ? 0.92 : navPosition === "top" ? 1 : 0.94
+    // Hints sit above the bar when it is at the bottom and showing.
+    readonly property real hintsBottom: navPosition === "bottom" && !pageCovers ? 22 + navBar.height + 14 : 34
     readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || !(topPage.overlay ?? false)) ? (topPage.backdrop ?? "") : coverPage ? (coverPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
@@ -61,6 +66,18 @@ FocusScope {
         target: TvState
         property: "uiScale"
         value: root.s
+    }
+
+    Binding {
+        target: TvState
+        property: "contentScale"
+        value: root.contentScale
+    }
+
+    Binding {
+        target: TvState
+        property: "bottomInset"
+        value: root.navPosition === "bottom" ? 96 : 0
     }
 
     Binding {
@@ -116,23 +133,27 @@ FocusScope {
             return;
         }
         if (a === "prevTab" || a === "nextTab") {
-            TvState.setTab(TvState.tab + (a === "nextTab" ? 1 : -1));
+            navBar.stepTab(a === "nextTab" ? 1 : -1);
             return;
         }
+        // "header" is the navigation bar.
         if (TvState.zone === "header") {
-            header.nav(a);
+            navBar.nav(a);
             return;
         }
         const scr = root.currentScreen;
-        if (scr && scr.nav(a))
-            return;
-        if (a === "up")
+        // Pushing toward the bar at the screen's edge (nothing else took the focus)
+        // lands on the bar.
+        const ringBefore = Morph.ring;
+        const handled = scr ? scr.nav(a) : false;
+        if (a === navBar.towardKey && (!handled || (ringBefore !== null && Morph.ring === ringBefore))) {
             TvState.zone = "header";
-        else if (a === "back") {
-            if (TvState.tab !== 0)
-                TvState.setTab(0);
-            else
-                TvState.zone = "header";
+            return;
+        }
+        if (handled)
+            return;
+        if (a === "back") {
+            TvState.zone = "header";
         } else if (a === "options") {
             root.openPage(settingsPage, {});
         }
@@ -457,59 +478,80 @@ FocusScope {
                 }
             }
 
-            Repeater {
-                model: [homeComp, gamesComp, watchComp, musicComp, appsComp]
+            // The tabs' screens make room for the navigation bar: a little smaller, away
+            // from the edge it sits on (none at the top, where the old bar was).
+            Item {
+                id: screensBox
 
-                Item {
-                    id: tabItem
+                anchors.fill: parent
+                scale: root.contentScale
+                transformOrigin: navBar.position === "left" ? Item.Right : navBar.position === "right" ? Item.Left : Item.Top
 
-                    required property int index
-                    required property var modelData
-                    readonly property bool current: TvState.tab === index
+                Behavior on scale {
+                    Anim {
+                        type: Anim.DefaultSpatial
+                    }
+                }
 
-                    anchors.fill: parent
-                    opacity: current ? 1 : 0
-                    visible: opacity > 0
-                    z: current ? 1 : 0
+                Repeater {
+                    model: [homeComp, gamesComp, watchComp, musicComp, appsComp]
 
-                    transform: Translate {
-                        x: tabItem.current ? 0 : 40
+                    Item {
+                        id: tabItem
 
-                        Behavior on x {
-                            Anim {
-                                type: Anim.DefaultSpatial
+                        required property int index
+                        required property var modelData
+                        readonly property bool current: TvState.tab === index
+
+                        anchors.fill: parent
+                        opacity: current ? 1 : 0
+                        visible: opacity > 0
+                        z: current ? 1 : 0
+
+                        transform: Translate {
+                            x: tabItem.current ? 0 : 40
+
+                            Behavior on x {
+                                Anim {
+                                    type: Anim.DefaultSpatial
+                                }
                             }
                         }
-                    }
 
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: 260
-                            easing.type: Easing.OutCubic
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 260
+                                easing.type: Easing.OutCubic
+                            }
                         }
-                    }
 
-                    Loader {
-                        anchors.fill: parent
-                        sourceComponent: tabItem.modelData
+                        Loader {
+                            anchors.fill: parent
+                            sourceComponent: tabItem.modelData
+                        }
                     }
                 }
             }
 
-            Header {
-                id: header
-
+            TopCorners {
                 width: parent.width
-                rightItems: root.currentScreen?.headerItems ?? Shared.defaultHeader
-                onRightAction: id => {
+            }
+
+            NavBar {
+                id: navBar
+
+                // Placed by position (anchors switched at run time leave a stretched size).
+                x: position === "left" ? 22 : position === "right" ? parent.width - width - 22 : (parent.width - width) / 2
+                y: position === "top" ? 22 : position === "bottom" ? parent.height - height - 22 : (parent.height - height) / 2
+                onAction: id => {
                     if (id === "settings")
                         root.openPage(settingsPage, {});
                     else if (id === "search")
                         root.openPage(searchPage, {});
                     else if (id === "profile")
                         root.openPage(profilesPage, {});
-                    else if (root.currentScreen?.headerAction)
-                        root.currentScreen.headerAction(id);
+                    else if (id === "exit")
+                        TvState.exit();
                 }
             }
 
@@ -517,7 +559,7 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.rightMargin: 96
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 34
+                anchors.bottomMargin: root.hintsBottom
                 visible: root.topPage === null
                 hints: root.currentScreen?.hints ?? []
             }
@@ -533,7 +575,7 @@ FocusScope {
             anchors.right: parent.right
             anchors.rightMargin: 96
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 34
+            anchors.bottomMargin: root.hintsBottom
             visible: root.topPage !== null && !(root.topPage.bare ?? false)
             // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
             hints: root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? [])

@@ -43,7 +43,6 @@ Item {
 
     readonly property string backdrop: Music.now?.cover ?? ""
     readonly property bool softBackdrop: true
-    readonly property var headerItems: Shared.defaultHeader
     readonly property var hints: {
         if (root.menu)
             return [{ button: "accept", label: qsTr("Choose") }, { button: "back", label: qsTr("Close") }];

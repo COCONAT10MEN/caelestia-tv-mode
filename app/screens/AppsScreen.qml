@@ -18,7 +18,6 @@ Item {
     signal search
 
     readonly property string backdrop: ""
-    readonly property var headerItems: Shared.defaultHeader
 
     property string category: Apps.count("favorites") > 0 ? "favorites" : "all"
     // "cats" or "grid"

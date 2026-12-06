@@ -52,16 +52,19 @@ Item {
         return out;
     }
 
+    // -1: the filter chips at the top.
     property int rowIndex: 0
-    readonly property var currentRow: rows[Math.min(rowIndex, rows.length - 1)] ?? null
-    readonly property Item currentRowItem: rowRepeater.itemAt(Math.min(rowIndex, rows.length - 1))
+    property int chipIndex: 0
+    readonly property int rowShown: Math.max(0, Math.min(rowIndex, rows.length - 1))
+    readonly property var currentRow: rows[rowShown] ?? null
+    readonly property Item currentRowItem: rowRepeater.count > 0 ? rowRepeater.itemAt(rowShown) : null
     readonly property var focused: currentRowItem?.currentItem ?? null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
     onRowsChanged: if (rowIndex >= rows.length) rowIndex = Math.max(0, rows.length - 1)
 
     readonly property string sourceText: root.source === "" ? qsTr("Source") : Library.sourceLabel(root.source)
-    readonly property var headerItems: [
+    readonly property var chips: [
         { id: "all", type: "chip", label: qsTr("All") + "  " + Library.games.length, selected: root.filter === "all" },
         { id: "installed", type: "chip", label: qsTr("Installed"), selected: root.filter === "installed" },
         { id: "favorites", type: "chip", label: qsTr("Favorites"), selected: root.filter === "favorites" },
@@ -86,15 +89,34 @@ Item {
     }
 
     function nav(a: string): bool {
+        if (root.rowIndex < 0) {
+            switch (a) {
+            case "left":
+                root.chipIndex = Math.max(0, root.chipIndex - 1);
+                return true;
+            case "right":
+                root.chipIndex = Math.min(root.chips.length - 1, root.chipIndex + 1);
+                return true;
+            case "accept":
+                root.headerAction(root.chips[root.chipIndex].id);
+                root.rowIndex = -1;
+                return true;
+            case "down":
+                if (root.rows.length)
+                    root.rowIndex = 0;
+                return true;
+            }
+            return false;
+        }
         const row = root.currentRowItem;
         if (!row)
             return false;
         if (a === "up") {
-            if (root.rowIndex > 0) {
+            if (root.rowIndex > 0)
                 root.rowIndex--;
-                return true;
-            }
-            return false;
+            else
+                root.rowIndex = -1;
+            return true;
         }
         if (a === "down") {
             if (root.rowIndex < root.rows.length - 1)
@@ -133,6 +155,66 @@ Item {
             root.play(row.items[i]);
     }
 
+    // Filters.
+    Row {
+        x: 96
+        y: 118
+        spacing: 12
+
+        Repeater {
+            model: root.chips
+
+            Item {
+                id: chip
+
+                required property var modelData
+                required property int index
+
+                width: chipText.implicitWidth + 40
+                height: 46
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: chip.modelData.selected ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, chipArea.containsMouse ? 0.14 : 0.08)
+
+                    Behavior on color {
+                        CAnim {}
+                    }
+                }
+
+                FocusRing {
+                    anchors.fill: parent
+                    radius: height / 2
+                    shown: root.active && TvState.zone === "content" && root.rowIndex === -1 && root.chipIndex === chip.index
+                }
+
+                TText {
+                    id: chipText
+
+                    anchors.centerIn: parent
+                    text: chip.modelData.label ?? ""
+                    font.pixelSize: 18
+                    font.weight: 500
+                    color: chip.modelData.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                }
+
+                MouseArea {
+                    id: chipArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.chipIndex = chip.index;
+                        root.headerAction(chip.modelData.id);
+                        TvState.zone = "content";
+                    }
+                }
+            }
+        }
+    }
+
     Hero {
         x: 96
         y: 190
@@ -165,7 +247,7 @@ Item {
 
         y: 520
         width: parent.width
-        height: parent.height - y
+        height: parent.height - y - TvState.bottomInset
         clip: true
 
         Column {

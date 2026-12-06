@@ -8,14 +8,6 @@ import Quickshell
 Singleton {
     id: root
 
-    readonly property var defaultHeader: [
-        { id: "search", type: "button", icon: "search", label: qsTr("Search") },
-        { id: "battery", type: "battery" },
-        { id: "clock", type: "clock" },
-        { id: "settings", type: "round", icon: "settings" },
-        { id: "profile", type: "avatar" }
-    ]
-
     function gameCard(g: var): var {
         const src = Library.sourceLabel(g.source);
         let fallback = "";

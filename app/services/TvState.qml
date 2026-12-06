@@ -42,7 +42,12 @@ Singleton {
     // which stay sharp at any scale.
     property real uiScale: 1
     property real pixelScale: 1
-    readonly property bool crispText: Math.abs(uiScale - 1) < 0.001
+    // The tabs' screens are drawn a little smaller to make room for the navigation bar:
+    // text is then drawn as curves too (hinted text scaled down goes soft).
+    property real contentScale: 1
+    // How much of the bottom of a screen the navigation bar covers (screen units).
+    property real bottomInset: 0
+    readonly property bool crispText: Math.abs(uiScale - 1) < 0.001 && Math.abs(contentScale - 1) < 0.001
     property string modeText: ""
 
     readonly property string userName: {
