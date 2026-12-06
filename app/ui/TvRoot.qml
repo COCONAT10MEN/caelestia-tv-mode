@@ -37,6 +37,8 @@ FocusScope {
     readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || !(topPage.overlay ?? false)) ? (topPage.backdrop ?? "") : coverPage ? (coverPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
+    // A wheel step is being handled (it never moves the focus onto the bar).
+    property bool wheeling: false
 
     // Fades in over the desktop on start, out to a game while it runs, and out to the
     // desktop when leaving. With the video player the curtain (black) does the hiding.
@@ -145,7 +147,8 @@ FocusScope {
         // lands on the bar.
         const ringBefore = Morph.ring;
         const handled = scr ? scr.nav(a) : false;
-        if (a === navBar.towardKey && (!handled || (ringBefore !== null && Morph.ring === ringBefore))) {
+        // (The mouse wheel never lands on the bar: scrolling past the end stays put.)
+        if (a === navBar.towardKey && !root.wheeling && (!handled || (ringBefore !== null && Morph.ring === ringBefore))) {
             TvState.zone = "header";
             return;
         }
@@ -266,6 +269,15 @@ FocusScope {
                 hover.first = p;
                 Input.use("mouse");
             }
+            // Pointing at the screen's top or bottom edge (or only the bar's own edge, by
+            // the setting) goes to the bar.
+            if (Input.mode === "mouse" && !root.topPage && !TvState.booting) {
+                const edge = 36 * root.s;
+                const atTop = p.y < edge, atBottom = p.y > root.height - edge;
+                const barSide = navBar.position === "top" ? atTop : navBar.position === "bottom" ? atBottom : navBar.position === "left" ? p.x < edge : p.x > root.width - edge;
+                if ((TvConfig.data.navMouse ?? "edges") === "bar" ? barSide : (atTop || atBottom || barSide))
+                    TvState.zone = "header";
+            }
         }
     }
 
@@ -284,10 +296,14 @@ FocusScope {
             Input.use("mouse");
             wheelY += wheel.angleDelta.y;
             wheelX += wheel.angleDelta.x;
+            root.wheeling = true;
             while (Math.abs(wheelY) >= 120) {
-                root.dispatch(wheelY > 0 ? "up" : "down", false);
+                // Scrolling moves through the tab, not up into the bar.
+                if (TvState.zone !== "header" || root.topPage)
+                    root.dispatch(wheelY > 0 ? "up" : "down", false);
                 wheelY -= Math.sign(wheelY) * 120;
             }
+            root.wheeling = false;
             while (Math.abs(wheelX) >= 120) {
                 root.dispatch(wheelX > 0 ? "left" : "right", false);
                 wheelX -= Math.sign(wheelX) * 120;
