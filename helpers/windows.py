@@ -16,6 +16,9 @@ stdin, one JSON object per line:
 stdout, one JSON object per line:
   {"e": "ready"} | {"e": "placed", "id", "cls", "caption", "tracked"}
   {"e": "closed", "id", "tracked"} | {"e": "timeout"} | {"e": "error", "msg"}
+  {"e": "helper", "id", "caption", "helpers"} | {"e": "helperClosed", "id", "helpers"}
+      Steam's own windows during a Steam launch (signing in, choosing an account,
+      "Preparing to launch", an update): shown on the TV and on top, but not the game.
 """
 
 import json
@@ -72,6 +75,7 @@ state = {
     "arm": None,        # dict while armed
     "armed_until": 0.0,
     "tracked": {},      # window id -> cls
+    "helpers": {},      # Steam's own windows shown during a launch
     "script_id": None,
 }
 
@@ -106,6 +110,26 @@ def descends_from(pid, root):
             return False
         seen += 1
     return False
+
+
+STEAM_MAIN = {"steam", "friends list", "special offers", "steam - news"}
+
+
+def steam_helper(pid, cls, caption):
+    """One of Steam's own windows that a launch needs you to see (not its library)."""
+    arm = state["arm"]
+    if not arm or not arm.get("steamAppId") or time.monotonic() > state["armed_until"]:
+        return False
+    lcls = (cls or "").lower()
+    if lcls not in ("steam", "steamwebhelper"):
+        try:
+            exe = os.path.basename(os.path.realpath(f"/proc/{pid}/exe"))
+        except OSError:
+            exe = ""
+        if exe not in ("steam", "steamwebhelper"):
+            return False
+    cap = (caption or "").strip().lower()
+    return bool(cap) and cap not in STEAM_MAIN and not cap.startswith("friends")
 
 
 def matches(pid, cls, loose=True):
@@ -144,6 +168,12 @@ def on_call(_conn, _sender, _path, _iface, method, params, invocation):
         else:
             ok = matches(pid, cls)
         ok = ok and state["output"] != ""
+        if not ok and state["output"] and wid not in state["helpers"] and steam_helper(pid, cls, caption):
+            state["helpers"][wid] = caption
+            state["armed_until"] = max(state["armed_until"], time.monotonic() + 120)
+            emit({"e": "helper", "id": wid, "caption": caption, "helpers": len(state["helpers"])})
+            invocation.return_value(GLib.Variant("(bsi)", (True, state["output"], 0)))
+            return
         if ok:
             state["tracked"][wid] = cls
             # The game is here: no need to keep waiting for it.
@@ -157,6 +187,11 @@ def on_call(_conn, _sender, _path, _iface, method, params, invocation):
         (wid,) = params.unpack()
         if state["tracked"].pop(wid, None) is not None:
             emit({"e": "closed", "id": wid, "tracked": len(state["tracked"])})
+        elif state["helpers"].pop(wid, None) is not None:
+            # Give the game time to come up after Steam's window.
+            if state["arm"]:
+                state["armed_until"] = max(state["armed_until"], time.monotonic() + 60)
+            emit({"e": "helperClosed", "id": wid, "helpers": len(state["helpers"])})
         invocation.return_value(None)
     else:
         invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
@@ -235,14 +270,16 @@ def handle(line):
         state["arm"] = m
         state["armed_until"] = time.monotonic() + float(m.get("seconds", 120))
         state["tracked"] = {}
+        state["helpers"] = {}
     elif cmd == "disarm":
         state["arm"] = None
         state["tracked"] = {}
+        state["helpers"] = {}
 
 
 def tick():
     # Nothing showed up in time: let TV mode come back.
-    if state["arm"] and not state["tracked"] and time.monotonic() > state["armed_until"]:
+    if state["arm"] and not state["tracked"] and not state["helpers"] and time.monotonic() > state["armed_until"]:
         state["arm"] = None
         emit({"e": "timeout"})
     return True

@@ -27,6 +27,15 @@ FocusScope {
         return false;
     }
     property bool hidden: false
+    // The page runs its own open/close animation (a morph): no fade and slide here.
+    // dismiss() emits leave() and destroys it after outDuration.
+    property bool selfAnimated: false
+    property int outDuration: 300
+    // The focused thing it was opened from ({x, y, width, height, radius}, or null),
+    // read before the page existed: a self-animated page grows out of it.
+    property var morphFrom: null
+
+    signal leave
 
     signal closed
 
@@ -67,14 +76,19 @@ FocusScope {
         if (root.leaving)
             return;
         root.leaving = true;
-        root.opacity = 0;
-        shift.x = 60;
+        if (root.selfAnimated) {
+            root.leave();
+            destroyTimer.interval = root.outDuration;
+        } else {
+            root.opacity = 0;
+            shift.x = 60;
+        }
         destroyTimer.start();
     }
 
     width: 1920
     height: 1080
-    opacity: 0
+    opacity: selfAnimated ? 1 : 0
 
     Component.onCompleted: {
         opacity = 1;
@@ -84,7 +98,7 @@ FocusScope {
     transform: Translate {
         id: shift
 
-        x: 60
+        x: root.selfAnimated ? 0 : 60
 
         Behavior on x {
             Anim {

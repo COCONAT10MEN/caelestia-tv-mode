@@ -94,8 +94,12 @@ Singleton {
         property var game: null
         property var lines: []
 
+        stderr: SplitParser {
+            onRead: line => console.warn("[tv] steam accounts:", line)
+        }
         stdout: SplitParser {
             onRead: line => {
+                console.warn("[tv] steam accounts:", line);
                 try {
                     const m = JSON.parse(line);
                     switcher.lines = switcher.lines.concat([m]);
@@ -195,6 +199,23 @@ Singleton {
         id: runner
     }
 
+    // Steam's own windows showing during a launch.
+    property int helpers: 0
+
+    // Steam's window closed and the game isn't up yet: "Starting …" again, unless the
+    // game's window arrives in a moment (it usually follows right away).
+    Timer {
+        id: helperBack
+
+        interval: 1500
+        onTriggered: {
+            if (root.helpers === 0 && root.windows === 0 && root.starting) {
+                root.status = "";
+                TvState.steppedAside = false;
+            }
+        }
+    }
+
     Process {
         id: win
 
@@ -219,6 +240,18 @@ Singleton {
                     root.starting = false;
                     comeBack.stop();
                     TvState.steppedAside = true;
+                    break;
+                case "helper":
+                    // Steam needs you (signing in, an account, an update): show it.
+                    root.helpers = m.helpers;
+                    root.status = m.caption ? qsTr("Steam: %1").arg(m.caption) : "";
+                    helperBack.stop();
+                    TvState.steppedAside = true;
+                    break;
+                case "helperClosed":
+                    root.helpers = m.helpers;
+                    if (m.helpers === 0 && root.windows === 0)
+                        helperBack.restart();
                     break;
                 case "closed":
                     root.windows = m.tracked;

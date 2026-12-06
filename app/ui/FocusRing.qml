@@ -17,6 +17,11 @@ Rectangle {
     opacity: shown ? 1 : 0
     visible: opacity > 0
 
+    // Pop-ups and pages that open from here grow out of this shape.
+    onShownChanged: shown ? Morph.track(root) : Morph.release(root)
+    Component.onCompleted: if (shown) Morph.track(root)
+    Component.onDestruction: Morph.release(root)
+
     Behavior on opacity {
         Anim {
             type: Anim.FastEffects

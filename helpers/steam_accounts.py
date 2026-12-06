@@ -18,6 +18,7 @@ switching between them without Steam's own account picker.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -129,6 +130,30 @@ def read(path):
         return None
 
 
+CHOOSER = re.compile(r'("AlwaysShowUserChooser"\s+)"1"')
+
+
+def quiet_chooser(root):
+    """Steam's "Ask which account to use on startup" (config.vdf, WebStorage/Auth):
+    while it is on, Steam shows its own account chooser at every start and ignores the
+    account set to sign in automatically. TV mode asks instead, so it is turned off."""
+    path = os.path.join(root, "config", "config.vdf")
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
+            text = f.read()
+    except OSError:
+        return False
+    new, n = CHOOSER.subn(r'\1"0"', text)
+    if not n:
+        return False
+    shutil.copy2(path, path + ".tv-mode-backup")
+    tmp = path + ".tv-mode-tmp"
+    with open(tmp, "w", encoding="utf-8", errors="surrogateescape") as f:
+        f.write(new)
+    os.replace(tmp, path)
+    return True
+
+
 def write(path, tree):
     shutil.copy2(path, path + ".tv-mode-backup")
     tmp = path + ".tv-mode-tmp"
@@ -153,8 +178,34 @@ def find_registry(override):
     return None
 
 
+def is_steam_client(pid):
+    """The Steam client itself (not steamwebhelper, not a reused pid)."""
+    try:
+        with open(f"/proc/{pid}/comm") as f:
+            if f.read().strip() != "steam":
+                return False
+        exe = os.path.realpath(f"/proc/{pid}/exe")
+    except OSError:
+        return False
+    return os.path.basename(exe) == "steam" and "/proc/" not in exe
+
+
+def scan_steam():
+    try:
+        pids = [int(d) for d in os.listdir("/proc") if d.isdigit()]
+    except OSError:
+        return 0
+    for pid in pids:
+        if pid != os.getpid() and is_steam_client(pid):
+            return pid
+    return 0
+
+
 def steam_pid(registry):
-    """Steam's pid while it runs, else 0."""
+    """Steam's pid while it runs, else 0. The pid files can be stale (and the number
+    reused), so the running processes are what count."""
+    if TEST_PID is not None:
+        return TEST_PID()
     cands = []
     reg = read(registry) if registry else None
     if reg:
@@ -168,15 +219,12 @@ def steam_pid(registry):
     except (OSError, ValueError):
         pass
     for pid in cands:
-        if pid <= 0:
-            continue
-        try:
-            with open(f"/proc/{pid}/comm") as f:
-                if f.read().strip().lower().startswith("steam"):
-                    return pid
-        except OSError:
-            continue
-    return 0
+        if pid > 0 and is_steam_client(pid):
+            return pid
+    return scan_steam()
+
+
+TEST_PID = None
 
 
 def users(root):
@@ -241,8 +289,9 @@ def cmd_switch(root, registry, account, test):
         return 1
     pid = steam_pid(registry)
     cur = current_account(root, registry, pid > 0)
-    if cur.lower() == account.lower() and (pid > 0 or not registry or
-                                           get(read(registry), "Registry", "HKCU", "Software", "Valve", "Steam", "AutoLoginUser") == cur):
+    # Already signed in to it: nothing to do. Not running: the files are still written,
+    # so Steam can't fall back to asking which account.
+    if pid > 0 and cur.lower() == account.lower():
         emit(e="same")
         return 0
 
@@ -251,9 +300,15 @@ def cmd_switch(root, registry, account, test):
         if not test:
             subprocess.Popen(["steam", "-shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
-        deadline = time.monotonic() + 60
+        deadline = time.monotonic() + 45
+        asked_again = False
         while time.monotonic() < deadline and steam_pid(registry) > 0:
             time.sleep(0.5)
+            # Steam sometimes ignores the first request while it is busy starting up.
+            if not asked_again and not test and time.monotonic() > deadline - 30:
+                asked_again = True
+                subprocess.Popen(["steam", "-shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
         if steam_pid(registry) > 0:
             emit(e="error", msg="Steam didn't close")
             return 1
@@ -266,10 +321,12 @@ def cmd_switch(root, registry, account, test):
             continue
         me = (get(u, "AccountName") or "").lower() == account.lower()
         put(u, "AutoLogin", "1" if me else "0")
-        if get(u, "MostRecent") is not None or me:
-            put(u, "MostRecent", "1" if me else "0")
+        put(u, "MostRecent", "1" if me else "0")
         if me:
             put(u, "AllowAutoLogin", "1")
+            put(u, "RememberPassword", "1")
+            put(u, "WantsOfflineMode", "0")
+            put(u, "SkipOfflineModeWarning", "0")
     write(os.path.join(root, "config", "loginusers.vdf"), tree)
 
     if registry:
@@ -279,6 +336,9 @@ def cmd_switch(root, registry, account, test):
             put(node, "AutoLoginUser", account)
             put(node, "RememberPassword", "1")
             write(registry, reg)
+    if quiet_chooser(root):
+        print("turned off Steam's account chooser at startup", file=sys.stderr, flush=True)
+    print(f"switched Steam to {account}", file=sys.stderr, flush=True)
     emit(e="switched")
     return 0
 

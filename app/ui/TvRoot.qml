@@ -272,7 +272,10 @@ FocusScope {
     // ------------------------------------------------------------------ pages
 
     function openPage(comp: Component, props: var): var {
-        const page = comp.createObject(pageStack, Object.assign({ pixelScale: root.pixelScale }, props ?? {}));
+        const page = comp.createObject(pageStack, Object.assign({
+            pixelScale: root.pixelScale,
+            morphFrom: Morph.source(pageStack)
+        }, props ?? {}));
         if (page) {
             page.closed.connect(() => root.closePage());
         }
