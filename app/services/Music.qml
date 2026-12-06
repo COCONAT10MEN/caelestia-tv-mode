@@ -81,7 +81,158 @@ Singleton {
         onExited: {
             root.scanning = false;
             root.scanned = true;
+            root.enrich();
         }
+    }
+
+    // ------------------------------------------------------------------ online details
+
+    // What the files don't say (cover, album, year, genre), from free services that need
+    // no account (Deezer, iTunes). Off in Settings sends nothing anywhere.
+    readonly property bool online: TvConfig.data.musicOnline !== false
+    property real lastEnrich: 0
+
+    onOnlineChanged: if (online) {
+        lastEnrich = 0;
+        enrich();
+    }
+
+    function enrich(): void {
+        if (!root.online || enricher.running || !root.pluginDir || !root.tracks.length)
+            return;
+        // Every new scan may bring new songs, but no more than every 10 minutes.
+        if (Date.now() - root.lastEnrich < 10 * 60 * 1000)
+            return;
+        root.lastEnrich = Date.now();
+        enricher.command = ["python3", "-I", root.pluginDir + "/helpers/music.py", "enrich"];
+        enricher.running = true;
+    }
+
+    Process {
+        id: enricher
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    if ((JSON.parse(text).found ?? 0) > 0)
+                        Qt.callLater(root.rescan);
+                } catch (e) {}
+            }
+        }
+    }
+
+    // Lyrics of the song playing: { synced: [[sec, line]...] | null, plain, source }.
+    // From a .lrc / .txt next to the song, its tags, else LRCLIB.
+    property var lyrics: null
+    property string lyricsFor: ""
+    property bool lyricsLoading: false
+    readonly property bool hasLyrics: !!(lyrics?.synced?.length || lyrics?.plain)
+    // The line being sung (-1 before the first).
+    readonly property int lyricLine: {
+        const s = root.lyrics?.synced;
+        if (!s?.length)
+            return -1;
+        const t = root.position + 0.25;
+        let lo = 0, hi = s.length - 1, at = -1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (s[mid][0] <= t) {
+                at = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return at;
+    }
+
+    onTrackChanged: root.loadLyrics()
+
+    function loadLyrics(): void {
+        const t = root.track;
+        if (!t || !root.pluginDir) {
+            root.lyrics = null;
+            root.lyricsFor = "";
+            return;
+        }
+        if (t.id === root.lyricsFor)
+            return;
+        root.lyricsFor = t.id;
+        root.lyrics = null;
+        root.lyricsLoading = true;
+        lyricsProc.running = false;
+        lyricsProc.wanted = t.id;
+        lyricsProc.command = ["python3", "-I", root.pluginDir + "/helpers/music.py", "lyrics", t.path, t.artist ?? "", t.title ?? "", t.album ?? "", String(t.duration ?? 0)];
+        lyricsProc.running = true;
+    }
+
+    Process {
+        id: lyricsProc
+
+        property string wanted: ""
+
+        environment: root.online ? ({}) : ({ TV_MUSIC_OFFLINE: "1" })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (lyricsProc.wanted !== root.lyricsFor)
+                    return;
+                try {
+                    root.lyrics = JSON.parse(text);
+                } catch (e) {
+                    root.lyrics = null;
+                }
+                root.lyricsLoading = false;
+            }
+        }
+        onExited: root.lyricsLoading = false
+    }
+
+    // About an artist: { picture, bio, about, fans, source }, looked up once and kept.
+    property var artistInfo: ({})
+    property var artistQueue: []
+
+    function artist(name: string): var {
+        const k = (name ?? "").toLowerCase().trim();
+        if (!k)
+            return null;
+        const got = root.artistInfo[k];
+        if (got !== undefined)
+            return got;
+        if (!root.artistQueue.includes(k)) {
+            root.artistQueue = root.artistQueue.concat([k]);
+            Qt.callLater(root.nextArtist);
+        }
+        return null;
+    }
+
+    function nextArtist(): void {
+        if (artistProc.running || !root.artistQueue.length || !root.pluginDir)
+            return;
+        const k = root.artistQueue[0];
+        root.artistQueue = root.artistQueue.slice(1);
+        artistProc.key = k;
+        artistProc.command = ["python3", "-I", root.pluginDir + "/helpers/music.py", "artist", k];
+        artistProc.running = true;
+    }
+
+    Process {
+        id: artistProc
+
+        property string key: ""
+
+        environment: root.online ? ({}) : ({ TV_MUSIC_OFFLINE: "1" })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let j = null;
+                try {
+                    j = JSON.parse(text);
+                } catch (e) {}
+                const m = Object.assign({}, root.artistInfo);
+                m[artistProc.key] = j ?? {};
+                root.artistInfo = m;
+            }
+        }
+        onExited: Qt.callLater(root.nextArtist)
     }
 
     Process {

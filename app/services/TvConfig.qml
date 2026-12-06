@@ -60,6 +60,7 @@ Singleton {
             // Music: "" is your Music folder (XDG_MUSIC_DIR, usually ~/Music).
             property string musicFolder: ""
             property int musicVolume: 100
+            property bool musicOnline: true
             property bool fetchArtwork: true
             property list<string> hiddenApps: []
             property list<string> pinnedApps: []

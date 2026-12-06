@@ -78,6 +78,7 @@ TvPage {
 
         sec("music", qsTr("Music"));
         action("musicFolder", qsTr("Music folder"), (root.cfg.musicFolder ? root.cfg.musicFolder : qsTr("Your Music folder: %1").arg(Music.folder)) + " · " + (Music.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(Music.tracks.length)), "folder_open", { folderKey: "musicFolder" });
+        toggle("musicOnline", qsTr("Look up missing details online"), qsTr("Covers, albums, lyrics and artist info the files don't have. Free services, no account: Deezer, iTunes, LRCLIB, Wikipedia"));
 
         sec("apps", qsTr("Apps"));
         toggle("appsFullscreen", qsTr("Open apps full screen"));
