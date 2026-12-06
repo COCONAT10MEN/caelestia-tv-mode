@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.7.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.7.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -165,6 +165,9 @@ On first start, the plugin adds a **TV Mode** page to Settings and restarts the 
 Everything is in *Settings → Display & Sound → TV Mode*:
 
 - **TV:** which screen is your TV. Out of the box it is any HDMI screen.
+- **Sound** (in TV mode's own Settings → TV): where the sound plays while TV mode is open.
+  *Same as display* (the default) uses the TV's own HDMI/DisplayPort sound, *System default*
+  leaves it alone, or pick any output on this PC. Your desktop's output comes back when TV mode closes.
 - **Start when the TV is connected** and **Close when the TV is disconnected**
 - **Open TV mode now** / **Close TV mode**
 - **Shortcut:** Meta+Alt+T by default. You can change it right there. **Meta+T+V** always

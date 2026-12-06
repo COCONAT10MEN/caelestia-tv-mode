@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.services
 import qs.components
 
@@ -36,6 +37,26 @@ TvPage {
             out.push({ name: root.cfg.outputName, edid: root.cfg.outputEdid, label: qsTr("%1 (not connected)").arg(root.cfg.outputName) });
         return out;
     }
+    // Sound: the TV itself, the desktop's default, or any output on this PC.
+    property var sinks: []
+    readonly property var audioChoices: [
+        { name: "display", label: qsTr("Same as display") },
+        { name: "default", label: qsTr("System default") }
+    ].concat(root.sinks).concat((cfg.audioOutput ?? "display") !== "display" && cfg.audioOutput !== "default" && !root.sinks.some(s => s.name === cfg.audioOutput) ? [{ name: cfg.audioOutput, label: qsTr("%1 (not connected)").arg(cfg.audioOutput) }] : [])
+    readonly property int audioIndex: Math.max(0, audioChoices.findIndex(o => o.name === (cfg.audioOutput ?? "display")))
+
+    Process {
+        running: true
+        command: ["python3", "-I", (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py", "list"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.sinks = JSON.parse(text);
+                } catch (e) {}
+            }
+        }
+    }
+
     readonly property int outputIndex: Math.max(0, outputChoices.findIndex(o => o.name === (cfg.outputName ?? "")))
 
     readonly property var hiddenApps: Apps.all.filter(a => a.hidden)
@@ -48,6 +69,7 @@ TvPage {
 
         sec("tv", qsTr("TV"));
         r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
+        r.push({ kind: "choice", id: "audioOutput", label: qsTr("Sound"), sub: qsTr("Where the sound plays while TV mode is open"), value: root.audioChoices[root.audioIndex]?.label ?? "" });
         toggle("autoStart", qsTr("Start when the TV connects"));
         toggle("exitOnDisconnect", qsTr("Close when the TV disconnects"));
 
@@ -146,6 +168,10 @@ TvPage {
     function cycle(id: string, step: int): void {
         if (id === "navPosition") {
             TvConfig.data.navPosition = root.navPositions[(root.navIndex + step + 4) % 4];
+            TvConfig.save();
+        } else if (id === "audioOutput") {
+            const n = root.audioChoices.length;
+            TvConfig.data.audioOutput = root.audioChoices[(root.audioIndex + step + n) % n].name;
             TvConfig.save();
         } else {
             root.cycleOutput(step);

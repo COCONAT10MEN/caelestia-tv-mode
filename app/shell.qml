@@ -22,14 +22,34 @@ ShellRoot {
     }
     property bool sawTarget: false
 
+    // Sound to the chosen output while TV mode is open (Settings -> TV -> Sound), and
+    // back to the desktop's own when it closes.
+    readonly property string audioHelper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py"
+    readonly property string audioMode: TvConfig.data.audioOutput ?? "display"
+
+    function applyAudio(): void {
+        if (shell.target)
+            Quickshell.execDetached(["python3", "-I", shell.audioHelper, "apply", shell.audioMode, shell.target.model ?? ""]);
+    }
+
+    function quit(): void {
+        Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
+        Qt.quit();
+    }
+
+    onAudioModeChanged: {
+        Quickshell.execDetached(["sh", "-c", 'python3 -I "$0" restore; python3 -I "$0" apply "$1" "$2"', shell.audioHelper, shell.audioMode, shell.target?.model ?? ""]);
+    }
+
     onTargetChanged: {
         if (target) {
             sawTarget = true;
             TvState.screenName = target.name;
             TvState.readMode();
+            shell.applyAudio();
         } else if (sawTarget && TvConfig.data.exitOnDisconnect) {
             // The TV was turned off or unplugged: back to the desktop.
-            Qt.quit();
+            shell.quit();
         }
     }
 
@@ -38,6 +58,7 @@ ShellRoot {
             sawTarget = true;
             TvState.screenName = target.name;
             TvState.readMode();
+            shell.applyAudio();
         }
     }
 
@@ -53,7 +74,7 @@ ShellRoot {
         id: quitTimer
 
         interval: 560
-        onTriggered: Qt.quit()
+        onTriggered: shell.quit()
     }
 
     IpcHandler {

@@ -51,6 +51,8 @@ Singleton {
             property bool showHints: true
             // Where the navigation bar sits: "bottom", "top", "left" or "right".
             property string navPosition: "bottom"
+            // Where the sound goes while TV mode is open: "display" (the TV), "default", or a sink.
+            property string audioOutput: "display"
             property string profileName: ""
             property bool steam: true
             property bool atlauncher: true
