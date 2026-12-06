@@ -2,16 +2,20 @@ import QtQuick
 import qs.services
 import qs.components
 
-// "Who's watching?": pick a profile, add one, or edit one (Y).
+// "Who's watching?": pick a profile, add one, or edit one (Y). Opens by itself each
+// time TV mode starts, unless "Don't ask again" made the picked profile the default.
 TvPage {
     id: root
 
     // Opened by itself when TV mode starts: B picks nobody new (stays on the current one).
     property bool atStart: false
-    // 0..all.length-1 a profile, all.length "Add profile", -1 the "ask at start" switch.
+    // 0..all.length-1 a profile, all.length "Add profile", -1 the "Don't ask again" switch.
     property int index: Math.max(0, Profiles.all.findIndex(p => p.id === Profiles.current))
     readonly property var tiles: Profiles.all.concat([{ id: "add" }])
     readonly property var focusedProfile: index >= 0 && index < Profiles.all.length ? Profiles.all[index] : null
+    // "Don't ask again": the profile picked next becomes the one TV mode starts as.
+    property bool remember: Profiles.defaultProfile !== ""
+    readonly property string defaultName: Profiles.all.find(p => p.id === Profiles.defaultProfile)?.name ?? ""
 
     signal editProfile(string id)
     signal addProfile
@@ -39,6 +43,8 @@ TvPage {
             return;
         }
         Profiles.switchTo(t.id);
+        if (root.remember)
+            Profiles.setDefault(t.id);
         root.closed();
     }
 
@@ -53,16 +59,24 @@ TvPage {
                 root.index++;
             return true;
         case "down":
-            if (root.index >= 0 && Profiles.all.length > 1)
+            if (root.index >= 0)
                 root.index = -1;
             return true;
+        case "back":
+            // Leaving keeps the current profile (and makes it the default if asked to).
+            if (root.remember && !Profiles.defaultProfile)
+                Profiles.setDefault(Profiles.current);
+            return false;
         case "up":
             if (root.index === -1)
                 root.index = Math.max(0, Profiles.all.findIndex(p => p.id === Profiles.current));
             return true;
         case "accept":
             if (root.index === -1) {
-                Profiles.setAskAtStart(!Profiles.askAtStart);
+                root.remember = !root.remember;
+                // Off: ask again at every start.
+                if (!root.remember)
+                    Profiles.setDefault("");
             } else {
                 root.choose(root.index);
             }
@@ -196,7 +210,6 @@ TvPage {
         y: 800
         width: askRow.implicitWidth + 60
         height: 64
-        visible: Profiles.all.length > 1
 
         Rectangle {
             anchors.fill: parent
@@ -218,7 +231,7 @@ TvPage {
 
             TText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Ask who's watching when TV mode opens")
+                text: qsTr("Don't ask again: always start as the profile I pick")
                 font.pixelSize: 20
             }
 
@@ -227,15 +240,15 @@ TvPage {
                 width: 56
                 height: 32
                 radius: 16
-                color: Profiles.askAtStart ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.16)
+                color: root.remember ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.16)
 
                 Rectangle {
-                    x: Profiles.askAtStart ? parent.width - width - 4 : 4
+                    x: root.remember ? parent.width - width - 4 : 4
                     anchors.verticalCenter: parent.verticalCenter
                     width: 24
                     height: 24
                     radius: 12
-                    color: Profiles.askAtStart ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.7)
+                    color: root.remember ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.7)
 
                     Behavior on x {
                         Anim {
@@ -258,7 +271,18 @@ TvPage {
 
     TText {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 760
+        y: 884
+        width: 1100
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: root.remember && root.defaultName ? qsTr("TV mode starts as %1 without asking. Turn this off to be asked again (or change it here any time from the profile button).").arg(root.defaultName) : root.remember ? qsTr("The profile you pick now is the one TV mode will start as.") : qsTr("TV mode asks who's watching each time it opens.")
+        font.pixelSize: 17
+        color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+    }
+
+    TText {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 720
         visible: Profiles.all.length === 1
         width: 900
         horizontalAlignment: Text.AlignHCenter

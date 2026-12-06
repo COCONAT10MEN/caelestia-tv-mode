@@ -76,8 +76,8 @@ FocusScope {
     function dispatch(a: string, repeat: bool): void {
         if (TvState.leaving)
             return;
-        // The video player reads the controller itself.
-        if (Player.running)
+        // Plain mpv (the fallback player) has the screen.
+        if (Player.external)
             return;
         if (a === "homeHold") {
             TvState.exit();
@@ -143,7 +143,12 @@ FocusScope {
 
     // Keyboard: arrows, Enter/Space, Esc/Backspace, Tab, Menu; hold Esc to leave.
     Keys.onPressed: event => {
-        Input.usingPad = false;
+        Input.use("keys");
+        // Pages with keys of their own (the player: Space, J/L, N/P ...).
+        if (root.topPage?.key && !root.topPage.leaving && root.topPage.key(event)) {
+            event.accepted = true;
+            return;
+        }
         // A text field is open: the keyboard types into it.
         if (root.topPage?.typing) {
             if (event.key === Qt.Key_Backspace) {
@@ -180,6 +185,7 @@ FocusScope {
         case Qt.Key_Escape:
             if (!event.isAutoRepeat) {
                 escHold.restart();
+                Input.homeDown = true;
                 a = "back";
             }
             break;
@@ -200,15 +206,67 @@ FocusScope {
         }
     }
     Keys.onReleased: event => {
-        if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
+        if (event.key === Qt.Key_Escape && !event.isAutoRepeat) {
             escHold.stop();
+            Input.homeDown = false;
+        }
     }
 
     Timer {
         id: escHold
 
         interval: 900
-        onTriggered: root.dispatch("homeHold", false)
+        onTriggered: {
+            Input.homeDown = false;
+            root.dispatch("homeHold", false);
+        }
+    }
+
+    // Mouse. Moving it switches the hints to keys (and makes them clickable); right click
+    // or the mouse's back button is B; the wheel moves up and down (sideways: left/right).
+    HoverHandler {
+        id: hover
+
+        property point first: Qt.point(-1, -1)
+
+        onPointChanged: {
+            const p = hover.point.position;
+            // The window opening under a resting pointer isn't the mouse being used.
+            if (hover.first.x < 0) {
+                hover.first = p;
+                return;
+            }
+            if (Math.abs(p.x - hover.first.x) + Math.abs(p.y - hover.first.y) > 12) {
+                hover.first = p;
+                Input.use("mouse");
+            }
+        }
+    }
+
+    MouseArea {
+        property real wheelY: 0
+        property real wheelX: 0
+
+        anchors.fill: parent
+        z: -1
+        acceptedButtons: Qt.RightButton | Qt.BackButton
+        onClicked: {
+            Input.use("mouse");
+            root.dispatch("back", false);
+        }
+        onWheel: wheel => {
+            Input.use("mouse");
+            wheelY += wheel.angleDelta.y;
+            wheelX += wheel.angleDelta.x;
+            while (Math.abs(wheelY) >= 120) {
+                root.dispatch(wheelY > 0 ? "up" : "down", false);
+                wheelY -= Math.sign(wheelY) * 120;
+            }
+            while (Math.abs(wheelX) >= 120) {
+                root.dispatch(wheelX > 0 ? "left" : "right", false);
+                wheelX -= Math.sign(wheelX) * 120;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ pages
@@ -322,6 +380,16 @@ FocusScope {
             Launcher.launch(Object.assign({}, card.item, { id: card.item.id + ":secondary", launch: s.launch }), { loose: true });
     }
 
+    Connections {
+        target: Player
+
+        function onRequested(playlist: var): void {
+            const page = root.openPage(playerPage, { playlist: playlist });
+            if (!page)
+                Player.closed();
+        }
+    }
+
     // ------------------------------------------------------------------ layers
 
     Backdrop {
@@ -331,6 +399,23 @@ FocusScope {
         soft: (root.pageCovers ? (root.topPage.overlay ? root.coverPage : root.topPage).softBackdrop : root.currentScreen?.softBackdrop) ?? false
         pixelScale: root.pixelScale
         opacity: TvState.booting ? 0 : 1
+        visible: blackout.opacity < 1
+    }
+
+    // Black all round under the video player (the picture is letterboxed on odd screens).
+    Rectangle {
+        id: blackout
+
+        anchors.fill: parent
+        color: "black"
+        opacity: root.coverPage?.bare ?? false ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 260
+            }
+        }
     }
 
     Item {
@@ -441,7 +526,7 @@ FocusScope {
             anchors.rightMargin: 96
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 34
-            visible: root.topPage !== null
+            visible: root.topPage !== null && !(root.topPage.bare ?? false)
             hints: root.topPage?.hints ?? []
         }
     }
@@ -554,7 +639,7 @@ FocusScope {
         scale: 1
         onFinished: {
             TvState.booting = false;
-            if (Profiles.askAtStart && Profiles.all.length > 1)
+            if (Profiles.askAtStart)
                 root.openPage(profilesPage, { atStart: true });
         }
 
@@ -661,6 +746,12 @@ FocusScope {
             onOpenNowPlaying: root.openPage(nowPlayingPage, {})
             onOpenCollection: c => root.openPage(musicListPage, { collection: c })
         }
+    }
+
+    Component {
+        id: playerPage
+
+        PlayerPage {}
     }
 
     Component {

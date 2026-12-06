@@ -146,8 +146,8 @@ Scope {
     // shell started, so restarting the shell does not throw you into TV mode.
     property var known: []
 
-    // Compile the video player ahead of time (only when it is missing or out of date),
-    // a little after the shell starts, so the first video on the TV starts at once.
+    // Compile the player's video module ahead of time (only when it is missing or out of
+    // date), a little after the shell starts, so videos play inside TV mode from the start.
     Timer {
         running: true
         interval: 30000

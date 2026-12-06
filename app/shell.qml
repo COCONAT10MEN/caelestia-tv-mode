@@ -95,9 +95,9 @@ ShellRoot {
         id: win
 
         screen: shell.target
-        // Hidden for a game once it has faded out; for the video player as soon as the
-        // player is showing (black on black, so nothing flashes).
-        visible: shell.target !== null && (!TvState.steppedAside || (!Player.running && TvState.presence > 0.001))
+        // Hidden for a game once it has faded out, and for plain mpv (the fallback player)
+        // as soon as it shows (black on black, so nothing flashes).
+        visible: shell.target !== null && (!TvState.steppedAside || (!Player.external && TvState.presence > 0.001))
         // See-through, so TV mode fades in over the desktop and out to it.
         color: "transparent"
 
@@ -116,5 +116,11 @@ ShellRoot {
         TvRoot {
             anchors.fill: parent
         }
+    }
+
+    // The screen stays on while a video plays.
+    IdleInhibitor {
+        window: win
+        enabled: Player.playing && win.visible
     }
 }

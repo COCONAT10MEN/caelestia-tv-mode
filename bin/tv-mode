@@ -62,7 +62,14 @@ open() {
     fi
     mkdir -p "$RUNTIME" "${XDG_CACHE_HOME:-$HOME/.cache}/caelestia-tv-mode"
     build_root
+    # Videos play inside TV mode through the TvMpv module; it's built in the background
+    # if it isn't yet (the plain mpv fallback plays meanwhile).
+    local qml
+    qml=$("$HERE/bin/tv-player" qml 2>/dev/null) || qml=""
+    [ -n "$qml" ] || (nice -n 10 "$HERE/bin/tv-player" build >/dev/null 2>&1 &)
+    # libmpv draws through OpenGL.
     TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
+        QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QSG_RHI_BACKEND=opengl \
         setsid -f "$(qs_bin)" -n -p "$ENTRY" >"$RUNTIME/tv.log" 2>&1 </dev/null
 }
 

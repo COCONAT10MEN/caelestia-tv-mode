@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Caelestia TV Mode video player.
+# Caelestia TV Mode video.
 #
-#   tv-player build                      compile it now if it is missing or out of date
-#   tv-player run SCREEN PLAYLIST        play (builds first if needed)
+#   tv-player build                      compile the video module if missing or out of date
+#   tv-player qml                        print its QML import folder (status 1 if not built)
+#   tv-player run SCREEN PLAYLIST        fallback: play in plain mpv, full screen
 #
-# The player is a small C++ program (libmpv through KDE's MpvQt) compiled on this
-# machine from player/, so it always matches the installed Qt. If it cannot be
-# built, videos still play in plain mpv, full screen on the TV.
+# Videos play inside TV mode itself, through a small QML module (TvMpv: libmpv through
+# KDE's MpvQt) compiled on this machine from player/, so it always matches the
+# installed Qt. If it cannot be built, videos still play in plain mpv on the TV.
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/caelestia-tv-mode
-BUILD=$CACHE/player-build
-BIN=$BUILD/caelestia-tv-player
+BUILD=$CACHE/player-qml
+BIN=$BUILD/qml/TvMpv/libtvmpv.so
 
 stamp() {
     { cat "$HERE"/player/*; qmake6 -query QT_VERSION 2>/dev/null || true; } | sha1sum | cut -c1-16
@@ -23,7 +24,9 @@ build() {
     # One build at a time (the shell prebuilds in the background at start).
     exec 9>"$CACHE/player-build.lock"
     command -v flock >/dev/null && flock 9
-    [ -x "$BIN" ] && [ "$(cat "$BUILD/.stamp" 2>/dev/null)" = "$want" ] && return 0
+    # The separate player program of earlier versions.
+    rm -rf "$CACHE/player-build"
+    [ -f "$BIN" ] && [ "$(cat "$BUILD/.stamp" 2>/dev/null)" = "$want" ] && return 0
     command -v cmake >/dev/null || return 1
     mkdir -p "$BUILD"
     local gen=(); command -v ninja >/dev/null && gen=(-G Ninja)
@@ -41,12 +44,12 @@ case "${1:-}" in
     build)
         build
         ;;
+    qml)
+        [ -f "$BIN" ] && [ "$(cat "$BUILD/.stamp" 2>/dev/null)" = "$(stamp)" ] && echo "$BUILD/qml"
+        ;;
     run)
         screen=${2:-}
         playlist=${3:-}
-        if build; then
-            exec "$BIN" --screen "$screen" --playlist "$playlist" --gamepad "$HERE/helpers/gamepad.py"
-        fi
         # Fallback: mpv on its own (no Resume or Up next, but it plays).
         exec python3 -I - "$playlist" "$screen" <<'PY'
 import json, os, subprocess, sys
@@ -63,7 +66,7 @@ print(json.dumps({"e": "exit"}), flush=True)
 PY
         ;;
     *)
-        echo "usage: tv-player build | run SCREEN PLAYLIST" >&2
+        echo "usage: tv-player build | qml | run SCREEN PLAYLIST" >&2
         exit 2
         ;;
 esac

@@ -9,7 +9,9 @@ import Quickshell.Io
 // it stopped, Continue watching). A profile can also say which Steam account its games
 // start on, or ask every time.
 //   ~/.local/share/caelestia-tv-mode/profiles.json
-//     { current, askAtStart, me: { steam }, profiles: [{ id, name, color, icon, steam }] }
+//     { current, defaultProfile, me: { steam }, profiles: [{ id, name, color, icon, steam }] }
+// TV mode asks who's watching each time it opens, unless a default profile is set
+// ("Don't ask again" on the picker).
 //   steam: "" whatever Steam is signed in to, "ask" ask on Play, else an account name.
 Singleton {
     id: root
@@ -21,7 +23,9 @@ Singleton {
     readonly property var icons: ["", "face", "sentiment_very_satisfied", "pets", "sports_esports", "star", "rocket_launch", "local_florist", "music_note", "favorite", "bolt", "cruelty_free"]
 
     property string current: "me"
-    property bool askAtStart: false
+    // "" asks at every start; a profile id starts as that profile.
+    property string defaultProfile: ""
+    readonly property bool askAtStart: defaultProfile === ""
     property var meData: ({})
     property var others: []
     property bool loaded: false
@@ -83,12 +87,14 @@ Singleton {
         if (root.current === id)
             root.switchTo("me");
         root.others = root.others.filter(p => p.id !== id);
+        if (root.defaultProfile === id)
+            root.defaultProfile = "";
         Quickshell.execDetached(["rm", "-f", root.dir + "/history-" + id + ".json"]);
         save.restart();
     }
 
-    function setAskAtStart(on: bool): void {
-        root.askAtStart = on;
+    function setDefault(id: string): void {
+        root.defaultProfile = id;
         save.restart();
     }
 
@@ -106,7 +112,7 @@ Singleton {
             Quickshell.execDetached(["mkdir", "-p", root.dir]);
             file.setText(JSON.stringify({
                 current: root.current,
-                askAtStart: root.askAtStart,
+                defaultProfile: root.defaultProfile,
                 me: root.meData,
                 profiles: root.others
             }, null, 1));
@@ -123,8 +129,9 @@ Singleton {
                 const j = JSON.parse(text());
                 root.others = Array.isArray(j.profiles) ? j.profiles.filter(p => p && p.id && p.id !== "me") : [];
                 root.meData = j.me ?? {};
-                root.askAtStart = !!j.askAtStart;
-                root.current = root.all.some(p => p.id === j.current) ? j.current : "me";
+                root.defaultProfile = root.all.some(p => p.id === j.defaultProfile) ? j.defaultProfile : "";
+                const start = root.defaultProfile || j.current;
+                root.current = root.all.some(p => p.id === start) ? start : "me";
             } catch (e) {}
             root.loaded = true;
         }

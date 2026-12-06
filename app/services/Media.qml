@@ -213,7 +213,8 @@ Singleton {
                         subs: m.subs ?? [],
                         start: fromStart || !h || h.watched ? 0 : (h.position ?? 0)
                     }],
-                index: 0
+                index: 0,
+                art: m.backdrop || m.cover || ""
             };
         }
         const eps = root.episodes(m);
@@ -227,13 +228,17 @@ Singleton {
                     title: e.title,
                     subtitle: qsTr("%1 · Season %2 · Episode %3").arg(m.title).arg(e.season).arg(e.number),
                     badge: qsTr("E%1").arg(e.number),
+                    season: e.season,
+                    number: e.number,
+                    show: m.title,
                     source: root.sourceOf(e),
                     subs: e.subs ?? [],
                     thumb: e.thumb ? (e.thumb.startsWith("/") ? "file://" + e.thumb : e.thumb) : "",
                     start: (k === i && fromStart) || !h || h.watched ? 0 : (h.position ?? 0)
                 };
             }),
-            index: i
+            index: i,
+            art: m.backdrop || m.cover || ""
         };
     }
 

@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.4.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.5.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -44,9 +44,12 @@ or a mouse, and it shows your games, movies, shows and apps.
   app, a show's episodes (move, renumber, rename, remove), or a different TMDB match.
   Games and apps are only changed in TV mode: Steam, ATLauncher and your desktop
   launcher are never touched, and **Reset** undoes every edit.
-- **A proper TV player:** a full-screen player built on mpv with a seek bar, ±10 s,
-  previous/next, subtitles, audio tracks, speed, **Skip intro** and an **Up next** card.
-  Hardware video decoding, and the video is drawn on its own so the menus never stutter.
+- **A proper TV player, right inside TV mode** (no second window): built on mpv, with a
+  seek bar, ±10 s, **previous/next episode** buttons that show which episode they go to
+  ("S1 E2 → S1 E3", with its picture and title), an **Episodes** list, and **Subtitles**,
+  **Audio** and **Speed** lists to pick from. **Skip intro** and an **Up next** card, and
+  the languages you pick carry on to the next episode. Hardware video decoding, at your
+  screen's full resolution.
 - **Music:** the songs in your Music folder as Songs, Albums and Artists, with covers
   from the files. Music plays in the background while you browse, with a full-screen
   **Now playing** (shuffle, repeat, ±10 s, up next). If another app is playing (Namida,
@@ -55,7 +58,8 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **Profiles:** "Who's watching?" from the picture at the top right. The first profile is
   you, with your KDE account's name and picture; add more for anyone else who watches.
   Each profile has its own Continue watching and history, and its own Steam account
-  choice. TV mode can ask who's watching each time it opens.
+  choice. TV mode asks who's watching each time it opens, unless you turn on
+  **Don't ask again** on that screen: then it starts as the profile you pick.
 - **Apps:** the same apps as your desktop launcher, Android apps from Waydroid included,
   sorted into Favorites, Internet, Multimedia, Games and so on. Each app says whether it
   works well with a controller. Favorites are shared with the desktop launcher, and
@@ -86,9 +90,9 @@ opens KDE's tile editor, and Meta+V on its own is still the clipboard.
 
 For movies and shows you also need:
 
-- `mpv`, `mpvqt`, `cmake` and `ninja`. The video player is compiled on your computer the
-  first time it is needed (in the background, in a few seconds), so it always matches your
-  Qt. Without them, videos still play in plain mpv.
+- `mpv`, `mpvqt`, `cmake` and `ninja`. The video part of the player is compiled on your
+  computer the first time TV mode opens (in the background, in a few seconds), so it always
+  matches your Qt. Until then, or without them, videos still play in plain mpv.
 - `ffmpeg` and `ffmpegthumbnailer` for lengths and episode thumbnails.
 - `yt-dlp` for stream links.
 
@@ -137,6 +141,10 @@ Open **Who's watching?** from the picture at the top right. **A** switches profi
 **Y** edits one (name, picture, colour, Steam account), and **Add profile** makes a new
 one. Your own profile always uses your KDE account's name and picture.
 
+**Who's watching?** comes up every time TV mode opens. Turn on **Don't ask again: always
+start as the profile I pick** there, and the profile you pick next becomes the one TV mode
+starts as. To be asked again, open the picture at the top right and turn it off.
+
 **Steam account** per profile: *Ask every time* (the default when more than one Steam
 account has signed in on this PC), one account always, or *Whatever Steam is signed in
 to*. When you pick an account that isn't the one Steam is on, TV mode closes Steam and
@@ -182,6 +190,11 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ### Controls
 
+TV mode follows whatever you used last: touch the controller and the hints show its
+buttons (Xbox or PlayStation style); type or move the mouse and they show keyboard keys.
+With a mouse, click anything, click a hint to do what it says, right-click (or the
+mouse's back button) to go back, and scroll to move up and down.
+
 | Controller | Keyboard | Does |
 | --- | --- | --- |
 | D-pad / left stick | Arrow keys | Move |
@@ -198,10 +211,15 @@ On **Now playing**: **A** play/pause (or the focused control), **left/right** mo
 the controls, **LB/RB** jump 10 s, **X** shuffle, **Y** repeat. On the Music tab, **Y**
 pauses or resumes and **X** shuffles everything.
 
-In the player: **A** pauses or plays (or skips the intro while that button is showing),
-**left/right** jump 10 s, and any other button brings up the controls. With the controls
-up: **X** subtitles, **Y** audio track, **LB/RB** previous/next episode. **B** hides the
-controls, or leaves the video when they're hidden or it's paused.
+In the player: **A** pauses or plays (or skips the intro / plays the next episode while
+that button is showing), **left/right** jump 10 s, and any other button brings up the
+controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **LB/RB** go to
+the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
+closes it. **B** hides the controls, or leaves the video when they're hidden or it's paused.
+
+Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
+and previous episode, **C** subtitles, **E** episodes, **F** or **Esc** to leave. With a
+mouse: click to pause, scroll to seek, click the bar to jump, right-click to go back.
 
 ## Updating
 
@@ -236,7 +254,7 @@ you don't want them.
 | The shortcut does nothing | KDE may already use it. Change it in Settings → TV Mode |
 | Meta+T+V does nothing | Settings → TV Mode shows whether KDE Key Chords is running. `key-chords status` and `journalctl --user -u key-chords` say why |
 | The controller does nothing | Install SDL3 (`sudo pacman -S sdl3`), then reopen TV mode |
-| Videos open in plain mpv | The player couldn't be built. Install `mpvqt cmake ninja extra-cmake-modules`; the reason is in `~/.cache/caelestia-tv-mode/player-build.log` |
+| Videos open in plain mpv | The player couldn't be built (or is still building on the very first open). Install `mpvqt cmake ninja extra-cmake-modules` and reopen TV mode; the reason is in `~/.cache/caelestia-tv-mode/player-qml.log` |
 | A stream link can't be added | Install `yt-dlp` |
 | An app is missing from Apps | Apps hidden in the desktop launcher are hidden here too. Apps you hid on the TV come back from Settings → TV Mode |
 | Want to see what it is doing | `cat $XDG_RUNTIME_DIR/caelestia-tv-mode/tv.log` |
@@ -247,10 +265,10 @@ you don't want them.
   watches for the TV, and adds the Settings page. Caelestia has no hook for Settings
   pages, so `patch.py` inserts a clearly marked, revertible block on every shell start.
 - `bin/tv-mode` starts TV mode as its own Quickshell process from `app/`.
-- `bin/tv-player` builds and runs the video player (`player/`): a small C++ program using
-  KDE's MpvQt, the libmpv wrapper Haruna uses. It renders the video into its own
-  framebuffer and talks to TV mode over stdin/stdout, so even a stuck video can't freeze
-  TV mode, let alone the desktop. TV mode reuses
+- `bin/tv-player` builds the video part of the player (`player/`): a small QML module in
+  C++ using KDE's MpvQt, the libmpv wrapper Haruna uses. It draws the video inside TV
+  mode's own window (`app/ui/PlayerPage.qml` is the player), and it is still all in TV
+  mode's separate process, so even a stuck video can't touch the desktop. TV mode reuses
   Caelestia's logo and animation files as they are, and reads the theme from Caelestia's
   colour scheme.
 - Helpers in `helpers/`:
@@ -274,9 +292,9 @@ main.qml        plugin entry: shortcut, TV detection, Settings page, icon
 shell/          the TV Mode page for Settings
 app/            TV mode itself (a separate Quickshell config)
 bin/tv-mode     open | toggle | close | running
-bin/tv-player   build | run (the video player)
+bin/tv-player   build | qml | run (builds the video module; run = plain mpv fallback)
 bin/key-chords-setup  installs/updates KDE Key Chords and adds the Meta+T+V chord
-player/         the video player (C++, MpvQt)
+player/         the video module TV mode's player draws with (C++, MpvQt)
 helpers/        library and media scanners, controller input, window placement, favourites
 patch.py        idempotent, revertible patcher for the Settings page
 heal.py         adapts the patch to small Caelestia changes, and undoes it if anything breaks

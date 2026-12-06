@@ -1,8 +1,9 @@
 import QtQuick
 import qs.services
 
-// A controller button in the current controller's style: A/B/X/Y (or ✕ ○ □ △).
-// `filled` draws it solid, as the primary action.
+// A controller button in the current controller's style: A/B/X/Y (or ✕ ○ □ △), or,
+// when the keyboard or mouse was used last, the keyboard key (Enter, Esc ...) as a key
+// cap. `filled` draws it solid, as the primary action.
 // Letters are centred on their actual ink (not the font's line box, which sits them
 // high); shapes and arrows are drawn with icons rather than text-font fallbacks.
 Rectangle {
@@ -15,6 +16,7 @@ Rectangle {
     property real size: 28
 
     readonly property string glyph: Input.glyph(root.button)
+    readonly property bool keycap: !Input.usingPad
     readonly property string icon: ({
             "✕": "close",
             "○": "circle",
@@ -22,13 +24,18 @@ Rectangle {
             "△": "change_history",
             "≡": "menu",
             "◀": "arrow_left",
-            "▶": "arrow_right"
+            "▶": "arrow_right",
+            "←": "arrow_back",
+            "→": "arrow_forward",
+            "↑": "arrow_upward",
+            "↓": "arrow_downward"
         })[glyph] ?? ""
     readonly property color ink: root.filled ? root.onTint : root.tint
 
-    width: size
+    // Key caps grow to fit the key's name ("Enter", "PgDn").
+    width: keycap && icon === "" ? Math.max(size, Math.ceil(ink.tightBoundingRect.width + size * 0.62)) : size
     height: size
-    radius: size / 2
+    radius: keycap ? Math.round(size * 0.26) : size / 2
     color: filled ? tint : "transparent"
     border.width: filled ? 0 : Math.max(2, Math.round(size / 14))
     border.color: tint
@@ -37,7 +44,7 @@ Rectangle {
         anchors.centerIn: parent
         visible: root.icon !== ""
         text: root.icon
-        size: Math.round(root.size * (root.icon === "close" || root.icon === "menu" ? 0.62 : root.icon.startsWith("arrow") ? 0.8 : 0.5))
+        size: Math.round(root.size * (root.icon === "close" || root.icon === "menu" ? 0.62 : root.icon.startsWith("arrow_") && root.keycap ? 0.64 : root.icon.startsWith("arrow") ? 0.8 : 0.5))
         weight: 600
         color: root.ink
     }
@@ -58,7 +65,7 @@ Rectangle {
         y: Math.round(root.height / 2 - (ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2) - letter.baselineOffset)
         elide: Text.ElideNone
         text: root.glyph
-        font.pixelSize: Math.round(root.size * (text.length > 1 ? 0.42 : 0.52))
+        font.pixelSize: Math.round(root.size * (text.length > 2 ? 0.4 : text.length > 1 ? 0.42 : 0.52))
         font.weight: 600
         color: root.ink
     }

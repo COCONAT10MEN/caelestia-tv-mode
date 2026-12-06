@@ -20,11 +20,43 @@ Singleton {
     property int battery: -1
     property bool charging: false
     property bool homeDown: false
-    // Last input came from the controller (button glyphs) or the keyboard / mouse.
-    property bool usingPad: false
+    // What was used last: "pad", "keys" or "mouse". Button hints follow it: controller
+    // buttons, or keyboard keys (the mouse also gets clickable hints).
+    property string mode: "keys"
+    readonly property bool usingPad: mode === "pad"
+    property bool touched: false
 
-    // Glyph for a button in the current controller's style.
+    function use(m: string): void {
+        root.touched = true;
+        if (root.mode !== m)
+            root.mode = m;
+    }
+
+    // The keyboard key for an action (see TvRoot's key map).
+    function key(button: string): string {
+        switch (button) {
+        case "accept": return "Enter";
+        case "back": return "Esc";
+        case "x": return "X";
+        case "details": return "I";
+        case "options": return "O";
+        case "left": return "←";
+        case "right": return "→";
+        case "up": return "↑";
+        case "down": return "↓";
+        case "prevTab": return "⇧Tab";
+        case "nextTab": return "Tab";
+        case "prevPage": return "PgUp";
+        case "nextPage": return "PgDn";
+        case "homeTap": return "Home";
+        default: return button;
+        }
+    }
+
+    // Glyph for a button: the current controller's style, or the keyboard key.
     function glyph(button: string): string {
+        if (!root.usingPad)
+            return root.key(button);
         const ps = root.padType === "ps";
         const sw = root.padType === "switch";
         switch (button) {
@@ -35,6 +67,10 @@ Singleton {
         case "options": return "≡";
         case "left": return "◀";
         case "right": return "▶";
+        case "prevTab": return ps ? "L1" : "LB";
+        case "nextTab": return ps ? "R1" : "RB";
+        case "prevPage": return ps ? "L2" : "LT";
+        case "nextPage": return ps ? "R2" : "RT";
         default: return button;
         }
     }
@@ -60,15 +96,15 @@ Singleton {
                 }
                 switch (m.e) {
                 case "nav":
-                    root.usingPad = true;
+                    root.use("pad");
                     root.action(m.k, !!m.repeat);
                     break;
                 case "btn":
-                    root.usingPad = true;
+                    root.use("pad");
                     root.action(m.k, false);
                     break;
                 case "home":
-                    root.usingPad = true;
+                    root.use("pad");
                     if (m.k === "down")
                         root.homeDown = true;
                     else if (m.k === "up")
@@ -77,6 +113,12 @@ Singleton {
                         root.action(m.k === "hold" ? "homeHold" : "homeTap", false);
                     break;
                 case "pads":
+                    // A controller plugged in (or there at start, before anything
+                    // was pressed): its buttons in the hints.
+                    if (m.count > root.pads || (!root.touched && m.count > 0))
+                        root.mode = "pad";
+                    else if (m.count === 0 && root.mode === "pad")
+                        root.mode = "keys";
                     root.pads = m.count;
                     root.padName = m.name || "";
                     root.padType = m.count > 0 ? (m.type || "standard") : "";
