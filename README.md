@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.0.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.0.3-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -39,6 +39,12 @@ A new look from top to bottom, in Material 3 Expressive:
   top right shows your controller (and its battery), notifications and the clock.
 - **Boot animation** that plays backwards on the way out, and your picture flies from
   "Who's watching?" into the bar in one motion.
+
+**New in 2.0.3:** much lighter on your PC. TV mode draws nothing while nothing on it moves
+(before, the boot logo kept looping unseen, so the screen kept redrawing, even under a
+game); anything that keeps moving stops while a game has the screen; and the wavy
+progress line is drawn on the graphics card. It looks exactly the same. On Watch, a row
+scrolled up out of sight no longer leaves its captions behind.
 
 A plugin for [Caelestia KDE](https://github.com/caelestia-kde/caelestia) that turns the screen
 your TV is on into a full-screen home for the couch. You can use a controller, a keyboard

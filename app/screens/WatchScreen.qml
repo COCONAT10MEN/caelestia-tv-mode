@@ -524,6 +524,15 @@ Item {
             readonly property real shift: cell.leftAt - cell.col * grid.cellWidth
             // Pushed (partly) past either end of the row: fades away.
             readonly property real edgeFade: root.mixedCovers ? Math.max(0, Math.min(1, (root.rowW - cell.leftAt) / root.posterW, (cell.leftAt + tile.width) / root.posterW)) : 1
+            // Scrolled up out of sight, all but its name: the name goes too, rather than
+            // a lone line of captions above the rows.
+            property real captionShown: cell.y + root.tileH / 2 < grid.contentY ? 0 : 1
+
+            Behavior on captionShown {
+                NumberAnimation {
+                    duration: 200
+                }
+            }
 
             Tile {
                 id: tile
@@ -584,7 +593,7 @@ Item {
 
             Column {
                 x: tile.x
-                opacity: tile.opacity
+                opacity: tile.opacity * cell.captionShown
                 y: root.tileH + 12 + (cell.on && !root.mixedCovers ? 14 : 0)
                 width: tile.width
                 spacing: 2
