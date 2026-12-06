@@ -67,8 +67,12 @@ open() {
     local qml
     qml=$("$HERE/bin/tv-player" qml 2>/dev/null) || qml=""
     [ -n "$qml" ] || (nice -n 10 "$HERE/bin/tv-player" build >/dev/null 2>&1 &)
+    # Drawn at the TV's own pixels: a 1366x768 or 4K TV looks like 1920x1080 to the app,
+    # so text and icons are rendered natively instead of shrunk or stretched.
+    local factor
+    factor=$(python3 -I "$HERE/helpers/tvscreen.py" factor "$screen" 2>/dev/null) || factor=""
     # libmpv draws through OpenGL.
-    TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
+    ${factor:+env QT_SCALE_FACTOR="$factor"} TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
         QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QSG_RHI_BACKEND=opengl \
         setsid -f "$(qs_bin)" -n -p "$ENTRY" >"$RUNTIME/tv.log" 2>&1 </dev/null
 }
@@ -85,6 +89,8 @@ close() {
     fi
     # The sound back to the desktop's own output (if TV mode had moved it).
     python3 -I "$HERE/helpers/audio.py" restore
+    # The TV's screen back to the desktop.
+    python3 -I "$HERE/helpers/tvscreen.py" release
     return 0
 }
 

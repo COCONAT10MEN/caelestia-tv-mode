@@ -157,6 +157,9 @@ Scope {
     Component.onCompleted: {
         root.known = Quickshell.screens.map(s => s.name);
         iconFile.setText(iconSvg);
+        // TV mode had the TV's screen and isn't running any more (a crash, a reboot):
+        // give the screen and the sound back to the desktop.
+        Quickshell.execDetached(["sh", "-c", '"$0" running || { python3 -I "$1/helpers/tvscreen.py" release; python3 -I "$1/helpers/audio.py" restore; }', root.tvBin, root.pluginDir]);
     }
 
     Connections {

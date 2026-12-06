@@ -164,6 +164,23 @@ Singleton {
         function onScreenNameChanged(): void {
             root.send({ cmd: "output", name: TvState.screenName });
         }
+
+        function onScreenModelChanged(): void {
+            root.sendAudio();
+        }
+    }
+
+    // TV mode's sound (and the games it starts) to the TV, or wherever Settings says.
+    function sendAudio(): void {
+        root.send({ cmd: "audio", mode: TvConfig.data.audioOutput ?? "display", model: TvState.screenModel });
+    }
+
+    Connections {
+        target: TvConfig.data
+
+        function onAudioOutputChanged(): void {
+            root.sendAudio();
+        }
     }
 
     // A launch that opens no window of its own (or opens it somewhere we can't see)
@@ -234,6 +251,7 @@ Singleton {
                 switch (m.e) {
                 case "ready":
                     root.send({ cmd: "output", name: TvState.screenName });
+                    root.sendAudio();
                     break;
                 case "placed":
                     root.windows = m.tracked;

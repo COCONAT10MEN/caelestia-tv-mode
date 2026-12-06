@@ -822,7 +822,10 @@ FocusScope {
     BootScreen {
         id: boot
 
-        anchors.fill: parent
+        // (No anchors.fill: it would win over the size below, and on a screen that
+        // isn't 1080p the scaled splash then covered only part of it.)
+        x: 0
+        y: 0
         visible: opacity > 0
         opacity: TvState.booting ? 1 : 0
         started: true

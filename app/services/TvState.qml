@@ -35,6 +35,8 @@ Singleton {
 
     // The output TV mode is on, and how it reads on the boot line.
     property string screenName: ""
+    // The TV's model name (its sound output is named after it).
+    property string screenModel: ""
 
     // How the 1920 x 1080 layout maps to the screen (TvRoot keeps these current).
     // At exactly 1:1 text is drawn natively, hinted to the pixel grid like the desktop

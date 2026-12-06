@@ -22,31 +22,23 @@ ShellRoot {
     }
     property bool sawTarget: false
 
-    // Sound to the chosen output while TV mode is open (Settings -> TV -> Sound), and
-    // back to the desktop's own when it closes.
+    // (1.7.2 switched the whole PC's output; any switch it left is undone on quit.
+    // Sound now goes to the TV per stream: services/Launcher.qml, helpers/windows.py.)
     readonly property string audioHelper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py"
-    readonly property string audioMode: TvConfig.data.audioOutput ?? "display"
-
-    function applyAudio(): void {
-        if (shell.target)
-            Quickshell.execDetached(["python3", "-I", shell.audioHelper, "apply", shell.audioMode, shell.target.model ?? ""]);
-    }
-
     function quit(): void {
         Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
+        Quickshell.execDetached(["python3", "-I", shell.screenHelper, "release"]);
         Qt.quit();
     }
 
-    onAudioModeChanged: {
-        Quickshell.execDetached(["sh", "-c", 'python3 -I "$0" restore; python3 -I "$0" apply "$1" "$2"', shell.audioHelper, shell.audioMode, shell.target?.model ?? ""]);
-    }
 
     onTargetChanged: {
         if (target) {
             sawTarget = true;
             TvState.screenName = target.name;
+            TvState.screenModel = target.model ?? "";
             TvState.readMode();
-            shell.applyAudio();
+            shell.claimScreen();
         } else if (sawTarget && TvConfig.data.exitOnDisconnect) {
             // The TV was turned off or unplugged: back to the desktop.
             shell.quit();
@@ -57,8 +49,9 @@ ShellRoot {
         if (target) {
             sawTarget = true;
             TvState.screenName = target.name;
+            TvState.screenModel = target.model ?? "";
             TvState.readMode();
-            shell.applyAudio();
+            shell.claimScreen();
         }
     }
 

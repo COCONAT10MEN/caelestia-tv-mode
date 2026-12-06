@@ -12,6 +12,11 @@ stdin, one JSON object per line:
   {"cmd": "arm", "title": "...", "steamAppId": 123, "cls": "firefox", "pid": 4242,
    "fullscreen": false, "seconds": 120}
   {"cmd": "disarm"}
+  {"cmd": "audio", "mode": "display" | "default" | <sink name>, "model": "LG TV"}
+
+Sound: TV mode's own streams (its player and music, anything it started, which all
+carry TV_PLUGIN_DIR in their environment) and the Steam games it launched are moved to
+the chosen output as they start; the PC's default output is never changed.
 
 stdout, one JSON object per line:
   {"e": "ready"} | {"e": "placed", "id", "cls", "caption", "tracked"}
@@ -35,6 +40,8 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import audio  # noqa: E402
 SERVICE = f"org.caelestia.TvMode.p{os.getpid()}"
 PATH = "/org/caelestia/TvMode"
 IFACE = "org.caelestia.TvMode"
@@ -50,6 +57,7 @@ XML = f"""
       <arg type="i" name="pid" direction="in"/>
       <arg type="s" name="cls" direction="in"/>
       <arg type="s" name="caption" direction="in"/>
+      <arg type="s" name="on" direction="in"/>
       <arg type="b" name="move" direction="out"/>
       <arg type="s" name="output" direction="out"/>
       <arg type="i" name="mode" direction="out"/>
@@ -59,6 +67,7 @@ XML = f"""
       <arg type="i" name="pid" direction="in"/>
       <arg type="s" name="cls" direction="in"/>
       <arg type="s" name="caption" direction="in"/>
+      <arg type="s" name="on" direction="in"/>
       <arg type="b" name="move" direction="out"/>
       <arg type="s" name="output" direction="out"/>
       <arg type="i" name="mode" direction="out"/>
@@ -77,7 +86,79 @@ state = {
     "tracked": {},      # window id -> cls
     "helpers": {},      # Steam's own windows shown during a launch
     "script_id": None,
+    # Steam's library window tends to pop up around a game TV mode started (and after
+    # it closes): tucked away until this time.
+    "steam_quiet_until": 0.0,
+    "audio": {"mode": "display", "model": ""},
+    "tv_apps": set(),   # Steam app ids TV mode launched (their sound goes to the TV)
 }
+
+
+# ------------------------------------------------------------------ sound
+
+_route_pending = [False]
+
+
+def tv_stream(pid):
+    if not pid:
+        return False
+    env = environ_of(pid)
+    if b"TV_PLUGIN_DIR" in env:
+        return True
+    app = env.get(b"SteamAppId") or env.get(b"SteamGameId")
+    return bool(app) and app.decode(errors="ignore") in state["tv_apps"]
+
+
+def route():
+    _route_pending[0] = False
+    mode = state["audio"].get("mode") or "display"
+    if mode == "default":
+        return False
+    all_ = audio.sinks()
+    sink = audio.pick(mode, state["audio"].get("model", ""), all_)
+    if not sink:
+        return False
+    try:
+        inputs = json.loads(audio.pactl("-f", "json", "list", "sink-inputs") or "[]")
+    except ValueError:
+        return False
+    for i in inputs:
+        props = i.get("properties", {})
+        try:
+            pid = int(props.get("application.process.id", 0))
+        except ValueError:
+            pid = 0
+        if i.get("sink") != sink.get("index") and tv_stream(pid):
+            audio.pactl("move-sink-input", str(i["index"]), sink["name"])
+    return False
+
+
+def route_soon():
+    if not _route_pending[0]:
+        _route_pending[0] = True
+        GLib.timeout_add(300, route)
+
+
+def on_audio_event(chan, _cond):
+    try:
+        data = os.read(chan.unix_get_fd(), 65536)
+    except OSError:
+        data = b""
+    if not data:
+        return False
+    # New streams only: one moved by hand somewhere else stays there.
+    if b"'new' on sink-input" in data or b"'new' on sink " in data or b"'change' on card" in data:
+        route_soon()
+    return True
+
+
+def watch_audio():
+    try:
+        p = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return
+    state["pactl"] = p
+    GLib.io_add_watch(GLib.IOChannel.unix_new(p.stdout.fileno()), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, on_audio_event)
 
 
 def emit(obj):
@@ -157,9 +238,37 @@ def matches(pid, cls, loose=True):
     return loose and arm.get("loose", False)
 
 
+def is_steam(pid, cls):
+    if (cls or "").lower() in ("steam", "steamwebhelper"):
+        return True
+    try:
+        return os.path.basename(os.path.realpath(f"/proc/{pid}/exe")) in ("steam", "steamwebhelper")
+    except OSError:
+        return False
+
+
+def steam_session():
+    arm = state["arm"]
+    return bool(arm and arm.get("steamAppId")) or time.monotonic() < state["steam_quiet_until"]
+
+
+def guard(method, wid, pid, cls, caption, on):
+    """The TV is TV mode's: what to do with a window TV mode didn't launch."""
+    tv = state["output"]
+    if not tv or (cls or "").lower() in IGNORED:
+        return None
+    # Steam's library ("Steam", friends, offers) popping up during or right after a
+    # TV game: out of the way, on whichever screen it is.
+    if is_steam(pid, cls) and steam_session() and (caption or "").strip().lower() in STEAM_MAIN:
+        return (False, tv, 3)
+    if method == "Place" and on == tv:
+        return (False, tv, 4)
+    return None
+
+
 def on_call(_conn, _sender, _path, _iface, method, params, invocation):
     if method in ("Place", "Activated"):
-        wid, pid, cls, caption = params.unpack()
+        wid, pid, cls, caption, on = params.unpack()
         # An existing window brought forward counts only for launches that ask for it
         # ("existing", e.g. Steam's own window), and only by its class or process.
         if method == "Activated":
@@ -179,6 +288,11 @@ def on_call(_conn, _sender, _path, _iface, method, params, invocation):
             # The game is here: no need to keep waiting for it.
             state["armed_until"] = max(state["armed_until"], time.monotonic() + 20)
             emit({"e": "placed", "id": wid, "cls": cls, "caption": caption, "tracked": len(state["tracked"])})
+        if not ok:
+            g = guard(method, wid, pid, cls, caption, on)
+            if g:
+                invocation.return_value(GLib.Variant("(bsi)", g))
+                return
         mode = 0
         if ok and state["arm"]:
             mode = 1 if state["arm"].get("fullscreen") else 2 if state["arm"].get("maximize") else 0
@@ -186,6 +300,8 @@ def on_call(_conn, _sender, _path, _iface, method, params, invocation):
     elif method == "Closed":
         (wid,) = params.unpack()
         if state["tracked"].pop(wid, None) is not None:
+            if state["arm"] and state["arm"].get("steamAppId"):
+                state["steam_quiet_until"] = time.monotonic() + 45
             emit({"e": "closed", "id": wid, "tracked": len(state["tracked"])})
         elif state["helpers"].pop(wid, None) is not None:
             # Give the game time to come up after Steam's window.
@@ -226,6 +342,12 @@ def load_script():
 
 
 def cleanup():
+    p = state.get("pactl")
+    if p:
+        try:
+            p.terminate()
+        except OSError:
+            pass
     try:
         kwin("unloadScript", SCRIPT_NAME)
     except Exception:
@@ -266,7 +388,12 @@ def handle(line):
     cmd = m.get("cmd")
     if cmd == "output":
         state["output"] = m.get("name", "")
+    elif cmd == "audio":
+        state["audio"] = {"mode": m.get("mode", "display"), "model": m.get("model", "")}
+        route_soon()
     elif cmd == "arm":
+        if m.get("steamAppId"):
+            state["tv_apps"].add(str(m["steamAppId"]))
         state["arm"] = m
         state["armed_until"] = time.monotonic() + float(m.get("seconds", 120))
         state["tracked"] = {}
@@ -306,6 +433,7 @@ def main():
     Gio.bus_own_name(Gio.BusType.SESSION, SERVICE, Gio.BusNameOwnerFlags.NONE, on_bus, on_name, None)
     GLib.io_add_watch(GLib.IOChannel.unix_new(sys.stdin.fileno()), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, on_stdin)
     GLib.timeout_add_seconds(2, tick)
+    watch_audio()
     def stop(*_):
         cleanup()
         loop.quit()

@@ -2,11 +2,10 @@
 """Where TV mode's sound goes (Settings -> TV -> Sound).
 
   audio.py list                     the outputs, as JSON [{name, label}]
-  audio.py apply MODE MODEL         switch: MODE is "display" (the TV's own HDMI/DP
-                                    sound, found by its MODEL), "default" or a sink name
-  audio.py restore                  back to what the desktop used before
+  audio.py restore                  undo 1.7.2's whole-PC switch, if one is left over
 
-The desktop's output is remembered once per session and put back on restore.
+Since 1.8.0 the PC's default output is never changed: helpers/windows.py moves only
+TV mode's own sound (and what it started) to the chosen output, using pick() here.
 """
 import json
 import os
@@ -30,16 +29,22 @@ def sinks():
         return []
 
 
-def pick(mode, model):
-    all_ = sinks()
+def plugged(s):
+    port = s.get("active_port")
+    return not port or any(p.get("name") == port and p.get("availability") != "not available" for p in s.get("ports", []))
+
+
+def pick(mode, model, all_=None):
+    """The sink for MODE ("display": the TV's own, found by its MODEL; or a sink name)."""
+    all_ = sinks() if all_ is None else all_
     if mode == "display":
         model = model.strip().lower()
-        # PipeWire names the HDMI/DP output after the screen: "... (HDMI) [VG259Q3A]".
+        # PipeWire names the HDMI/DP output after the screen: "... (HDMI 2) [LG TV]".
         for s in all_:
-            if model and model in s.get("description", "").lower():
-                return s["name"]
+            if model and model in s.get("description", "").lower() and plugged(s):
+                return s
         return None
-    return mode if any(s["name"] == mode for s in all_) else None
+    return next((s for s in all_ if s["name"] == mode), None)
 
 
 def restore():
@@ -57,20 +62,6 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "list":
         print(json.dumps([{"name": s["name"], "label": s.get("description") or s["name"]} for s in sinks()]))
-    elif cmd == "apply":
-        mode = sys.argv[2] if len(sys.argv) > 2 else "display"
-        model = sys.argv[3] if len(sys.argv) > 3 else ""
-        if mode == "default":
-            restore()
-            return
-        target = pick(mode, model)
-        if not target:
-            return
-        if not os.path.exists(STATE):
-            os.makedirs(os.path.dirname(STATE), exist_ok=True)
-            with open(STATE, "w") as f:
-                f.write(pactl("get-default-sink").strip())
-        pactl("set-default-sink", target)
     elif cmd == "restore":
         restore()
 
