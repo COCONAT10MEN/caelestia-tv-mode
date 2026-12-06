@@ -320,6 +320,11 @@ Item {
                         readonly property bool me: modelData.kind === "profile"
                         readonly property bool chosen: modelData.tab !== undefined && TvState.tab === modelData.tab
                         readonly property bool focused: root.focusedId === modelData.id
+                        // The tab pill follows its tab's icon whenever the bar lays itself out
+                        // (at start-up the icons are placed after the pill first looks).
+                        onXChanged: if (chosen) Qt.callLater(ind.retarget)
+                        onYChanged: if (chosen) Qt.callLater(ind.retarget)
+                        onWidthChanged: if (chosen) Qt.callLater(ind.retarget)
 
                         width: me ? root.meSize + 20 : root.cell
                         height: me ? root.meSize : root.cell
