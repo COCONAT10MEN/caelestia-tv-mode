@@ -199,6 +199,8 @@ def fetch(entry, key):
             sname = (data.get("name") or "").strip()
             if sname and not re.fullmatch(r"(Season|Series|Part)\s*\d+", sname, re.I) and sname.lower() != "specials":
                 season["name"] = sname
+            if data.get("poster_path"):
+                season["poster"] = download(IMG + "w342" + data["poster_path"], f"tv-{hit['id']}-s{season['number']}-poster.jpg")
             for ep in season["episodes"]:
                 e = names.get(ep["number"])
                 if not e:

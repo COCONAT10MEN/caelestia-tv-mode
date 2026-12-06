@@ -17,6 +17,20 @@ TvPage {
         return root.show ? Media.card(root.show) : root.card;
     }
     readonly property var seasons: show?.seasons ?? []
+    // Each season's own portrait poster before its episodes (Settings → Season posters),
+    // when at least one season has one; the others show the show's poster.
+    readonly property bool posterCol: TvConfig.data.seasonPosters && root.seasons.some(s => !!s.poster)
+    readonly property real posterW: 181
+
+    function art(p: string): string {
+        return p ? (p.startsWith("/") ? "file://" + p : p) : "";
+    }
+
+    // A season's own name, unless it only repeats the show's.
+    function seasonLabel(s: var): string {
+        const n = (s?.name ?? "").trim();
+        return n && n.toLowerCase() !== (root.show?.title ?? "").trim().toLowerCase() ? n : qsTr("Season %1").arg(s?.number ?? 1);
+    }
     property int season: 0
     property int episode: 0
     // 0 buttons, 1 season tabs, 2 episodes
@@ -279,7 +293,7 @@ TvPage {
 
                     anchors.centerIn: parent
                     // The season's own name when it has one.
-                    text: tab.modelData.name || qsTr("Season %1").arg(tab.modelData.number)
+                    text: root.seasonLabel(tab.modelData)
                     font.pixelSize: 20
                     font.weight: 600
                     color: tab.chosen ? Colours.palette.m3surface : Colours.palette.m3onSurface
@@ -323,28 +337,70 @@ TvPage {
             TText {
                 x: 96
                 visible: root.stacked
-                text: root.seasons[block.si]?.name || qsTr("Season %1").arg(root.seasons[block.si]?.number ?? block.si + 1)
+                text: root.seasonLabel(root.seasons[block.si] ?? { number: block.si + 1 })
                 font.pixelSize: 24
                 font.weight: 700
+            }
+
+            // The season's poster, as tall as an episode with its name.
+            Item {
+                visible: root.posterCol
+                x: 96
+                y: epList.y + epList.topMargin
+                width: root.posterW
+                height: 191 + 80
+
+                RectangularShadow {
+                    anchors.fill: parent
+                    radius: 20
+                    offset.y: 8
+                    blur: 24
+                    color: Qt.rgba(0, 0, 0, 0.4)
+                }
+
+                ClippingRectangle {
+                    anchors.fill: parent
+                    radius: 20
+                    color: "#1a1418"
+
+                    Image {
+                        anchors.fill: parent
+                        source: root.posterCol ? root.art(root.seasons[block.si]?.poster || root.show?.cover || "") : ""
+                        fillMode: Image.PreserveAspectCrop
+                        sourceSize.width: Math.ceil(root.posterW * root.pixelScale)
+                        asynchronous: true
+                        opacity: status === Image.Ready ? 1 : 0
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 220
+                            }
+                        }
+                    }
+                }
             }
 
             ListView {
                 id: epList
 
-                y: root.stacked ? 48 : 0
-                width: 1920
-                height: 191 + 80 + 40
+                // Beside a poster the row starts after it (and scrolls under its edge).
+                x: root.posterCol ? 96 + root.posterW + 28 - 40 : 0
+                y: (root.stacked ? 48 : 0) - (root.posterCol ? 20 : 0)
+                width: 1920 - x
+                height: 191 + 80 + 40 + (root.posterCol ? 20 : 0)
                 orientation: ListView.Horizontal
                 spacing: 28
-                leftMargin: 96
+                leftMargin: root.posterCol ? 40 : 96
                 rightMargin: 96
-                topMargin: 14
-                clip: false
+                topMargin: root.posterCol ? 34 : 14
+                clip: root.posterCol
                 interactive: false
                 currentIndex: 0
                 highlightRangeMode: ListView.ApplyRange
-                preferredHighlightBegin: 96
-                preferredHighlightEnd: width - 96
+                preferredHighlightBegin: leftMargin
+                // Beside a poster the row moves a whole episode at a time, so the one
+                // next to the poster is always whole.
+                preferredHighlightEnd: root.posterCol ? leftMargin + Math.max(1, Math.floor((width - leftMargin - 96 + 28) / 368)) * 368 - 28 : width - 96
                 highlightMoveDuration: 380
                 model: block.list
 
@@ -363,7 +419,20 @@ TvPage {
                     }
                 }
 
-                Component.onCompleted: if (root.season === block.si) currentIndex = root.episode
+                function place(): void {
+                    if (currentIndex <= 0)
+                        contentX = originX - leftMargin; // (positionViewAtBeginning() ignores the margin)
+                    else
+                        positionViewAtIndex(currentIndex, ListView.Contain);
+                }
+
+                Component.onCompleted: {
+                    if (root.season === block.si)
+                        currentIndex = root.episode;
+                    Qt.callLater(place);
+                }
+                // The poster turned on or off: the row starts in its new place.
+                onLeftMarginChanged: Qt.callLater(place)
 
                 delegate: Item {
                     id: ep
@@ -382,6 +451,15 @@ TvPage {
 
                     width: 340
                     height: 191 + 80
+                    // Beside a poster: an episode slid partly under its edge fades away
+                    // rather than leaving a sliver next to it.
+                    opacity: root.posterCol && ep.x - epList.contentX < epList.leftMargin - 8 ? 0 : 1
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 200
+                        }
+                    }
                     z: on ? 2 : 0
 
                     Item {

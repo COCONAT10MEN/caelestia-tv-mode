@@ -6,6 +6,7 @@ and turns what the user confirmed into Watch library entries.
     scan.py search    {"kind", "query", "year", "key"} -> {"results": [...]}
     scan.py match     {"item", "tmdb", "key"} -> {"item": ...}   (re-match one candidate)
     scan.py finalize  {"items": [...], "key"} -> progress lines, then {"e": "done", "entries": [...]}
+    scan.py seasons   {"shows": [{"id", "tmdb", "numbers"}], "key"} -> {"shows": {id: {n: {"name", "poster"}}}}
 
 Scan request:
     {"kind": "movie" | "show" | "auto", "paths": [folder or file, ...], "key": "<TMDB key>",
@@ -461,6 +462,7 @@ def season_details(tmdb_id, number, key):
     data = tmdb(f"tv/{tmdb_id}/season/{number}", key) or {}
     eps = {e["episode_number"]: e for e in data.get("episodes", [])}
     eps["_name"] = season_name(data.get("name") or "", number)
+    eps["_poster"] = data.get("poster_path") or ""
     return eps
 
 
@@ -471,6 +473,163 @@ def season_name(name, number):
     if not name or re.fullmatch(r"(Season|Series|Part)\s*\d+", name, re.I) or name.lower() == "specials":
         return ""
     return name
+
+
+# ============================================================ free fallbacks
+# TMDB sometimes files an anime's later seasons as more episodes of season 1 (Solo
+# Leveling, My Dress-Up Darling), and some seasons have no poster or episode names.
+# What it lacks comes from free APIs that need no key: AniList (each anime season is
+# its own entry, with its key art) and Jikan (MyAnimeList: episode names) for anime,
+# TVmaze for everything else.
+
+ANILIST = os.environ.get("TV_ANILIST_API", "https://graphql.anilist.co")
+JIKAN = os.environ.get("TV_JIKAN_API", "https://api.jikan.moe/v4/")
+TVMAZE = os.environ.get("TV_TVMAZE_API", "https://api.tvmaze.com/")
+
+
+def generic_ep(title):
+    return not title or bool(re.fullmatch(r"(Episode|Ep\.?)\s*\d+", title.strip(), re.I))
+
+
+def get_json(url, data=None, pause=0.0):
+    headers = {"User-Agent": UA, "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(data).encode()
+    for attempt in range(3):
+        try:
+            if pause:
+                time.sleep(pause)
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=15) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < 2:
+                time.sleep(min(int(e.headers.get("Retry-After") or 0) or 2 * (attempt + 1), 10))
+                continue
+            return None
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def season_title(title, show_names, number):
+    """"Solo Leveling Season 2 -Arise from the Shadow-" -> "Arise from the Shadow";
+    "" when nothing but the show's name and a season number is left."""
+    t = (title or "").strip()
+    for name in sorted((n for n in show_names if n), key=len, reverse=True):
+        if t.lower().startswith(name.lower()):
+            t = t[len(name):]
+            break
+    t = re.sub(r"\b(season|series|part|cour)\s*\d+\b|\b\d+(st|nd|rd|th)\s+season\b", " ", t, flags=re.I)
+    t = re.sub(r"^[\s:\-–—~]+|[\s:\-–—~]+$", "", t).strip()
+    return "" if not t or t.isdigit() or t.lower() == str(number) else t
+
+
+ANI_FIELDS = "id idMal format episodes title { romaji english } coverImage { extraLarge large } startDate { year }"
+
+
+def anilist_chain(names, year):
+    """The anime's TV seasons in order: its first season (found by name and year), then
+    each SEQUEL that is a series."""
+    first = None
+    for q in names:
+        if not q:
+            continue
+        r = get_json(ANILIST, {"query": "query($s:String){Page(perPage:10){media(search:$s,type:ANIME,sort:SEARCH_MATCH){%s}}}" % ANI_FIELDS,
+                                "variables": {"s": q}})
+        hits = [m for m in ((r or {}).get("data") or {}).get("Page", {}).get("media", []) if m.get("format") in ("TV", "TV_SHORT", "ONA")]
+        if year:
+            hits = [m for m in hits if abs(((m.get("startDate") or {}).get("year") or 0) - year) <= 1] or []
+        if hits:
+            first = hits[0]
+            break
+    chain = []
+    seen = set()
+    node = first
+    while node and node["id"] not in seen and len(chain) < 30:
+        seen.add(node["id"])
+        chain.append(node)
+        r = get_json(ANILIST, {"query": "query($id:Int){Media(id:$id){relations{edges{relationType node{%s}}}}}" % ANI_FIELDS,
+                                "variables": {"id": node["id"]}})
+        edges = ((((r or {}).get("data") or {}).get("Media") or {}).get("relations") or {}).get("edges") or []
+        nxt = [e["node"] for e in edges if e.get("relationType") == "SEQUEL" and e["node"].get("format") in ("TV", "TV_SHORT", "ONA")]
+        node = nxt[0] if nxt else None
+    return chain
+
+
+def jikan_titles(mal):
+    titles = {}
+    page = 1
+    while mal and page <= 20:
+        r = get_json(f"{JIKAN}anime/{mal}/episodes?page={page}", pause=0.4)
+        for e in (r or {}).get("data") or []:
+            if e.get("title") and not generic_ep(e["title"]):
+                titles[int(e["mal_id"])] = e["title"]
+        if not ((r or {}).get("pagination") or {}).get("has_next_page"):
+            break
+        page += 1
+    return titles
+
+
+def tvmaze_seasons(names, year, numbers):
+    show = None
+    for q in names:
+        if not q:
+            continue
+        for hit in get_json(TVMAZE + "search/shows?" + urllib.parse.urlencode({"q": q})) or []:
+            s = hit.get("show") or {}
+            y = int((s.get("premiered") or "0")[:4] or 0)
+            if not year or not y or abs(y - year) <= 1:
+                show = s
+                break
+        if show:
+            break
+    if not show:
+        return {}
+    seasons = {s.get("number"): s for s in get_json(f"{TVMAZE}shows/{show['id']}/seasons") or []}
+    eps = get_json(f"{TVMAZE}shows/{show['id']}/episodes") or []
+    found = {}
+    for n in numbers:
+        s = seasons.get(n) or {}
+        found[n] = {"name": season_title(s.get("name") or "", names, n),
+                    "poster": ((s.get("image") or {}).get("original") or (s.get("image") or {}).get("medium") or ""),
+                    "titles": {e["number"]: e["name"] for e in eps if e.get("season") == n and e.get("number") and e.get("name") and not generic_ep(e["name"])},
+                    "descs": {e["number"]: re.sub(r"<[^>]+>", "", e["summary"]).strip() for e in eps
+                              if e.get("season") == n and e.get("number") and e.get("summary")}}
+    return found
+
+
+def fallback_seasons(tid, numbers, key):
+    """{season: {"name", "poster" (URL), "titles": {ep: name}, "descs": {ep: text}}} for
+    the given seasons, from AniList + Jikan (anime) or TVmaze (the rest)."""
+    info = tmdb(f"tv/{tid}", key) if tid and key else None
+    if not info:
+        return {}
+    names = [info.get("name"), info.get("original_name")]
+    date = info.get("first_air_date") or ""
+    year = int(date[:4]) if date[:4].isdigit() else 0
+    anime = info.get("original_language") == "ja" and any(g.get("id") == 16 for g in info.get("genres") or [])
+    found = {}
+    if anime:
+        chain = anilist_chain(names, year)
+        for n in numbers:
+            if 1 <= n <= len(chain):
+                m = chain[n - 1]
+                t = m.get("title") or {}
+                found[n] = {"name": season_title(t.get("english") or t.get("romaji") or "", names + [t.get("romaji")], n) if n > 1 else "",
+                            "poster": (m.get("coverImage") or {}).get("extraLarge") or (m.get("coverImage") or {}).get("large") or "",
+                            "titles": jikan_titles(m.get("idMal")), "descs": {}}
+    missing = [n for n in numbers if not found.get(n, {}).get("poster") or not found.get(n, {}).get("titles")]
+    if missing:
+        for n, f in tvmaze_seasons(names, year, missing).items():
+            g = found.setdefault(n, {"name": "", "poster": "", "titles": {}, "descs": {}})
+            g["name"] = g["name"] or f["name"]
+            g["poster"] = g["poster"] or f["poster"]
+            for k, v in f["titles"].items():
+                g["titles"].setdefault(k, v)
+            for k, v in f["descs"].items():
+                g["descs"].setdefault(k, v)
+    return found
 
 
 # ===================================================================== shows
@@ -737,6 +896,8 @@ def fill_episodes(c, key):
         eps = data.get(s["number"], {})
         if eps.get("_name"):
             s["name"] = eps["_name"]
+        if eps.get("_poster"):
+            s["posterUrl"] = TMDB_IMG + "w342" + eps["_poster"]
         for ep in s["episodes"]:
             e = eps.get(ep["number"])
             if e:
@@ -745,8 +906,28 @@ def fill_episodes(c, key):
                 ep["stillPath"] = e.get("still_path") or ""
                 if e.get("runtime"):
                     ep["runtime"] = e["runtime"] * 60
-                if ep["tmdbTitle"] and not re.fullmatch(r"Episode \d+", ep["tmdbTitle"]):
+                if ep["tmdbTitle"] and not generic_ep(ep["tmdbTitle"]):
                     ep["title"] = ep["tmdbTitle"]
+    # What TMDB didn't have (a season it merged into another, no poster, no names):
+    # from the free fallbacks.
+    need = [s["number"] for s in c["seasons"]
+            if not s.get("posterUrl") or any(not ep.get("tmdbTitle") or generic_ep(ep["tmdbTitle"]) for ep in s["episodes"])]
+    if need:
+        more = fallback_seasons(tid, need, key)
+        for s in c["seasons"]:
+            f = more.get(s["number"])
+            if not f:
+                continue
+            if f.get("name") and not s.get("name"):
+                s["name"] = f["name"]
+            if f.get("poster") and not s.get("posterUrl"):
+                s["posterUrl"] = f["poster"]
+            for ep in s["episodes"]:
+                t = f["titles"].get(ep["number"])
+                if t and (not ep.get("tmdbTitle") or generic_ep(ep["tmdbTitle"])):
+                    ep["tmdbTitle"] = ep["title"] = t
+                if f["descs"].get(ep["number"]) and not ep.get("description"):
+                    ep["description"] = f["descs"][ep["number"]]
 
 
 def check_seasons(c):
@@ -991,14 +1172,58 @@ def cmd_finalize(req):
             for sn, e in results:
                 seasons.setdefault(sn, []).append(e)
             entry["seasons"] = [{"number": n, "episodes": sorted(v, key=lambda e: e["number"])} for n, v in sorted(seasons.items())]
+            # The season's own name and portrait poster, when TMDB has them.
+            own = {s["number"]: s for s in c["seasons"]}
+            for s in entry["seasons"]:
+                o = own.get(s["number"], {})
+                if o.get("name"):
+                    s["name"] = o["name"]
+                if o.get("posterUrl"):
+                    s["poster"] = download(o["posterUrl"], f"{stem}-s{s['number']}-poster.jpg")
+            if tid:
+                entry["seasonArt"] = 2
             tick(c["title"])
         entries.append(entry)
     out({"e": "done", "entries": entries})
 
 
+def cmd_seasons(req):
+    """Season names, portrait posters and episode names for shows already in the library.
+    {"shows": [{"id", "tmdb", "numbers": [1, 2]}], "key"}
+      -> {"shows": {id: {"1": {"name", "poster", "titles": {ep: title}, "descs": {ep: text}}}}}"""
+    key = req.get("key") or ""
+    result = {}
+    for show in req.get("shows") or []:
+        tid = show.get("tmdb")
+        found = {}
+        need = []
+        for n in show.get("numbers") or []:
+            d = season_details(tid, n, key) if tid and key else {}
+            eps = {k: v for k, v in d.items() if isinstance(k, int)}
+            titles = {k: v["name"] for k, v in eps.items() if v.get("name") and not generic_ep(v["name"])}
+            found[n] = {"name": d.get("_name", ""),
+                        "poster": TMDB_IMG + "w342" + d["_poster"] if d.get("_poster") else "",
+                        "titles": titles, "descs": {k: v["overview"] for k, v in eps.items() if v.get("overview")}}
+            if not found[n]["poster"] or not titles:
+                need.append(n)
+        if need:
+            for n, f in fallback_seasons(tid, need, key).items():
+                g = found.setdefault(n, {"name": "", "poster": "", "titles": {}, "descs": {}})
+                g["name"] = g["name"] or f.get("name", "")
+                g["poster"] = g["poster"] or f.get("poster", "")
+                for k, v in f["titles"].items():
+                    g["titles"].setdefault(k, v)
+                for k, v in f["descs"].items():
+                    g["descs"].setdefault(k, v)
+        for n, g in found.items():
+            g["poster"] = download(g["poster"], f"tv-{tid}-s{n}-poster.jpg") if g["poster"] else ""
+        result[show["id"]] = {str(n): g for n, g in found.items()}
+    out({"shows": result})
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize") else {}
+    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons") else {}
     if cmd == "scan":
         cmd_scan(req)
     elif cmd == "search":
@@ -1007,6 +1232,8 @@ def main():
         cmd_match(req)
     elif cmd == "finalize":
         cmd_finalize(req)
+    elif cmd == "seasons":
+        cmd_seasons(req)
     else:
         print(__doc__)
 

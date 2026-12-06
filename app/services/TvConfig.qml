@@ -59,6 +59,8 @@ Singleton {
             property string coverStyle: "portrait"
             // Show page: "tabs" (one season at a time) or "stacked" (each season's row under the last).
             property string seasonLayout: "tabs"
+            // Show page: each season's own portrait poster at the start of its episodes.
+            property bool seasonPosters: true
             // Mini player: the words over the cover (pressing the cover turns them off).
             property bool deckLyrics: true
             // First-visit questions already asked: "home,watch,show,music".

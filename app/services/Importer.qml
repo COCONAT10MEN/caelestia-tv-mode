@@ -492,7 +492,64 @@ Singleton {
         onTriggered: {
             root.autoScan();
             root.repairNext();
+            root.fillSeasonArt();
         }
+    }
+
+    // Shows added before season posters existed: each season's own name and portrait
+    // poster, and episode names that were missing (TMDB first, then AniList/Jikan or
+    // TVmaze), fetched once: seasonArt marks a show as done. Your own edits stay.
+    property bool seasonArtBusy: false
+
+    function fillSeasonArt(): void {
+        if (root.seasonArtBusy || !root.key || !root.pluginDir)
+            return;
+        const shows = Media.items.filter(m => m.kind === "show" && m.tmdb && (m.seasonArt ?? 0) < 2).map(m => ({
+                    id: m.id,
+                    tmdb: m.tmdb,
+                    numbers: (m.seasons ?? []).map(s => s.number)
+                }));
+        if (shows.length === 0)
+            return;
+        root.seasonArtBusy = true;
+        const p = oneShot.createObject(root, { command: root.helper.concat(["seasons"]), request: { shows: shows, key: root.key } });
+        p.finished.connect(j => {
+            root.seasonArtBusy = false;
+            if (!j?.shows)
+                return;
+            for (const id in j.shows) {
+                const m = Media.find(id);
+                if (!m)
+                    continue;
+                const found = j.shows[id];
+                const seasons = (m.seasons ?? []).map(s => {
+                    const f = found[String(s.number)] ?? {};
+                    const t = Object.assign({}, s);
+                    if (f.name && !t.name)
+                        t.name = f.name;
+                    if (f.poster && !t.poster)
+                        t.poster = f.poster;
+                    t.episodes = (s.episodes ?? []).map(e => {
+                        if (e.edited)
+                            return e;
+                        const title = f.titles?.[String(e.number)];
+                        const desc = f.descs?.[String(e.number)];
+                        const generic = !e.title || /^(Episode|Ep\.?)\s*\d+$/i.test(e.title);
+                        if (!(title && generic) && !(desc && !e.description))
+                            return e;
+                        const n = Object.assign({}, e);
+                        if (title && generic)
+                            n.title = title;
+                        if (desc && !e.description)
+                            n.description = desc;
+                        return n;
+                    });
+                    return t;
+                });
+                Media.update(id, { seasons: seasons, seasonArt: 2 });
+            }
+        });
+        p.running = true;
     }
 
     // (Paused while a game has the screen: no folder scans under it.)

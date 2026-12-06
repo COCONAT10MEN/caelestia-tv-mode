@@ -304,6 +304,8 @@ Singleton {
                 }
                 if (s.name)
                     target.name = s.name;
+                if (s.poster)
+                    target.poster = s.poster;
                 let id = kept[src(e)]?.id;
                 if (!id) {
                     id = `${showId}:${s.number}:${e.number}`;

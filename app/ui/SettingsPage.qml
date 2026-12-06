@@ -107,6 +107,7 @@ TvPage {
             action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
         r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: ({ landscape: qsTr("Landscape"), mixed: qsTr("Mixed") })[cfg.coverStyle] ?? qsTr("Portrait"), sub: cfg.coverStyle === "mixed" ? qsTr("Portrait, the focused one landscape") : "" });
         r.push({ kind: "choice", id: "seasonLayout", label: qsTr("Seasons"), value: cfg.seasonLayout === "stacked" ? qsTr("One under another") : qsTr("Tabs") });
+        toggle("seasonPosters", qsTr("Season posters"), qsTr("Each season's own poster beside its episodes, when there is one"));
         toggle("episodeNames", qsTr("Episode names"));
         r.push({ kind: "choice", id: "libraryUpdates", label: qsTr("Online changes"), sub: qsTr("New details for stored shows and movies"), value: (cfg.libraryUpdates ?? "ask") === "off" ? qsTr("Off") : qsTr("Let me review them") });
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
