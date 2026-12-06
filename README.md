@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.5.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.6.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -29,7 +29,8 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **Steam accounts:** if more than one Steam account is signed in on this PC (a main and
   an alt, say), **Play** asks which one, right in TV mode, instead of Steam's own account
   picker. Picking the other account closes Steam and opens it again on that account, no
-  password needed. Each profile can also always use one account, or never ask.
+  password needed. Each profile can play on every account (the default), on one, or on
+  a few you tick (then Play asks which of those).
 - **Watch:** **All**, TV shows, Movies and Continue watching.
   Point it at a folder and it works out the rest: shows, seasons (including "Part 2"
   continuing a season), episode numbers, and which files are movies. It then matches
@@ -44,17 +45,39 @@ or a mouse, and it shows your games, movies, shows and apps.
   app, a show's episodes (move, renumber, rename, remove), or a different TMDB match.
   Games and apps are only changed in TV mode: Steam, ATLauncher and your desktop
   launcher are never touched, and **Reset** undoes every edit.
-- **A proper TV player, right inside TV mode** (no second window): built on mpv, with a
-  seek bar, ±10 s, **previous/next episode** buttons that show which episode they go to
-  ("S1 E2 → S1 E3", with its picture and title), an **Episodes** list, and **Subtitles**,
-  **Audio** and **Speed** lists to pick from. **Skip intro** and an **Up next** card, and
-  the languages you pick carry on to the next episode. Hardware video decoding, at your
-  screen's full resolution.
-- **Music:** the songs in your Music folder as Songs, Albums and Artists, with covers
-  from the files. Music plays in the background while you browse, with a full-screen
-  **Now playing** (shuffle, repeat, ±10 s, up next). If another app is playing (Namida,
-  Spotify, a browser ...), the Music tab shows it and controls it too. Music pauses when
-  a video or a game starts.
+- **A proper TV player, right inside TV mode** (no second window): built on mpv. Play,
+  ±10 s and **previous/next episode** (showing which episode they go to) sit in the
+  middle; **Episodes** and **Chapters** on the left; **Subtitles**, **Audio**, **Speed**
+  and **Settings** on the right. Chapters are marked on the seek bar.
+  - **Intro skip per show:** set how many seconds to skip (or measure it: press A when
+    the intro starts and again when it ends) and a **Skip 1:30** button shows up for
+    every episode of that show. **Skip intro** from chapters and **Up next** still work.
+  - **Any subtitle file:** *Subtitles → Add a subtitle file…* takes SRT, ASS, VTT, SUB/IDX,
+    SUP, TTML/DFXP, SBV, YouTube srv3/json3, SAMI, zipped subtitles and more; odd
+    formats are converted on the fly. It is remembered for that episode.
+  - **Settings, per show:** subtitle size and timing, audio timing, picture fill
+    (crops black bars), plus volume (up to 150%), **night mode** (quiet parts louder,
+    loud parts quieter) and a **sleep timer** (minutes or end of the episode).
+  - The subtitle and audio languages you pick are remembered per show.
+- **Music:** the songs in your Music folder as Songs, **Liked**, Albums and Artists.
+  Music plays in the background while you browse.
+  - **Details found for you:** titles, artists, albums, years and genres from the files'
+    tags (or "Artist - Title" file names), covers from the files or a `cover.jpg` next to
+    them, and lyrics from a `.lrc`/`.txt` with the same name or the tags. Anything still
+    missing (covers, albums, timed lyrics, the artist's picture and story) is looked up
+    online, for free and without an account: Deezer, iTunes, [LRCLIB](https://lrclib.net)
+    and Wikipedia. Only the artist, title, album and length are sent; turn it off in
+    Settings → Music.
+  - **The mini player** on the Music tab does everything the full screen does: seek,
+    play/pause, previous/next, shuffle, repeat, like, lyrics, volume and a sleep timer,
+    plus the line being sung.
+  - **Now playing** (full screen): the queue on the left (jump to a song, take one out),
+    timed **lyrics** that follow the song (pick a line to jump there), and the **artist**;
+    the song and all its controls on the right.
+  - **≡ on a song, album or artist:** Play next, Add to the queue, Like, Go to the album
+    or artist.
+  - If another app is playing (Namida, Spotify, a browser ...), the Music tab shows it and
+    controls it too. Music pauses when a video or a game starts.
 - **Profiles:** "Who's watching?" from the picture at the top right. The first profile is
   you, with your KDE account's name and picture; add more for anyone else who watches.
   Each profile has its own Continue watching and history, and its own Steam account
@@ -64,13 +87,21 @@ or a mouse, and it shows your games, movies, shows and apps.
   sorted into Favorites, Internet, Multimedia, Games and so on. Each app says whether it
   works well with a controller. Favorites are shared with the desktop launcher, and
   you can pin apps to Home or hide them on the TV. Apps open full screen on the TV.
-- **Search** across games, movies, shows and apps with an on-screen keyboard (or a
-  real one), and **Settings** you can change from the couch.
+- **Search** across games, movies, shows and apps, and **Settings** you can change from
+  the couch. The on-screen keyboard only shows up when you're on a controller, at the
+  bottom where it covers nothing; with a keyboard you just type.
+- **A file picker like Dolphin, made for the couch:** your Dolphin places, drives with
+  their free space, recent folders, back/forward/up and a clickable path, list or grid
+  with picture and video thumbnails, sort by name/date/size/type, hidden files, search,
+  type a path, and the details of what's selected. Every bit of it works with a
+  controller.
 - **The clock follows your desktop:** 12-hour with AM/PM or 24-hour, as set in
   Settings → Language & Region. The controller's battery shows next to it while a
   controller is connected.
 - **Its own logo:** Caelestia's logo with a TV in the badge where the KDE mark usually
   is (drawn over Caelestia's logo, which itself is left untouched).
+- **Overlays own the mouse:** while something is on top (starting a game, a menu, a
+  page), the mouse can't change anything behind it.
 - **Colours that follow the artwork:** the whole screen takes its colours from whatever is
   in focus, using Caelestia's own colour engine.
 - **Made for a controller:** Xbox, PlayStation, Switch and most other pads, with the
@@ -128,7 +159,7 @@ Everything is in *Settings → Display & Sound → TV Mode*:
   videos, playing the next episode automatically, and an optional TMDB key for posters,
   episode names and details. The key stays on your computer.
 - **Music:** which folder the Music tab plays from (your Music folder unless you pick
-  another).
+  another), and whether missing details are looked up online.
 - **Apps:** open apps full screen, and bring back apps you hid on the TV
 
 The same settings are inside TV mode too (the gear in the top bar, or **Start/≡** on
@@ -145,9 +176,9 @@ one. Your own profile always uses your KDE account's name and picture.
 start as the profile I pick** there, and the profile you pick next becomes the one TV mode
 starts as. To be asked again, open the picture at the top right and turn it off.
 
-**Steam account** per profile: *Ask every time* (the default when more than one Steam
-account has signed in on this PC), one account always, or *Whatever Steam is signed in
-to*. When you pick an account that isn't the one Steam is on, TV mode closes Steam and
+**Steam accounts** per profile: *All accounts* (the default; Play asks which when there
+are several), only the accounts you tick (one: always that one; several: Play asks which
+of those), or *Whatever Steam is signed in to*. When you pick an account that isn't the one Steam is on, TV mode closes Steam and
 makes that account the one Steam signs in to, then starts the game. This works for any
 account Steam remembers (signed in once with "Remember me"); the picker marks one that
 would need a password. Steam's account files are backed up next to them
@@ -207,18 +238,28 @@ mouse's back button) to go back, and scroll to move up and down.
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
 | X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
 
-On **Now playing**: **A** play/pause (or the focused control), **left/right** move between
-the controls, **LB/RB** jump 10 s, **X** shuffle, **Y** repeat. On the Music tab, **Y**
-pauses or resumes and **X** shuffles everything.
+On **Now playing**: **A** the focused control, **left/right/up/down** move (left from the
+controls goes to the queue, lyrics or artist), **LB/RB** switch between Up next, Lyrics
+and Artist, **LT/RT** jump 10 s, **X** like. In the queue, **X** takes a song out. On the
+Music tab, **right** goes into the mini player, **≡** opens More on a song, album or
+artist, **Y** pauses or resumes and **X** shuffles everything.
+
+In the file picker: **A** opens or chooses, **B** goes up (or clears the search), **X**
+uses the folder you're in, **Y** searches, **≡** changes the view (list/grid, sort,
+hidden files, every file type, type a path), **LB/RB** go back/forward and **LT/RT** a page
+up/down. **Left** goes to places and drives, **up** to the path. On a keyboard, typing
+searches, **Ctrl+L** types a path, **Ctrl+H** shows hidden files, **Alt+←/→/↑** and **F5**
+work as in Dolphin.
 
 In the player: **A** pauses or plays (or skips the intro / plays the next episode while
 that button is showing), **left/right** jump 10 s, and any other button brings up the
-controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **LB/RB** go to
-the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
+controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **≡** opens
+Settings, **LB/RB** go to the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
 closes it. **B** hides the controls, or leaves the video when they're hidden or it's paused.
 
 Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
-and previous episode, **C** subtitles, **E** episodes, **F** or **Esc** to leave. With a
+and previous episode, **S** skip the intro, **M** mute, **+/−** volume, **C** subtitles,
+**E** episodes, **F** or **Esc** to leave. With a
 mouse: click to pause, scroll to seek, click the bar to jump, right-click to go back.
 
 ## Updating
@@ -276,8 +317,11 @@ you don't want them.
   - `scan.py` reads folders into shows, seasons, episodes and movies, matches them with
     TMDB, and builds the entries you confirmed (ffprobe, ffmpegthumbnailer).
   - `media.py` turns stream links into entries (yt-dlp).
-  - `music.py` reads your music's tags and covers (ffprobe, ffmpeg), and
-    `music_player.py` plays it in the background with an audio-only mpv.
+  - `music.py` reads your music's tags, covers and lyrics (ffprobe, ffmpeg) and looks up
+    what's missing (Deezer, iTunes, LRCLIB, Wikipedia), and `music_player.py` plays it in
+    the background with an audio-only mpv.
+  - `subs.py` gets any subtitle file ready for mpv (converting the formats mpv can't
+    read).
   - `steam_accounts.py` lists the Steam accounts on this PC and switches between them.
   - `apps.py` shares favourites with Caelestia's launcher (`launcher.favouriteApps` in
     `shell.json`).
@@ -309,6 +353,7 @@ tools/          make-filled-font.py (rebuilds app/assets/fonts from Material Sym
 - [KDE Key Chords](https://github.com/COCONAT10MEN/kde-key-chords): the Meta+T+V shortcut
 - [mpv](https://mpv.io), [MpvQt](https://invent.kde.org/libraries/mpvqt), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [ffmpegthumbnailer](https://github.com/dirkvdb/ffmpegthumbnailer): video playback, streams and thumbnails
 - [Material Symbols](https://fonts.google.com/icons) (Apache 2.0): the icons. TV mode ships a solid copy of the filled icons (`app/assets/fonts`, made with `tools/make-filled-font.py`) so they draw without seams
+- [Deezer](https://developers.deezer.com), [iTunes Search](https://performance-partners.apple.com/search-api), [LRCLIB](https://lrclib.net) and [Wikipedia](https://www.wikipedia.org): music covers, details, lyrics and artist info (free, no account)
 - [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
