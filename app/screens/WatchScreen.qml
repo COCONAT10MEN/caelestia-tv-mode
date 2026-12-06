@@ -105,8 +105,13 @@ Item {
             root.openImport(id);
     }
 
+    // Portrait posters five to a row, or landscape backdrops three to a row.
+    readonly property bool wideCovers: TvConfig.data.coverStyle === "landscape"
+    readonly property int cols: wideCovers ? 3 : 5
+    readonly property real tileH: wideCovers ? Math.round((grid.cellWidth - 28) * 9 / 16) : 290
+
     function nav(a: string): bool {
-        const cols = 5;
+        const cols = root.cols;
         if (root.menuOpen) {
             switch (a) {
             case "up":
@@ -425,8 +430,8 @@ Item {
         clip: true
         topMargin: 20
         leftMargin: 14
-        cellWidth: (1080 + 28) / 5
-        cellHeight: 290 + 96
+        cellWidth: (1080 + 28) / root.cols
+        cellHeight: root.tileH + 96
         interactive: false
         currentIndex: Math.max(0, root.index)
         highlightFollowsCurrentItem: false
@@ -467,7 +472,7 @@ Item {
 
             interval: 1
             onTriggered: {
-                const rowTop = Math.floor(grid.currentIndex / 5) * grid.cellHeight - grid.topMargin;
+                const rowTop = Math.floor(grid.currentIndex / root.cols) * grid.cellHeight - grid.topMargin;
                 const target = Math.max(-grid.topMargin, Math.min(rowTop - (rowTop > 0 ? 40 : 0), grid.contentHeight - grid.height + 20));
                 scroll.to = Math.max(-grid.topMargin, target);
                 scroll.restart();
@@ -498,9 +503,10 @@ Item {
                 id: tile
 
                 width: cell.width - 28
-                height: 290
+                height: root.tileH
                 title: cell.card?.title ?? ""
-                cover: cell.card?.cover ?? ""
+                cover: (root.wideCovers ? cell.card?.wideCover : cell.card?.cover) ?? ""
+                icon: cell.card && !(root.wideCovers ? cell.card.wideCover : cell.card.cover) ? (cell.card.mediaKind === "show" ? "tv" : "movie") : ""
                 badge: root.filter === "continue" || root.filter === "all" ? (cell.card?.badge ?? "") : ""
                 progress: cell.card?.progress ?? 0
                 focused: cell.on
@@ -518,7 +524,7 @@ Item {
             }
 
             Column {
-                y: 290 + 12 + (cell.on ? 14 : 0)
+                y: root.tileH + 12 + (cell.on ? 14 : 0)
                 width: tile.width
                 spacing: 2
 

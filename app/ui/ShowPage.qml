@@ -252,7 +252,8 @@ TvPage {
                     id: tabText
 
                     anchors.centerIn: parent
-                    text: qsTr("Season %1").arg(tab.modelData.number)
+                    // The season's own name when it has one.
+                    text: tab.modelData.name || qsTr("Season %1").arg(tab.modelData.number)
                     font.pixelSize: 20
                     font.weight: 600
                     color: tab.chosen ? Colours.palette.m3surface : Colours.palette.m3onSurface
@@ -385,17 +386,21 @@ TvPage {
                         }
                     }
 
+                    // Watched so far: a flat, still line with round ends.
                     Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
+                        anchors.margins: 14
                         height: 6
+                        radius: 3
                         visible: ep.progress > 0
-                        color: Qt.rgba(1, 1, 1, 0.25)
+                        color: Qt.rgba(1, 1, 1, 0.3)
 
                         Rectangle {
-                            width: parent.width * ep.progress
+                            width: Math.max(parent.height, parent.width * ep.progress)
                             height: parent.height
+                            radius: 3
                             color: Colours.palette.m3primary
                         }
                     }
@@ -434,6 +439,7 @@ TvPage {
                 TText {
                     width: parent.width
                     elide: Text.ElideRight
+                    visible: TvConfig.data.episodeNames
                     text: ep.modelData.title
                     font.pixelSize: 21
                     font.weight: 600

@@ -196,6 +196,9 @@ def fetch(entry, key):
             if not data:
                 continue
             names = {e["episode_number"]: e for e in data.get("episodes", [])}
+            sname = (data.get("name") or "").strip()
+            if sname and not re.fullmatch(r"(Season|Series|Part)\s*\d+", sname, re.I) and sname.lower() != "specials":
+                season["name"] = sname
             for ep in season["episodes"]:
                 e = names.get(ep["number"])
                 if not e:

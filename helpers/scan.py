@@ -459,7 +459,18 @@ def apply_show(c, info, key):
 
 def season_details(tmdb_id, number, key):
     data = tmdb(f"tv/{tmdb_id}/season/{number}", key) or {}
-    return {e["episode_number"]: e for e in data.get("episodes", [])}
+    eps = {e["episode_number"]: e for e in data.get("episodes", [])}
+    eps["_name"] = season_name(data.get("name") or "", number)
+    return eps
+
+
+def season_name(name, number):
+    """A season's own name ("The Final Season", "Arise from the Shadow"), or "" when
+    TMDB only says "Season 2" / "Specials"."""
+    name = (name or "").strip()
+    if not name or re.fullmatch(r"(Season|Series|Part)\s*\d+", name, re.I) or name.lower() == "specials":
+        return ""
+    return name
 
 
 # ===================================================================== shows
@@ -724,6 +735,8 @@ def fill_episodes(c, key):
                         ex.map(lambda n: season_details(tid, n, key), [s["number"] for s in c["seasons"]])))
     for s in c["seasons"]:
         eps = data.get(s["number"], {})
+        if eps.get("_name"):
+            s["name"] = eps["_name"]
         for ep in s["episodes"]:
             e = eps.get(ep["number"])
             if e:

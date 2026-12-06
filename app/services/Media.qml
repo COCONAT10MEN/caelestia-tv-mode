@@ -166,9 +166,10 @@ Singleton {
             kind: isShow ? qsTr("TV show") : qsTr("Movie"),
             badge: isShow ? qsTr("Show") : qsTr("Movie"),
             title: m.title,
-            // No poster yet: a frame from the video, cropped to 2:3.
-            cover: m.cover || m.backdrop || "",
-            wideCover: m.backdrop || m.cover || "",
+            // Covers are online art only (TMDB's poster, or its backdrop for landscape
+            // covers), never a frame from the video; without one the tile shows an icon.
+            cover: m.cover || "",
+            wideCover: root.onlineBackdrop(m),
             hero: m.backdrop || "",
             sourceLabel: isShow ? root.mixedLabel(m) : (m.source === "link" ? qsTr("Stream link") : qsTr("Local file")),
             meta: meta.join(" · "),
@@ -180,6 +181,12 @@ Singleton {
             upNext: up,
             item: m
         };
+    }
+
+    // The backdrop when it is TMDB's (not a frame taken from the video).
+    function onlineBackdrop(m: var): string {
+        const b = m?.backdrop ?? "";
+        return m?.tmdb && /\/(movie|tv)-\d+-(w780|backdrop)\.jpg$/.test(b) ? b : "";
     }
 
     // Movies and shows with something to pick up, most recent first.
@@ -295,6 +302,8 @@ Singleton {
                     target = { number: s.number, episodes: [] };
                     next.seasons.push(target);
                 }
+                if (s.name)
+                    target.name = s.name;
                 let id = kept[src(e)]?.id;
                 if (!id) {
                     id = `${showId}:${s.number}:${e.number}`;
