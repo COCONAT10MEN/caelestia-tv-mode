@@ -215,9 +215,14 @@ TvPage {
             root.mpv.command(["seek", String(Math.max(0, Math.min(1, frac)) * root.duration), "absolute"]);
     }
 
+    // Play / pause pressed: its circle squares up and springs back.
+    signal playPressed
+
     function togglePause(): void {
-        if (root.loaded)
+        if (root.loaded) {
             root.mpv.setProperty("pause", !root.paused);
+            root.playPressed();
+        }
     }
 
     Component.onDestruction: {
@@ -334,28 +339,32 @@ TvPage {
     property string menu: ""
     property int menuIndex: 0
 
-    // Three groups along the bottom: lists on the left, playback in the middle (the
-    // main thing), tracks and settings on the right. Focus runs left to right.
+    // Three groups along the bottom, balanced: the round buttons split evenly between
+    // the left and the right, playback in the middle (the main thing). Focus runs left
+    // to right. Each button carries the controller button that reaches it directly.
     readonly property var controls: {
-        const out = [];
+        const side = [];
         if (root.series)
-            out.push({ id: "episodes", group: "left", icon: "video_library", caption: qsTr("Episodes"), enabled: true });
+            side.push({ id: "episodes", icon: "video_library", caption: qsTr("Episodes"), enabled: true, hint: "details" });
         if (root.chapters.length > 1)
-            out.push({ id: "chapters", group: "left", icon: "bookmarks", caption: qsTr("Chapters"), enabled: true });
+            side.push({ id: "chapters", icon: "bookmarks", caption: qsTr("Chapters"), enabled: true });
+        side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true, hint: "x" });
+        side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1, hint: root.series ? "" : "details" });
+        side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
+        side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), enabled: true, hint: "back" });
+        side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true, hint: "options" });
+        const half = Math.ceil(side.length / 2);
+        const out = side.slice(0, half).map(c => Object.assign({ group: "left" }, c));
         if (root.series)
-            out.push({ id: "prev", group: "center", icon: "skip_previous", label: root.prevItem ? root.epLabel(root.prevItem) : "", enabled: root.prevItem !== null });
+            out.push({ id: "prev", group: "center", icon: "skip_previous", label: root.prevItem ? root.epLabel(root.prevItem) : "", enabled: root.prevItem !== null, hint: "prevTab" });
         out.push({ id: "back10", group: "center", icon: "replay_10", enabled: root.loaded });
         out.push({ id: "play", group: "center", icon: root.paused ? "play_arrow" : "pause", big: true, enabled: root.loaded });
         out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded });
         if (root.introSkip > 0)
             out.push({ id: "skipN", group: "center", icon: "fast_forward", label: qsTr("Skip %1").arg(Music.time(root.introSkip)), enabled: root.loaded, after: true });
         if (root.series)
-            out.push({ id: "next", group: "center", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true });
-        out.push({ id: "subs", group: "right", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
-        out.push({ id: "audio", group: "right", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
-        out.push({ id: "speed", group: "right", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
-        out.push({ id: "settings", group: "right", icon: "tune", caption: qsTr("Settings"), enabled: true });
-        return out;
+            out.push({ id: "next", group: "center", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true, hint: "nextTab" });
+        return out.concat(side.slice(half).map(c => Object.assign({ group: "right" }, c)));
     }
     readonly property int playCol: Math.max(0, controls.findIndex(c => c.id === "play"))
     readonly property string focusedId: row === "controls" ? (controls[col]?.id ?? "") : row
@@ -375,6 +384,11 @@ TvPage {
 
     function press(id: string): void {
         switch (id) {
+        case "hide":
+            // Hidden until the mouse, a key or the controller is used.
+            hideTimer.stop();
+            root.overlay = false;
+            break;
         case "prev":
             if (root.prevItem)
                 root.goTo(root.index - 1);
@@ -1119,6 +1133,18 @@ TvPage {
                 size: 30
                 color: sb.open ? Colours.palette.m3onSecondaryContainer : root.fg
             }
+
+            // The controller button that opens it, on the button itself.
+            ButtonGlyph {
+                visible: (sb.modelData.hint ?? "") !== "" && TvConfig.data.showHints && Input.mode !== "mouse"
+                x: parent.width - width * 0.7
+                y: -height * 0.3
+                button: sb.modelData.hint ?? "accept"
+                size: 24
+                filled: true
+                tint: root.fg
+                onTint: "#0b0d16"
+            }
         }
 
         TText {
@@ -1230,9 +1256,22 @@ TvPage {
 
             Symbol {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: !backGlyph.visible
                 text: "arrow_back"
                 size: 28
                 color: Qt.alpha(root.fg, 0.85)
+            }
+
+            // B leaves from here while paused (while playing it hides the controls).
+            ButtonGlyph {
+                id: backGlyph
+
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.paused && TvConfig.data.showHints && Input.mode !== "mouse"
+                button: "back"
+                size: 28
+                filled: false
+                tint: Qt.alpha(root.fg, 0.85)
             }
 
             TText {
@@ -1287,24 +1326,82 @@ TvPage {
                     width: parent.width - elapsed.width - remaining.width - 48
                     height: 24
 
+                    // Played so far: a wave while it plays, a flat line while paused
+                    // (Material 3 Expressive); what's left is a flat, faint track.
+                    property real thick: bar.on || barArea.containsMouse ? 12 : 8
+                    property real amp: root.paused || !root.loaded ? 0 : 1
+                    property real phase: 0
+
+                    Behavior on thick {
+                        NumberAnimation {
+                            duration: 160
+                        }
+                    }
+                    Behavior on amp {
+                        NumberAnimation {
+                            duration: 420
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        height: bar.on || barArea.containsMouse ? 12 : 8
+                        x: bar.width * bar.frac
+                        width: Math.max(0, parent.width - x)
+                        height: bar.thick
                         radius: height / 2
                         color: Qt.alpha(root.fg, 0.25)
+                    }
 
-                        Behavior on height {
-                            NumberAnimation {
-                                duration: 160
+                    Canvas {
+                        id: wave
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(1, bar.width * bar.frac)
+                        height: 24
+                        renderStrategy: Canvas.Cooperative
+
+                        onWidthChanged: requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.reset();
+                            const t = bar.thick;
+                            const w = width;
+                            if (w < 1)
+                                return;
+                            const mid = height / 2;
+                            const a = 3.2 * bar.amp;
+                            const wl = 44;
+                            ctx.strokeStyle = Colours.palette.m3primary;
+                            ctx.lineWidth = t;
+                            ctx.lineCap = "round";
+                            ctx.lineJoin = "round";
+                            ctx.beginPath();
+                            const x0 = t / 2;
+                            const x1 = Math.max(x0, w - t / 2);
+                            for (let x = x0; x <= x1 + 0.1; x += 3) {
+                                const xx = Math.min(x, x1);
+                                // Flattens near the ends so the caps sit on the line.
+                                const edge = Math.min(1, (xx - x0) / 20, (x1 - xx) / 20);
+                                const y = mid + Math.sin(xx / wl * 2 * Math.PI - bar.phase) * a * Math.max(0, edge);
+                                if (x === x0)
+                                    ctx.moveTo(xx, y);
+                                else
+                                    ctx.lineTo(xx, y);
                             }
+                            ctx.stroke();
                         }
+                    }
 
-                        Rectangle {
-                            width: parent.width * bar.frac
-                            height: parent.height
-                            radius: parent.radius
-                            color: Colours.palette.m3primary
+                    onAmpChanged: wave.requestPaint()
+                    onThickChanged: wave.requestPaint()
+                    onFracChanged: if (amp === 0) wave.requestPaint()
+
+                    FrameAnimation {
+                        running: bar.amp > 0 && chrome.visible
+                        onTriggered: {
+                            bar.phase = (bar.phase + frameTime * 5) % (2 * Math.PI);
+                            wave.requestPaint();
                         }
                     }
 
@@ -1431,9 +1528,42 @@ TvPage {
                             height: modelData.big ? 96 : 64
                             opacity: modelData.enabled ? 1 : 0.35
 
+                            // Play / pause: a circle that squares up when pressed, then
+                            // springs back round.
+                            property real squareness: 0
+
+                            Connections {
+                                target: root
+                                enabled: tb.modelData.big
+
+                                function onPlayPressed(): void {
+                                    squash.restart();
+                                }
+                            }
+
+                            SequentialAnimation {
+                                id: squash
+
+                                NumberAnimation {
+                                    target: tb
+                                    property: "squareness"
+                                    to: 1
+                                    duration: 140
+                                    easing.type: Easing.OutCubic
+                                }
+                                NumberAnimation {
+                                    target: tb
+                                    property: "squareness"
+                                    to: 0
+                                    duration: 520
+                                    easing.type: Easing.OutBack
+                                    easing.overshoot: 2.2
+                                }
+                            }
+
                             Rectangle {
                                 anchors.fill: parent
-                                radius: height / 2
+                                radius: Math.max(0, height / 2 - tb.squareness * height * 0.24)
                                 color: tb.modelData.big ? root.fg : tb.modelData.id === "skipN" ? Qt.alpha(Colours.palette.m3primary, tb.on || tbArea.containsMouse ? 0.5 : 0.32) : Qt.alpha(root.fg, tb.on || tbArea.containsMouse ? 0.24 : 0.12)
                                 scale: tb.on ? 1.08 : 1
 
@@ -1449,7 +1579,7 @@ TvPage {
 
                                 FocusRing {
                                     anchors.fill: parent
-                                    radius: height / 2
+                                    radius: parent.radius + 6
                                     gap: 2
                                     shown: tb.on
                                 }
@@ -1478,6 +1608,17 @@ TvPage {
                                     font.weight: 600
                                     color: root.fg
                                 }
+                            }
+
+                            ButtonGlyph {
+                                visible: (tb.modelData.hint ?? "") !== "" && tb.modelData.enabled && TvConfig.data.showHints && Input.mode !== "mouse"
+                                x: tb.modelData.after ? parent.width - width * 0.75 : -width * 0.25
+                                y: -height * 0.35
+                                button: tb.modelData.hint ?? "accept"
+                                size: 24
+                                filled: true
+                                tint: root.fg
+                                onTint: "#0b0d16"
                             }
 
                             MouseArea {
@@ -1620,20 +1761,6 @@ TvPage {
             }
         }
 
-        Hints {
-            anchors.right: parent.right
-            anchors.rightMargin: 96
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 34
-            opacity: root.menu === "" ? 1 : 0
-            hints: [
-                { button: "accept", label: root.row === "seek" || root.focusedId === "play" ? (root.paused ? qsTr("Play") : qsTr("Pause")) : qsTr("Select") },
-                { button: "x", label: qsTr("Subtitles") },
-                { button: "details", label: root.series ? qsTr("Episodes") : qsTr("Audio") },
-                { button: "options", label: qsTr("Settings") },
-                { button: "back", label: root.paused ? qsTr("Back") : qsTr("Hide") }
-            ]
-        }
     }
 
     // Skip intro / Up next: stays up while it applies, even with the controls hidden
