@@ -34,6 +34,17 @@ FocusScope {
     // The focused thing it was opened from ({x, y, width, height, radius}, or null),
     // read before the page existed: a self-animated page grows out of it.
     property var morphFrom: null
+    // Opened from a tile or button: the page grows out of it (a container transform:
+    // TvRoot's morph box carries the shape, the page zooms in from that spot) and
+    // shrinks back into it on dismiss. Off for overlays and pages that animate alone.
+    property bool morphs: true
+    readonly property bool morphing: morphs && morphFrom !== null && !selfAnimated && !(root["overlay"] ?? false) && !(root["bare"] ?? false)
+    readonly property point morphCentre: morphFrom ? Qt.point(morphFrom.x + morphFrom.width / 2, morphFrom.y + morphFrom.height / 2) : Qt.point(960, 540)
+
+    // Leaving without the sideways slide (just the fade).
+    property bool exitSlide: true
+
+    signal dismissing
 
     signal leave
 
@@ -76,12 +87,19 @@ FocusScope {
         if (root.leaving)
             return;
         root.leaving = true;
+        root.dismissing();
         if (root.selfAnimated) {
             root.leave();
             destroyTimer.interval = root.outDuration;
+        } else if (root.morphing) {
+            appear.stop();
+            root.opacity = 0;
+            zoom.k = 0.9;
+            destroyTimer.interval = 420;
         } else {
             root.opacity = 0;
-            shift.x = 60;
+            if (root.exitSlide)
+                shift.x = 60;
         }
         destroyTimer.start();
     }
@@ -91,21 +109,54 @@ FocusScope {
     opacity: selfAnimated ? 1 : 0
 
     Component.onCompleted: {
-        opacity = 1;
-        shift.x = 0;
-    }
-
-    transform: Translate {
-        id: shift
-
-        x: root.selfAnimated ? 0 : 60
-
-        Behavior on x {
-            Anim {
-                type: Anim.DefaultSpatial
-            }
+        if (root.morphing) {
+            // The box leaves the card first; the page comes in just behind it.
+            zoom.k = 1;
+            appear.start();
+        } else {
+            opacity = 1;
+            shift.x = 0;
         }
     }
+
+    Timer {
+        id: appear
+
+        interval: 110
+        onTriggered: root.opacity = 1
+    }
+
+    transform: [
+        Scale {
+            id: zoom
+
+            property real k: root.morphing ? 0.86 : 1
+
+            origin.x: root.morphCentre.x
+            origin.y: root.morphCentre.y
+            xScale: k
+            yScale: k
+
+            Behavior on k {
+                NumberAnimation {
+                    duration: 520
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: root.leaving ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.05, 0.7, 0.1, 1, 1, 1]
+                }
+            }
+        },
+        Translate {
+            id: shift
+
+            x: root.selfAnimated || root.morphing ? 0 : 60
+
+            Behavior on x {
+                Anim {
+                    type: Anim.DefaultSpatial
+                }
+            }
+        }
+    ]
 
     Behavior on opacity {
         NumberAnimation {

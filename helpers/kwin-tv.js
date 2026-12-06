@@ -28,9 +28,6 @@ function place(method, w) {
                 workspace.sendClientToScreen(w, out);
             if (w.minimized)
                 w.minimized = false;
-            // Above TV mode and everything else until it closes.
-            if (mode === 0)
-                w.keepAbove = true;
             if (mode === 1 && w.fullScreenable)
                 w.fullScreen = true;
             else if (mode === 2 && w.maximizable)

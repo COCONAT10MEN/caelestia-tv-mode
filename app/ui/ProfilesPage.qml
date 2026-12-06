@@ -12,6 +12,8 @@ TvPage {
     property bool atStart: false
     readonly property bool forced: atStart
     property int nudges: 0
+    // The profile whose picture is flying to the bar (hidden here meanwhile).
+    property string flying: ""
     // 0..all.length-1 a profile, all.length "Add profile", -1 the "Don't ask again" switch.
     property int index: Math.max(0, Profiles.all.findIndex(p => p.id === Profiles.current))
     readonly property var tiles: Profiles.all.concat([{ id: "add" }])
@@ -42,9 +44,16 @@ TvPage {
             root.addProfile();
             return;
         }
+        // The picture flies into the navigation bar's profile spot as the tabs arrive.
+        const src = Morph.source(root);
+        root.flying = t.id;
+        root.morphFrom = null;
+        root.exitSlide = false;
         Profiles.switchTo(t.id);
         if (root.remember)
             Profiles.setDefault(t.id);
+        Morph.profileFlight(src, t);
+        Morph.arrive();
         root.closed();
     }
 
@@ -176,7 +185,7 @@ TvPage {
 
                     ProfileAvatar {
                         anchors.fill: parent
-                        visible: !tile.isAdd
+                        visible: !tile.isAdd && root.flying !== tile.modelData.id
                         profile: tile.isAdd ? null : tile.modelData
                         size: 180
                     }

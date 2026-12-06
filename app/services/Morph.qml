@@ -11,6 +11,11 @@ Singleton {
 
     property Item ring: null
 
+    // A profile was picked: its picture flies from `src` into the navigation bar.
+    signal profileFlight(var src, var profile)
+    // Coming back out to the tabs from a full page: they settle in from a little closer.
+    signal arrive
+
     function track(r: Item): void {
         root.ring = r;
     }
@@ -18,6 +23,29 @@ Singleton {
     function release(r: Item): void {
         if (root.ring === r)
             root.ring = null;
+    }
+
+    // Named places things morph to (the navigation bar's profile picture ...).
+    property var marks: ({})
+
+    function mark(name: string, item: Item): void {
+        const m = Object.assign({}, root.marks);
+        m[name] = item;
+        root.marks = m;
+    }
+
+    function rectOf(name: string, target: Item): var {
+        const it = root.marks[name];
+        // (Asked while the bar is hidden under a page too: it is where it will be.)
+        if (!it || !target)
+            return null;
+        const p = it.mapToItem(target, 0, 0, it.width, it.height);
+        return { x: p.x, y: p.y, width: p.width, height: p.height, radius: Math.min(p.width, p.height) / 2 };
+    }
+
+    // The focused item itself (what the focus ring is drawn around).
+    function item(): Item {
+        return root.ring?.parent ?? null;
     }
 
     // The focused thing's rect and corner radius in `target`'s coordinates, or null.

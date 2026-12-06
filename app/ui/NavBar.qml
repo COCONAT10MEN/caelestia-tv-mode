@@ -75,17 +75,26 @@ Item {
         if (a === prev || a === next) {
             const n = Math.max(0, Math.min(root.focusables.length - 1, root.index + (a === next ? 1 : -1)));
             root.index = n;
-            // Tabs open as soon as they are focused, like any TV.
-            const t = root.focusables[n].tab;
-            if (t !== undefined)
-                TvState.setTab(t);
+            // A tab opens once the focus rests on it, so passing over tabs on the
+            // way to Search or Settings doesn't flip through them.
+            if (root.focusables[n].tab !== undefined)
+                settle.restart();
+            else
+                settle.stop();
             return true;
         }
         switch (a) {
         case root.awayKey:
-            TvState.zone = "content";
-            return true;
+            {
+                settle.stop();
+                const t = root.focusables[root.index]?.tab;
+                if (t !== undefined)
+                    TvState.setTab(t);
+                TvState.zone = "content";
+                return true;
+            }
         case "accept":
+            settle.stop();
             root.activate(root.focusables[root.index].id);
             return true;
         case "back":
@@ -98,6 +107,17 @@ Item {
             return true;
         }
         return true;
+    }
+
+    Timer {
+        id: settle
+
+        interval: 260
+        onTriggered: {
+            const t = root.focusables[root.index]?.tab;
+            if (t !== undefined && root.active)
+                TvState.setTab(t);
+        }
     }
 
     Connections {
@@ -369,6 +389,10 @@ Item {
                         }
 
                         ProfileAvatar {
+                            id: avatar
+
+                            // The profile picker's chosen picture flies into this spot.
+                            Component.onCompleted: if (c.modelData.kind === "profile") Morph.mark("navProfile", avatar)
                             visible: c.modelData.kind === "profile"
                             anchors.centerIn: parent
                             width: 44

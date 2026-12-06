@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Widgets
 import qs.services
 import qs.components
 import qs.screens
@@ -298,12 +299,18 @@ FocusScope {
     // ------------------------------------------------------------------ pages
 
     function openPage(comp: Component, props: var): var {
+        const src = Morph.source(pageStack);
+        const srcItem = Morph.item();
         const page = comp.createObject(pageStack, Object.assign({
             pixelScale: root.pixelScale,
-            morphFrom: Morph.source(pageStack)
+            morphFrom: src
         }, props ?? {}));
         if (page) {
             page.closed.connect(() => root.closePage());
+            if (page.morphing) {
+                morphBox.open(src, srcItem);
+                page.dismissing.connect(() => morphBox.close(page.morphFrom));
+            }
         }
         return page;
     }
@@ -484,13 +491,37 @@ FocusScope {
                 id: screensBox
 
                 anchors.fill: parent
-                scale: root.contentScale
+                // Comes back out to the tabs (a profile picked): settles from closer in.
+                property real entry: 1
+
+                scale: root.contentScale * entry
                 transformOrigin: navBar.position === "left" ? Item.Right : navBar.position === "right" ? Item.Left : Item.Top
 
                 Behavior on scale {
+                    enabled: !arrival.running
                     Anim {
                         type: Anim.DefaultSpatial
                     }
+                }
+
+                Connections {
+                    target: Morph
+
+                    function onArrive(): void {
+                        arrival.restart();
+                    }
+                }
+
+                NumberAnimation {
+                    id: arrival
+
+                    target: screensBox
+                    property: "entry"
+                    from: 1.07
+                    to: 1
+                    duration: 900
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
                 }
 
                 Repeater {
@@ -508,15 +539,39 @@ FocusScope {
                         visible: opacity > 0
                         z: current ? 1 : 0
 
-                        transform: Translate {
-                            x: tabItem.current ? 0 : 40
+                        // Each tab waits on the side its icon sits on the bar: moving along
+                        // the bar slides the screens with it, with a little depth.
+                        readonly property real side: navBar.tabOrder.indexOf(index) < navBar.tabOrder.indexOf(TvState.tab) ? -1 : 1
 
-                            Behavior on x {
-                                Anim {
-                                    type: Anim.DefaultSpatial
+                        transform: [
+                            Translate {
+                                x: tabItem.current || navBar.vertical ? 0 : tabItem.side * 70
+                                y: tabItem.current || !navBar.vertical ? 0 : tabItem.side * 50
+
+                                Behavior on x {
+                                    Anim {
+                                        type: Anim.DefaultSpatial
+                                    }
+                                }
+                                Behavior on y {
+                                    Anim {
+                                        type: Anim.DefaultSpatial
+                                    }
+                                }
+                            },
+                            Scale {
+                                origin.x: 960
+                                origin.y: 540
+                                xScale: tabItem.current ? 1 : 0.96
+                                yScale: xScale
+
+                                Behavior on xScale {
+                                    Anim {
+                                        type: Anim.DefaultSpatial
+                                    }
                                 }
                             }
-                        }
+                        ]
 
                         Behavior on opacity {
                             NumberAnimation {
@@ -565,6 +620,12 @@ FocusScope {
             }
         }
 
+        MorphBox {
+            id: morphBox
+
+            anchors.fill: parent
+        }
+
         Item {
             id: pageStack
 
@@ -582,11 +643,39 @@ FocusScope {
         }
     }
 
-    // "Starting ..." while a game or app opens.
+    // "Starting ..." while a game or app opens: the game's picture grows out of the
+    // Play button (or its tile, or the Steam account picked) into a big card.
     Item {
+        id: launchLayer
+
         anchors.fill: parent
         opacity: Launcher.starting ? 1 : 0
         visible: opacity > 0
+
+        property var from: null
+        property real k: Launcher.starting ? 1 : 0
+        readonly property string art: Launcher.current ? (Launcher.current.hero || Launcher.current.header || Launcher.current.cover || "") : ""
+
+        function lerp(a: real, b: real, t: real): real {
+            return a + (b - a) * t;
+        }
+
+        Connections {
+            target: Launcher
+
+            function onStartingChanged(): void {
+                if (Launcher.starting)
+                    launchLayer.from = Morph.source(launchLayer);
+            }
+        }
+
+        Behavior on k {
+            NumberAnimation {
+                duration: Launcher.starting ? 620 : 300
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Launcher.starting ? [0.05, 0.7, 0.1, 1, 1, 1] : [0.3, 0, 0.8, 0.15, 1, 1]
+            }
+        }
 
         Behavior on opacity {
             NumberAnimation {
@@ -612,9 +701,40 @@ FocusScope {
             color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.82)
         }
 
+        ClippingRectangle {
+            id: launchCard
+
+            readonly property real endW: 760 * root.s
+            readonly property real endH: 428 * root.s
+            readonly property var src: launchLayer.from ?? ({
+                    x: (launchLayer.width - endW * 0.8) / 2,
+                    y: (launchLayer.height - endH * 0.8) / 2 - 80 * root.s,
+                    width: endW * 0.8,
+                    height: endH * 0.8,
+                    radius: 36 * root.s
+                })
+
+            visible: launchLayer.art !== ""
+            x: launchLayer.lerp(src.x, (launchLayer.width - endW) / 2, launchLayer.k)
+            y: launchLayer.lerp(src.y, launchLayer.height / 2 - endH - 10 * root.s, launchLayer.k)
+            width: launchLayer.lerp(src.width, endW, launchLayer.k)
+            height: launchLayer.lerp(src.height, endH, launchLayer.k)
+            radius: launchLayer.lerp(src.radius, 36 * root.s, launchLayer.k)
+            color: Colours.palette.m3surfaceContainer
+
+            Image {
+                anchors.fill: parent
+                source: launchLayer.art ? (launchLayer.art.startsWith("/") ? "file://" + launchLayer.art : launchLayer.art) : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+            }
+        }
+
         Column {
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: launchLayer.art !== "" ? parent.height / 2 + 30 * root.s : (parent.height - height) / 2
             spacing: 26 * root.s
+            opacity: Math.max(0, (launchLayer.k - 0.4) / 0.6)
 
             LoadingDots {
                 anchors.horizontalCenter: parent.horizontalCenter
