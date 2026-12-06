@@ -198,11 +198,16 @@ Singleton {
         const got = root.artistInfo[k];
         if (got !== undefined)
             return got;
-        if (!root.artistQueue.includes(k)) {
-            root.artistQueue = root.artistQueue.concat([k]);
-            Qt.callLater(root.nextArtist);
-        }
+        // Called from bindings: queue it outside of them.
+        Qt.callLater(root.fetchArtist, k);
         return null;
+    }
+
+    function fetchArtist(k: string): void {
+        if (root.artistInfo[k] !== undefined || root.artistQueue.includes(k) || artistProc.key === k && artistProc.running)
+            return;
+        root.artistQueue = root.artistQueue.concat([k]);
+        root.nextArtist();
     }
 
     function nextArtist(): void {
@@ -276,10 +281,18 @@ Singleton {
     readonly property var track: index >= 0 ? (queue[index] ?? null) : null
     readonly property bool active: !idle && track !== null
 
+    // The queue's songs (indices into `queue`) in the order they play: shuffle and
+    // "Play next" change it.
+    property var order: []
+    readonly property int orderPos: root.order.indexOf(root.index)
+    // What plays after this song, in order.
+    readonly property var upNext: root.orderPos < 0 ? [] : root.order.slice(root.orderPos + 1).map(i => ({ index: i, track: root.queue[i] })).filter(x => x.track)
+
     function play(list: var, start: int): void {
         if (!list || !list.length)
             return;
         root.queue = list;
+        root.order = list.map((t, i) => i);
         root.index = Math.max(0, start ?? 0);
         root.position = 0;
         root.duration = list[root.index]?.duration ?? 0;
@@ -338,6 +351,109 @@ Singleton {
             root.send({ cmd: "jump", index: i });
     }
 
+    function seekTo(sec: real): void {
+        if (root.active) {
+            root.position = Math.max(0, sec);
+            root.send({ cmd: "seekTo", sec: sec });
+        } else if (root.other?.canSeek) {
+            root.other.position = Math.max(0, sec);
+        }
+    }
+
+    // Play next / add to the end; starts playing when nothing is.
+    function addToQueue(list: var, next: bool): void {
+        if (!list?.length)
+            return;
+        if (!root.active) {
+            root.play(list, 0);
+            return;
+        }
+        root.queue = root.queue.concat(list);
+        root.send({ cmd: "add", files: list.map(t => t.path), next: next });
+    }
+
+    function removeFromQueue(i: int): void {
+        if (root.active && i !== root.index)
+            root.send({ cmd: "remove", index: i });
+    }
+
+    // ------------------------------------------------------------------ volume, sleep
+
+    readonly property int volume: TvConfig.data.musicVolume ?? 100
+
+    function setVolume(v: int): void {
+        v = Math.max(0, Math.min(150, Math.round(v / 5) * 5));
+        TvConfig.data.musicVolume = v;
+        TvConfig.save();
+        root.send({ cmd: "volume", value: v });
+    }
+
+    // Sleep timer: 0 off, minutes, or -1 "at the end of this song".
+    property int sleepMode: 0
+    property int sleepLeft: 0
+    readonly property var sleepSteps: [0, 15, 30, 45, 60, 90, -1]
+    readonly property string sleepLabel: sleepMode === 0 ? qsTr("Off") : sleepMode < 0 ? qsTr("End of song") : qsTr("%1 min").arg(Math.max(1, Math.ceil(sleepLeft / 60)))
+
+    function setSleep(m: int): void {
+        root.sleepMode = m;
+        root.sleepLeft = m > 0 ? m * 60 : 0;
+        root.send({ cmd: "stopAfter", on: m < 0 });
+    }
+
+    function cycleSleep(dir: int): void {
+        const i = root.sleepSteps.indexOf(root.sleepMode);
+        const n = root.sleepSteps.length;
+        root.setSleep(root.sleepSteps[((i < 0 ? 0 : i) + (dir ?? 1) + n) % n]);
+    }
+
+    Timer {
+        running: root.sleepMode > 0 && root.playing
+        repeat: true
+        interval: 1000
+        onTriggered: {
+            root.sleepLeft--;
+            if (root.sleepLeft <= 0) {
+                root.sleepMode = 0;
+                root.pause();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ liked songs
+
+    // By file path; ~/.local/share/caelestia-tv-mode/music-likes.json
+    property var likes: ({})
+    readonly property var liked: root.tracks.filter(t => root.likes[t.path])
+
+    function isLiked(t: var): bool {
+        return !!(t && root.likes[t.path]);
+    }
+
+    function toggleLike(t: var): void {
+        if (!t?.path)
+            return;
+        const l = Object.assign({}, root.likes);
+        if (l[t.path])
+            delete l[t.path];
+        else
+            l[t.path] = Date.now();
+        root.likes = l;
+        likesFile.setText(JSON.stringify(l));
+    }
+
+    FileView {
+        id: likesFile
+
+        path: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode/music-likes.json"
+        printErrors: false
+        atomicWrites: true
+        onLoaded: {
+            try {
+                root.likes = JSON.parse(text()) ?? {};
+            } catch (e) {}
+        }
+    }
+
     function setShuffle(on: bool): void {
         root.shuffle = on;
         root.send({ cmd: "shuffle", on: on });
@@ -352,7 +468,9 @@ Singleton {
     function stop(): void {
         root.send({ cmd: "stop" });
         root.queue = [];
+        root.order = [];
         root.index = -1;
+        root.setSleep(0);
         root.idle = true;
         root.playing = false;
     }
@@ -389,6 +507,10 @@ Singleton {
                     root.pending = [];
                     for (const o of p)
                         player.write(JSON.stringify(o) + "\n");
+                } else if (m.e === "order") {
+                    root.order = m.order ?? [];
+                } else if (m.e === "stopped-after") {
+                    root.sleepMode = 0;
                 } else if (m.e === "state") {
                     root.playing = m.playing;
                     if (m.index >= 0)
@@ -452,6 +574,8 @@ Singleton {
                 title: root.track.title,
                 artist: root.track.artist,
                 album: root.track.album,
+                year: root.track.year ?? 0,
+                genre: root.track.genre ?? "",
                 cover: root.track.cover ? "file://" + root.track.cover : "",
                 playing: root.playing,
                 position: root.position,

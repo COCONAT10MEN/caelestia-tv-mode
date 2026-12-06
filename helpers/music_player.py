@@ -8,11 +8,16 @@ stdin, one JSON object per line:
   {"cmd": "jump", "index": 3} | {"cmd": "seek", "sec": 10} | {"cmd": "seekTo", "sec": 42}
   {"cmd": "shuffle", "on": true} | {"cmd": "repeat", "mode": "off" | "all" | "one"}
   {"cmd": "volume", "value": 80} | {"cmd": "stop"}
+  {"cmd": "add", "files": [...], "next": true}   play next / add to the end of the queue
+  {"cmd": "remove", "index": 3}                 take a song (index as given) out of the queue
+  {"cmd": "stopAfter", "on": true}              pause when this song ends
 TV_MUSIC_SILENT=1 plays to no audio device (tests).
 
 stdout, one JSON object per line:
   {"e": "ready"}
-  {"e": "state", "playing": bool, "index": n, "pos": s, "dur": s, "idle": bool, "order": [...]}
+  {"e": "state", "playing": bool, "index": n, "pos": s, "dur": s, "idle": bool, ...}
+  {"e": "order", "order": [...]}    the songs (indices as given) in the order they play
+  {"e": "stopped-after"}            the sleep timer's "end of this song" happened
 """
 
 import json
@@ -28,7 +33,7 @@ import time
 SOCK = os.path.join(tempfile.gettempdir(), f"caelestia-tv-music-{os.getpid()}.sock")
 
 state = {"paused": False, "index": -1, "pos": 0.0, "dur": 0.0, "idle": True}
-queue = {"files": [], "order": [], "shuffle": False, "repeat": "off"}
+queue = {"files": [], "order": [], "shuffle": False, "repeat": "off", "stopAfter": False}
 last_emit = [0.0]
 
 
@@ -107,6 +112,10 @@ def apply_repeat():
     send("set_property", "loop-playlist", "inf" if r == "all" else "no")
 
 
+def emit_order():
+    emit({"e": "order", "order": queue["order"]})
+
+
 def load(start_real):
     files = queue["files"]
     order = list(range(len(files)))
@@ -123,6 +132,7 @@ def load(start_real):
     send("set_property", "playlist-pos", start)
     send("set_property", "pause", False)
     apply_repeat()
+    emit_order()
 
 
 def on_command(m):
@@ -173,6 +183,35 @@ def on_command(m):
         emit_state(True)
     elif c == "volume":
         send("set_property", "volume", float(m.get("value", 100)))
+    elif c == "add":
+        files = [f for f in m.get("files", []) if f]
+        if not files:
+            return
+        if not queue["files"] or state["idle"]:
+            queue["files"] = files
+            load(0)
+            return
+        cur = state["index"] if 0 <= state["index"] < len(queue["order"]) else len(queue["order"]) - 1
+        at = cur + 1 if m.get("next") else len(queue["order"])
+        for k, f in enumerate(files):
+            real = len(queue["files"])
+            queue["files"].append(f)
+            send("loadfile", f, "append")
+            # mpv appended it last; move it into place.
+            pos = at + k
+            if pos < len(queue["order"]):
+                send("playlist-move", len(queue["order"]), pos)
+            queue["order"].insert(pos, real)
+        emit_order()
+    elif c == "remove":
+        real = int(m.get("index", -1))
+        if real in queue["order"]:
+            pos = queue["order"].index(real)
+            send("playlist-remove", pos)
+            queue["order"].pop(pos)
+            emit_order()
+    elif c == "stopAfter":
+        queue["stopAfter"] = bool(m.get("on"))
     elif c == "stop":
         send("stop")
         queue["files"], queue["order"] = [], []
@@ -194,7 +233,14 @@ def on_mpv(m):
         state["dur"] = v or 0.0
         emit_state(True)
     elif name == "playlist-pos":
-        state["index"] = v if isinstance(v, int) else -1
+        new = v if isinstance(v, int) else -1
+        # Sleep timer, "end of this song": the next one starts paused at its beginning.
+        if queue["stopAfter"] and new != state["index"] and state["index"] >= 0 and new >= 0:
+            queue["stopAfter"] = False
+            send("set_property", "pause", True)
+            send("seek", 0, "absolute")
+            emit({"e": "stopped-after"})
+        state["index"] = new
         emit_state(True)
     elif name == "idle-active":
         state["idle"] = bool(v)
@@ -205,17 +251,23 @@ sel = selectors.DefaultSelector()
 sel.register(sys.stdin, selectors.EVENT_READ, "in")
 sel.register(conn, selectors.EVENT_READ, "mpv")
 buf = b""
+inbuf = b""
 emit({"e": "ready"})
 while True:
     for key, _ in sel.select(timeout=1):
         if key.data == "in":
-            line = sys.stdin.readline()
-            if not line:
+            # Raw reads: several commands can arrive at once, and a buffered readline
+            # would leave the rest waiting for the next input.
+            chunk = os.read(sys.stdin.fileno(), 65536)
+            if not chunk:
                 shutdown(0)
-            try:
-                on_command(json.loads(line))
-            except ValueError:
-                pass
+            inbuf += chunk
+            while b"\n" in inbuf:
+                line, inbuf = inbuf.split(b"\n", 1)
+                try:
+                    on_command(json.loads(line))
+                except ValueError:
+                    pass
         else:
             data = conn.recv(65536)
             if not data:

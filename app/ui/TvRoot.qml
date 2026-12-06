@@ -760,6 +760,7 @@ FocusScope {
             active: TvState.tab === 3 && !root.topPage
             Component.onCompleted: root.music = this
             onOpenNowPlaying: root.openPage(nowPlayingPage, {})
+            onOpenNowPlayingAt: tab => root.openPage(nowPlayingPage, { tab: tab, zone: tab === "queue" ? "deck" : "side" })
             onOpenCollection: c => root.openPage(musicListPage, { collection: c })
         }
     }

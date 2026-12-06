@@ -1,96 +1,201 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// Now playing, full screen: big cover over its own blurred colours, the song, a
-// progress bar and the controls. Works for your music and for another app's player.
-//   A play/pause · ◀ ▶ previous/next · LB/RB seek 10 s · X shuffle · Y repeat
+// Now playing, full screen. Left: Up next (the queue: jump to a song, take one out),
+// Lyrics (timed lyrics follow the song; pick a line to jump there) and the Artist. Right:
+// the deck (cover, details, seek bar, controls, like, volume, sleep timer).
+//   LB/RB switch the left tabs · LT/RT seek 10 s · ◀ ▶ move between the two halves
 TvPage {
     id: root
 
     readonly property var now: Music.now
-    // Focused control: 0 shuffle, 1 previous, 2 play/pause, 3 next, 4 repeat
-    property int control: 2
-    readonly property var controls: [
-        { id: "shuffle", icon: "shuffle", shown: root.now?.ours ?? false, on: Music.shuffle },
-        { id: "prev", icon: "skip_previous", shown: root.now?.canPrev ?? false },
-        { id: "toggle", icon: root.now?.playing ? "pause" : "play_arrow", shown: true, big: true },
-        { id: "next", icon: "skip_next", shown: root.now?.canNext ?? false },
-        { id: "repeat", icon: Music.repeat === "one" ? "repeat_one" : "repeat", shown: root.now?.ours ?? false, on: Music.repeat !== "off" }
-    ]
+    readonly property bool ours: now?.ours ?? false
+
+    // "queue" | "lyrics" | "artist"
+    property string tab: "queue"
+    // "deck" | "side"
+    property string zone: "deck"
+    // In the side: -1 the tab chips, else the line / row.
+    property int sideIndex: 0
+    property bool follow: true
+
+    readonly property var tabs: root.ours ? [
+        { id: "queue", label: qsTr("Up next"), icon: "queue_music" },
+        { id: "lyrics", label: qsTr("Lyrics"), icon: "lyrics" },
+        { id: "artist", label: qsTr("Artist"), icon: "person" }
+    ] : []
+
+    // Up next: the whole order, played ones dimmed, this one marked.
+    readonly property var queueRows: Music.order.map((i, k) => ({ index: i, pos: k, track: Music.queue[i] })).filter(x => x.track)
+    readonly property var synced: Music.lyrics?.synced ?? null
+    readonly property string artistName: (Music.track?.artist ?? "").split(/\s*(?:,|&|;|\bx\b|\bfeat\.?|\bft\.?)\s*/i)[0] ?? ""
+    readonly property var artistInfo: root.tab === "artist" && root.artistName ? Music.artist(root.artistName) : null
+    readonly property var artistSongs: Music.tracks.filter(t => (t.artist ?? "").toLowerCase().includes(root.artistName.toLowerCase()) && root.artistName !== "")
 
     backdrop: now?.cover ?? ""
     readonly property bool softBackdrop: true
     scrim: "page"
     backLabel: qsTr("Back")
-    hints: [
-        { button: "accept", label: root.controls[root.control]?.id === "toggle" ? (root.now?.playing ? qsTr("Pause") : qsTr("Play")) : qsTr("Select") },
-        { button: "x", label: qsTr("Shuffle") },
-        { button: "details", label: qsTr("Repeat") },
-        { button: "back", label: qsTr("Back") }
-    ].filter(h => (h.button !== "x" && h.button !== "details") || (root.now?.ours ?? false))
+    hints: {
+        if (root.zone === "deck")
+            return deck.hints.concat(root.tabs.length ? [{ button: "nextTab", label: qsTr("Up next · Lyrics · Artist") }] : []).concat([{ button: "back", label: qsTr("Back") }]);
+        const h = [];
+        if (root.sideIndex < 0)
+            h.push({ button: "accept", label: qsTr("Open") });
+        else if (root.tab === "queue")
+            h.push({ button: "accept", label: qsTr("Play this") }, { button: "x", label: qsTr("Remove") });
+        else if (root.tab === "lyrics" && root.synced)
+            h.push({ button: "accept", label: qsTr("Jump to this line") });
+        else if (root.tab === "artist")
+            h.push({ button: "accept", label: qsTr("Play their songs") });
+        h.push({ button: "right", label: qsTr("Controls") }, { button: "back", label: qsTr("Back") });
+        return h;
+    }
 
-    // Nothing left to show: back to where it was opened.
-    onNowChanged: if (!now) root.closed()
-
-    function run(id: string): void {
-        switch (id) {
-        case "toggle":
-            Music.toggle();
-            break;
-        case "prev":
-            Music.previous();
-            break;
-        case "next":
-            Music.next();
-            break;
-        case "shuffle":
-            Music.setShuffle(!Music.shuffle);
-            break;
-        case "repeat":
-            Music.cycleRepeat();
-            break;
+    function open(tab: string): void {
+        if (tab && root.tabs.some(t => t.id === tab)) {
+            root.tab = tab;
+            if (tab !== "queue") {
+                root.zone = "side";
+                root.sideIndex = tab === "lyrics" ? Math.max(0, Music.lyricLine) : 0;
+            }
         }
     }
 
-    function step(dir: int): void {
-        for (let k = root.control + dir; k >= 0 && k < root.controls.length; k += dir)
-            if (root.controls[k].shown) {
-                root.control = k;
-                return;
+    Component.onCompleted: {
+        deck.enter();
+        root.sideIndex = root.zone !== "side" ? 0 : root.tab === "lyrics" ? Math.max(0, Music.lyricLine) : root.tab === "queue" ? Math.max(0, Music.orderPos) : 0;
+    }
+    // Nothing left to show: back to where it was opened.
+    onNowChanged: if (!now) root.closed()
+    onTabChanged: {
+        root.follow = true;
+        root.sideIndex = root.tab === "queue" ? Math.max(0, Music.orderPos) : root.tab === "lyrics" ? Math.max(0, Music.lyricLine) : 0;
+    }
+
+    // Timed lyrics and the queue follow the song unless you moved away.
+    Connections {
+        target: Music
+
+        function onLyricLineChanged(): void {
+            if (root.tab === "lyrics" && (root.zone !== "side" || root.follow) && Music.lyricLine >= 0)
+                root.sideIndex = Music.lyricLine;
+        }
+
+        function onOrderPosChanged(): void {
+            if (root.tab === "queue" && root.zone !== "side")
+                root.sideIndex = Math.max(0, Music.orderPos);
+        }
+    }
+
+    readonly property int sideCount: root.tab === "queue" ? root.queueRows.length : root.tab === "lyrics" ? (root.synced?.length ?? 0) : 1
+
+    function switchTab(d: int): void {
+        if (!root.tabs.length)
+            return;
+        const i = root.tabs.findIndex(t => t.id === root.tab);
+        root.tab = root.tabs[(i + d + root.tabs.length) % root.tabs.length].id;
+    }
+
+    function sideAccept(): void {
+        if (root.sideIndex < 0)
+            return;
+        if (root.tab === "queue") {
+            const r = root.queueRows[root.sideIndex];
+            if (r)
+                Music.jump(r.index);
+        } else if (root.tab === "lyrics" && root.synced) {
+            const l = root.synced[root.sideIndex];
+            if (l) {
+                Music.seekTo(l[0]);
+                root.follow = true;
             }
+        } else if (root.tab === "artist" && root.artistSongs.length) {
+            Music.play(root.artistSongs, 0);
+        }
     }
 
     function nav(a: string): bool {
+        if (a === "prevTab" || a === "nextTab") {
+            root.switchTab(a === "nextTab" ? 1 : -1);
+            return true;
+        }
+        if (root.zone === "deck") {
+            if (deck.nav(a))
+                return true;
+            if (a === "left" && root.tabs.length) {
+                root.zone = "side";
+                if (root.tab === "queue")
+                    root.sideIndex = Math.max(0, Music.orderPos);
+                return true;
+            }
+            return a === "left" || a === "right" || a === "up" || a === "down";
+        }
         switch (a) {
-        case "left":
-            root.step(-1);
-            return true;
         case "right":
-            root.step(1);
+            if (root.sideIndex < 0) {
+                root.switchTab(1);
+                return true;
+            }
+            root.zone = "deck";
             return true;
-        case "accept":
-            root.run(root.controls[root.control].id);
-            return true;
-        case "prevPage":
-        case "prevTab":
-            Music.seek(-10);
-            return true;
-        case "nextPage":
-        case "nextTab":
-            Music.seek(10);
-            return true;
-        case "x":
-            if (root.now?.ours)
-                Music.setShuffle(!Music.shuffle);
-            return true;
-        case "details":
-            if (root.now?.ours)
-                Music.cycleRepeat();
+        case "left":
+            if (root.sideIndex < 0)
+                root.switchTab(-1);
             return true;
         case "up":
+            root.follow = false;
+            if (root.tab === "artist" && root.sideIndex >= 0) {
+                if (bio.contentY > 0) {
+                    bio.contentY = Math.max(0, bio.contentY - 160);
+                    return true;
+                }
+            }
+            if (root.tab === "lyrics" && !root.synced && root.sideIndex >= 0 && plain.contentY > 0) {
+                plain.contentY = Math.max(0, plain.contentY - 160);
+                return true;
+            }
+            root.sideIndex = Math.max(-1, root.sideIndex - 1);
+            return true;
         case "down":
+            root.follow = false;
+            if (root.sideIndex < 0) {
+                root.sideIndex = 0;
+                return true;
+            }
+            if (root.tab === "artist") {
+                bio.contentY = Math.min(Math.max(0, bio.contentHeight - bio.height), bio.contentY + 160);
+                return true;
+            }
+            if (root.tab === "lyrics" && !root.synced) {
+                plain.contentY = Math.min(Math.max(0, plain.contentHeight - plain.height), plain.contentY + 160);
+                return true;
+            }
+            root.sideIndex = Math.min(root.sideCount - 1, root.sideIndex + 1);
+            return true;
+        case "prevPage":
+        case "nextPage":
+            Music.seek(a === "nextPage" ? 10 : -10);
+            return true;
+        case "accept":
+            if (root.sideIndex < 0)
+                root.sideIndex = 0;
+            else
+                root.sideAccept();
+            return true;
+        case "x":
+            if (root.tab === "queue" && root.sideIndex >= 0) {
+                const r = root.queueRows[root.sideIndex];
+                if (r && r.index !== Music.index)
+                    Music.removeFromQueue(r.index);
+            }
+            return true;
+        case "details":
+            Music.toggle();
             return true;
         }
         return false;
@@ -98,212 +203,498 @@ TvPage {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.35)
+        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.45)
     }
 
-    ClippingRectangle {
-        id: art
+    // ------------------------------------------------------------------ left
+    Item {
+        id: side
 
-        x: 180
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -10
-        width: 600
-        height: 600
-        radius: 40
-        color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+        x: 96
+        y: 132
+        width: 800
+        height: 1080 - y - 120
+        visible: root.tabs.length > 0
 
-        Image {
-            anchors.fill: parent
-            source: root.now?.cover ?? ""
-            sourceSize.width: Math.ceil(600 * root.pixelScale)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-        }
-    }
-
-    Symbol {
-        anchors.centerIn: art
-        visible: !(root.now?.cover)
-        text: "music_note"
-        size: 160
-        color: Qt.alpha(Colours.palette.m3onSurface, 0.5)
-    }
-
-    Column {
-        x: art.x + art.width + 100
-        anchors.verticalCenter: art.verticalCenter
-        width: 1920 - x - 160
-        spacing: 12
-
-        TText {
-            text: (root.now?.playing ? qsTr("NOW PLAYING") : qsTr("PAUSED")) + " · " + (root.now?.source ?? "").toUpperCase()
-            font.pixelSize: 16
-            font.weight: 700
-            font.letterSpacing: 1.6
-            color: Colours.palette.m3primary
-        }
-
-        TText {
-            width: parent.width
-            text: root.now?.title ?? ""
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            font.pixelSize: 64
-            font.weight: 700
-            font.letterSpacing: -1.4
-        }
-
-        TText {
-            width: parent.width
-            text: [root.now?.artist ?? "", root.now?.album ?? ""].filter(x => x).join(" · ")
-            font.pixelSize: 26
-            color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
-        }
-
-        Item {
-            width: 1
-            height: 30
-        }
-
-        // Progress
-        Item {
-            width: parent.width
-            height: 50
-            visible: (root.now?.length ?? 0) > 0
-
-            Rectangle {
-                width: parent.width
-                height: 8
-                radius: 4
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.16)
-
-                Rectangle {
-                    width: parent.width * Math.min(1, (root.now?.position ?? 0) / Math.max(1, root.now?.length ?? 1))
-                    height: parent.height
-                    radius: 4
-                    color: Colours.palette.m3primary
-
-                    Behavior on width {
-                        NumberAnimation {
-                            duration: 500
-                        }
-                    }
-                }
-            }
-
-            TText {
-                y: 20
-                text: Music.time(root.now?.position ?? 0)
-                font.pixelSize: 18
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
-            }
-
-            TText {
-                y: 20
-                anchors.right: parent.right
-                text: Music.time(root.now?.length ?? 0)
-                font.pixelSize: 18
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
-            }
-        }
-
-        Item {
-            width: 1
-            height: 16
-        }
-
-        // Controls
         Row {
-            spacing: 26
+            id: tabRow
+
+            spacing: 12
 
             Repeater {
-                model: root.controls
+                model: root.tabs
 
-                Item {
-                    id: ctl
+                Rectangle {
+                    id: chip
 
                     required property var modelData
-                    required property int index
-                    readonly property bool on: root.control === index
+                    readonly property bool chosen: root.tab === modelData.id
 
-                    visible: modelData.shown
-                    width: modelData.big ? 112 : 80
-                    height: 112
+                    width: chipRow.implicitWidth + 40
+                    height: 50
+                    radius: 25
+                    color: chosen ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, chipArea.containsMouse ? 0.14 : 0.08)
 
-                    Rectangle {
+                    FocusRing {
+                        anchors.fill: parent
+                        radius: height / 2
+                        shown: root.zone === "side" && root.sideIndex < 0 && chip.chosen
+                    }
+
+                    Row {
+                        id: chipRow
+
                         anchors.centerIn: parent
-                        width: parent.width
-                        height: width
-                        radius: width / 2
-                        color: ctl.modelData.big ? Colours.palette.m3primary : ctl.modelData.on ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, ctl.on ? 0.16 : 0.08)
-                        scale: ctl.on ? 1.08 : 1
-
-                        Behavior on scale {
-                            Anim {
-                                type: Anim.FastSpatial
-                            }
-                        }
-
-                        Behavior on color {
-                            CAnim {}
-                        }
-
-                        FocusRing {
-                            anchors.fill: parent
-                            radius: width / 2
-                            gap: 3
-                            shown: ctl.on
-                        }
+                        spacing: 10
 
                         Symbol {
-                            anchors.centerIn: parent
-                            text: ctl.modelData.icon
-                            fill: 1
-                            size: ctl.modelData.big ? 56 : 38
-                            color: ctl.modelData.big ? Colours.palette.m3onPrimary : ctl.modelData.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: chip.modelData.icon
+                            size: 22
+                            fill: chip.chosen ? 1 : 0
+                            color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: chip.modelData.label
+                            font.pixelSize: 19
+                            font.weight: chip.chosen ? 600 : 500
+                            color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
                         }
                     }
 
                     MouseArea {
+                        id: chipArea
+
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.control = ctl.index;
-                            root.run(ctl.modelData.id);
+                        onClicked: root.tab = chip.modelData.id
+                    }
+                }
+            }
+        }
+
+        // Up next
+        ListView {
+            id: queueList
+
+            x: -12
+            y: tabRow.height + 24
+            width: parent.width + 24
+            height: parent.height - y
+            visible: root.tab === "queue"
+            clip: true
+            leftMargin: 12
+            rightMargin: 12
+            topMargin: 6
+            bottomMargin: 6
+            spacing: 6
+            model: root.tab === "queue" ? root.queueRows : []
+            currentIndex: Math.max(0, root.sideIndex)
+            highlight: Item {}
+            highlightFollowsCurrentItem: true
+            highlightRangeMode: ListView.ApplyRange
+            preferredHighlightBegin: 120
+            preferredHighlightEnd: height - 120
+            highlightMoveDuration: 300
+
+            delegate: Rectangle {
+                id: qrow
+
+                required property var modelData
+                required property int index
+                readonly property bool current: modelData.index === Music.index
+                readonly property bool played: modelData.pos < Music.orderPos
+                readonly property bool on: root.zone === "side" && root.sideIndex === index
+
+                width: queueList.width - 24
+                height: 76
+                radius: 20
+                color: current ? Qt.alpha(Colours.palette.m3primaryContainer, 0.75) : on || qArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.12) : "transparent"
+                opacity: played && !on ? 0.5 : 1
+
+                FocusRing {
+                    anchors.fill: parent
+                    radius: 24
+                    shown: qrow.on
+                }
+
+                ClippingRectangle {
+                    id: qart
+
+                    x: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 54
+                    height: 54
+                    radius: 12
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+
+                    Image {
+                        anchors.fill: parent
+                        source: qrow.modelData.track.cover ? "file://" + qrow.modelData.track.cover : ""
+                        sourceSize.width: Math.ceil(54 * root.pixelScale)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+
+                    Symbol {
+                        anchors.centerIn: parent
+                        visible: qrow.current || !qrow.modelData.track.cover
+                        text: qrow.current ? (Music.playing ? "graphic_eq" : "pause") : "music_note"
+                        size: 26
+                        color: Colours.palette.m3onSurface
+                    }
+                }
+
+                Column {
+                    x: qart.x + qart.width + 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x - 90
+
+                    TText {
+                        width: parent.width
+                        text: qrow.modelData.track.title
+                        elide: Text.ElideRight
+                        font.pixelSize: 19
+                        font.weight: qrow.current ? 700 : 500
+                        color: qrow.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+                    }
+
+                    TText {
+                        width: parent.width
+                        text: qrow.modelData.track.artist ?? ""
+                        elide: Text.ElideRight
+                        font.pixelSize: 15
+                        color: Qt.alpha(qrow.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface, 0.65)
+                    }
+                }
+
+                TText {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qrow.current ? qsTr("Playing") : Music.time(qrow.modelData.track.duration)
+                    font.pixelSize: 15
+                    font.weight: qrow.current ? 700 : 400
+                    color: Qt.alpha(qrow.current ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface, 0.65)
+                }
+
+                MouseArea {
+                    id: qArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                    onClicked: mouse => {
+                        root.zone = "side";
+                        root.sideIndex = qrow.index;
+                        if (mouse.button === Qt.MiddleButton) {
+                            if (!qrow.current)
+                                Music.removeFromQueue(qrow.modelData.index);
+                        } else {
+                            Music.jump(qrow.modelData.index);
                         }
                     }
                 }
             }
         }
 
-        // Up next (yours only)
-        Column {
-            visible: (root.now?.ours ?? false) && Music.queue.length > 1
-            topPadding: 40
-            spacing: 6
+        // Lyrics, timed
+        ListView {
+            id: lyricList
 
-            TText {
-                text: qsTr("UP NEXT")
-                font.pixelSize: 14
-                font.weight: 700
-                font.letterSpacing: 1.4
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
-            }
+            y: tabRow.height + 24
+            width: parent.width
+            height: parent.height - y
+            visible: root.tab === "lyrics" && root.synced !== null
+            clip: true
+            spacing: 4
+            model: root.tab === "lyrics" ? (root.synced ?? []) : []
+            currentIndex: Math.max(0, root.sideIndex)
+            highlight: Item {}
+            highlightFollowsCurrentItem: true
+            highlightRangeMode: ListView.StrictlyEnforceRange
+            preferredHighlightBegin: height * 0.38
+            preferredHighlightEnd: height * 0.38 + 60
+            highlightMoveDuration: 420
 
-            TText {
-                text: {
-                    const q = Music.queue;
-                    if (!q.length || Music.index < 0)
-                        return "";
-                    // In shuffle the next song isn't known ahead.
-                    if (Music.shuffle)
-                        return qsTr("Shuffled");
-                    const n = q[(Music.index + 1) % q.length];
-                    return Music.index + 1 < q.length || Music.repeat === "all" ? [n.title, n.artist].filter(x => x).join(" · ") : qsTr("Nothing: this is the last song");
+            delegate: Item {
+                id: line
+
+                required property var modelData
+                required property int index
+                readonly property bool sung: index === Music.lyricLine
+                readonly property bool on: root.zone === "side" && root.sideIndex === index
+
+                width: lyricList.width
+                height: Math.max(40, lineText.implicitHeight + 16)
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 16
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+                    visible: line.on
                 }
-                font.pixelSize: 20
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+
+                FocusRing {
+                    anchors.fill: parent
+                    radius: 20
+                    shown: line.on && !root.follow
+                }
+
+                TText {
+                    id: lineText
+
+                    x: 16
+                    width: parent.width - 32
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: line.modelData[1] || "♪"
+                    wrapMode: Text.Wrap
+                    font.pixelSize: line.sung ? 34 : 28
+                    font.weight: line.sung ? 700 : 600
+                    color: line.sung ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, line.index < Music.lyricLine ? 0.32 : 0.5)
+
+                    Behavior on font.pixelSize {
+                        NumberAnimation {
+                            duration: 200
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.zone = "side";
+                        root.sideIndex = line.index;
+                        Music.seekTo(line.modelData[0]);
+                        root.follow = true;
+                    }
+                }
             }
         }
+
+        // Lyrics, plain
+        Flickable {
+            id: plain
+
+            y: tabRow.height + 24
+            width: parent.width
+            height: parent.height - y
+            visible: root.tab === "lyrics" && root.synced === null && !!Music.lyrics?.plain
+            clip: true
+            contentHeight: plainText.implicitHeight + 40
+
+            Behavior on contentY {
+                NumberAnimation {
+                    duration: 220
+                }
+            }
+
+            TText {
+                id: plainText
+
+                width: parent.width - 20
+                x: 10
+                text: Music.lyrics?.plain ?? ""
+                wrapMode: Text.Wrap
+                lineHeight: 1.35
+                font.pixelSize: 26
+                font.weight: 500
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.85)
+            }
+        }
+
+        // No lyrics
+        Column {
+            y: tabRow.height + 60
+            width: parent.width
+            spacing: 10
+            visible: root.tab === "lyrics" && !Music.hasLyrics
+
+            Symbol {
+                text: Music.lyricsLoading ? "hourglass_top" : "lyrics"
+                size: 56
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.5)
+            }
+
+            TText {
+                text: Music.lyricsLoading ? qsTr("Looking for lyrics…") : Music.lyrics?.instrumental ? qsTr("This one's instrumental") : qsTr("No lyrics for this song")
+                font.pixelSize: 26
+                font.weight: 600
+            }
+
+            TText {
+                width: parent.width
+                visible: !Music.lyricsLoading
+                wrapMode: Text.Wrap
+                text: Music.online ? qsTr("Put a .lrc or .txt file with the same name next to the song, and it shows here.") : qsTr("Put a .lrc or .txt file with the same name next to the song, or turn on looking up details online in Settings.")
+                font.pixelSize: 18
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+            }
+        }
+
+        TText {
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: -36
+            visible: root.tab === "lyrics" && Music.hasLyrics
+            text: qsTr("Lyrics: %1").arg(Music.lyrics?.source === "tags" ? qsTr("from the song's tags") : Music.lyrics?.source ?? "")
+            font.pixelSize: 14
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.45)
+        }
+
+        // Artist
+        Item {
+            y: tabRow.height + 30
+            width: parent.width
+            height: parent.height - y
+            visible: root.tab === "artist"
+
+            ClippingRectangle {
+                id: face
+
+                width: 150
+                height: 150
+                radius: 75
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+
+                Image {
+                    anchors.fill: parent
+                    source: root.artistInfo?.picture ? "file://" + root.artistInfo.picture : ""
+                    sourceSize.width: Math.ceil(150 * root.pixelScale)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+
+                Symbol {
+                    anchors.centerIn: parent
+                    visible: !root.artistInfo?.picture
+                    text: "person"
+                    size: 64
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.5)
+                }
+            }
+
+            Column {
+                x: face.width + 30
+                anchors.verticalCenter: face.verticalCenter
+                width: parent.width - x
+                spacing: 6
+
+                TText {
+                    width: parent.width
+                    text: root.artistName || qsTr("Unknown artist")
+                    elide: Text.ElideRight
+                    font.pixelSize: 40
+                    font.weight: 700
+                }
+
+                TText {
+                    width: parent.width
+                    visible: text !== ""
+                    text: root.artistInfo?.about ?? ""
+                    elide: Text.ElideRight
+                    font.pixelSize: 18
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
+                }
+
+                TText {
+                    text: [root.artistSongs.length === 1 ? qsTr("1 song in your music") : qsTr("%1 songs in your music").arg(root.artistSongs.length), root.artistInfo?.fans ? qsTr("%1 fans on Deezer").arg(Number(root.artistInfo.fans).toLocaleString(Qt.locale(), "f", 0)) : ""].filter(x => x).join(" · ")
+                    font.pixelSize: 16
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.55)
+                }
+
+                // Play their songs
+                Rectangle {
+                    readonly property bool on: root.zone === "side" && root.sideIndex === 0
+
+                    width: playRow.implicitWidth + 36
+                    height: 46
+                    radius: 23
+                    visible: root.artistSongs.length > 0
+                    color: on || playArea.containsMouse ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+
+                    FocusRing {
+                        anchors.fill: parent
+                        radius: height / 2
+                        shown: parent.on
+                    }
+
+                    Row {
+                        id: playRow
+
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Symbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "play_arrow"
+                            fill: 1
+                            size: 24
+                            color: parent.parent.on || playArea.containsMouse ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Play their songs")
+                            font.pixelSize: 17
+                            font.weight: 600
+                            color: parent.parent.on || playArea.containsMouse ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                        }
+                    }
+
+                    MouseArea {
+                        id: playArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Music.play(root.artistSongs, 0)
+                    }
+                }
+            }
+
+            Flickable {
+                id: bio
+
+                y: face.height + 34
+                width: parent.width
+                height: parent.height - y
+                clip: true
+                contentHeight: bioText.implicitHeight + 30
+
+                Behavior on contentY {
+                    NumberAnimation {
+                        duration: 220
+                    }
+                }
+
+                TText {
+                    id: bioText
+
+                    width: parent.width
+                    text: root.artistInfo === null ? (Music.online ? qsTr("Looking them up…") : qsTr("Turn on looking up details online in Settings to see who they are.")) : (root.artistInfo.bio || qsTr("Nothing more is known about them."))
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.3
+                    font.pixelSize: 20
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ right
+    MusicDeck {
+        id: deck
+
+        x: root.tabs.length ? 1000 : (1920 - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -10
+        width: 820
+        pixelScale: root.pixelScale
+        active: root.zone === "deck"
     }
 }
