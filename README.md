@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.6.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.7.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -18,6 +18,14 @@ A plugin for [Caelestia KDE](https://github.com/caelestia-kde/caelestia) that tu
 your TV is on into a full-screen home for the couch. You can use a controller, a keyboard
 or a mouse, and it shows your games, movies, shows and apps.
 
+- **One navigation bar for everything,** icons only: your profile and Search, then
+  Games and Watch, **Home** in a raised circle in the middle, Music and Apps, then
+  Settings and Leave. **LB/RB** (Shift+Tab/Tab) tips sit at either end. It goes at the
+  bottom (default), top, left or right (Settings → Look → Navigation bar). The current
+  tab's icon is filled and wears a pill that stretches across when you switch.
+- **Things grow out of what you pressed:** a page grows out of its card and shrinks back
+  into it, Starting a game grows its picture out of the Play button, tabs slide the way
+  their icon sits on the bar, and the profile you pick flies into the bar.
 - **Wakes up with the TV.** Turn on or plug in your TV and TV mode opens on it, with a
   short wake-up animation. Press **Meta+T+V** (hold Meta, press T, then V) or
   **Meta+Alt+T** to open or close it on the screen you are working on.
@@ -27,9 +35,9 @@ or a mouse, and it shows your games, movies, shows and apps.
   its page says so ("Update available", "Updating 42%") and **Update** brings Steam up
   on the TV, on its Downloads page or the game's own page.
 - **Steam accounts:** if more than one Steam account is signed in on this PC (a main and
-  an alt, say), **Play** asks which one, right in TV mode, instead of Steam's own account
-  picker. Picking the other account closes Steam and opens it again on that account, no
-  password needed. Each profile can play on every account (the default), on one, or on
+  an alt, say), **Play** opens a small card right out of the button asking which one,
+  instead of Steam's own account picker (with one account it just starts). Picking the
+  other account closes Steam and opens it again on that account, no password needed. Each profile can play on every account (the default), on one, or on
   a few you tick (then Play asks which of those).
 - **Watch:** **All**, TV shows, Movies and Continue watching.
   Point it at a folder and it works out the rest: shows, seasons (including "Part 2"
@@ -48,7 +56,9 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **A proper TV player, right inside TV mode** (no second window): built on mpv. Play,
   ±10 s and **previous/next episode** (showing which episode they go to) sit in the
   middle; **Episodes** and **Chapters** on the left; **Subtitles**, **Audio**, **Speed**
-  and **Settings** on the right. Chapters are marked on the seek bar.
+  and **Settings** on the right. Chapters are marked on the seek bar. They are only ever
+  the chapters stored in the video file itself (some releases carry plain "Chapter 01,
+  02 ..." markers: those come from the file too).
   - **Intro skip per show:** set how many seconds to skip (or measure it: press A when
     the intro starts and again when it ends) and a **Skip 1:30** button shows up for
     every episode of that show. **Skip intro** from chapters and **Up next** still work.
@@ -78,7 +88,7 @@ or a mouse, and it shows your games, movies, shows and apps.
     or artist.
   - If another app is playing (Namida, Spotify, a browser ...), the Music tab shows it and
     controls it too. Music pauses when a video or a game starts.
-- **Profiles:** "Who's watching?" from the picture at the top right. The first profile is
+- **Profiles:** "Who's watching?" from your picture on the navigation bar. The first profile is
   you, with your KDE account's name and picture; add more for anyone else who watches.
   Each profile has its own Continue watching and history, and its own Steam account
   choice. TV mode asks who's watching each time it opens, unless you turn on
@@ -88,7 +98,7 @@ or a mouse, and it shows your games, movies, shows and apps.
   works well with a controller. Favorites are shared with the desktop launcher, and
   you can pin apps to Home or hide them on the TV. Apps open full screen on the TV.
 - **Search** across games, movies, shows and apps, and **Settings** you can change from
-  the couch. The on-screen keyboard only shows up when you're on a controller, at the
+  the couch. **Button tips** can be turned off in Settings → Look. The on-screen keyboard only shows up when you're on a controller, at the
   bottom where it covers nothing; with a keyboard you just type.
 - **A file picker like Dolphin, made for the couch:** your Dolphin places, drives with
   their free space, recent folders, back/forward/up and a clickable path, list or grid
@@ -96,8 +106,8 @@ or a mouse, and it shows your games, movies, shows and apps.
   type a path, and the details of what's selected. Every bit of it works with a
   controller.
 - **The clock follows your desktop:** 12-hour with AM/PM or 24-hour, as set in
-  Settings → Language & Region. The controller's battery shows next to it while a
-  controller is connected.
+  Settings → Language & Region (top right). The controller's battery shows next to it
+  while a controller is connected.
 - **Its own logo:** Caelestia's logo with a TV in the badge where the KDE mark usually
   is (drawn over Caelestia's logo, which itself is left untouched).
 - **Overlays own the mouse:** while something is on top (starting a game, a menu, a
@@ -105,7 +115,8 @@ or a mouse, and it shows your games, movies, shows and apps.
 - **Colours that follow the artwork:** the whole screen takes its colours from whatever is
   in focus, using Caelestia's own colour engine.
 - **Made for a controller:** Xbox, PlayStation, Switch and most other pads, with the
-  right button labels. Hold **Home/PS** (or **Esc**) to leave.
+  right button labels. Hold **Home/PS** (or **Esc**) to leave: the key in the corner
+  fills up while you hold it.
 - **Never takes the desktop down:** TV mode runs as its own program, separate from the
   desktop shell. If a game, a video or TV mode itself crashes or overloads, the desktop
   keeps running.
@@ -168,21 +179,24 @@ top right (or Settings → Profiles).
 
 ### Profiles and Steam accounts
 
-Open **Who's watching?** from the picture at the top right. **A** switches profile,
+Open **Who's watching?** from your picture on the navigation bar. **A** switches profile,
 **Y** edits one (name, picture, colour, Steam account), and **Add profile** makes a new
 one. Your own profile always uses your KDE account's name and picture.
 
-**Who's watching?** comes up every time TV mode opens. Turn on **Don't ask again: always
+**Who's watching?** comes up every time TV mode opens, and you have to pick someone:
+**B** doesn't skip it (hold **Home/PS** or **Esc** to leave TV mode instead). Turn on **Don't ask again: always
 start as the profile I pick** there, and the profile you pick next becomes the one TV mode
-starts as. To be asked again, open the picture at the top right and turn it off.
+starts as. To be asked again, open your picture on the navigation bar and turn it off.
 
 **Steam accounts** per profile: *All accounts* (the default; Play asks which when there
 are several), only the accounts you tick (one: always that one; several: Play asks which
 of those), or *Whatever Steam is signed in to*. When you pick an account that isn't the one Steam is on, TV mode closes Steam and
 makes that account the one Steam signs in to, then starts the game. This works for any
 account Steam remembers (signed in once with "Remember me"); the picker marks one that
-would need a password. Steam's account files are backed up next to them
-(`*.tv-mode-backup`) before each switch.
+would need a password. Steam's own "Ask which account to use on startup" is turned off
+when TV mode switches (otherwise Steam would ask again), and if Steam still needs you
+(a password, Steam Guard), its window comes up on the TV. Steam's account files are
+backed up next to them (`*.tv-mode-backup`) before each switch.
 
 ### Adding movies and shows
 
@@ -228,9 +242,9 @@ mouse's back button) to go back, and scroll to move up and down.
 
 | Controller | Keyboard | Does |
 | --- | --- | --- |
-| D-pad / left stick | Arrow keys | Move |
+| D-pad / left stick | Arrow keys | Move (push toward the navigation bar to get to it) |
 | A / ✕ | Enter, Space | Select |
-| B / ○ | Esc, Backspace | Back |
+| B / ○ | Esc, Backspace | Back (on a tab: to the navigation bar, then Home) |
 | Y / △ | I | Details |
 | Start / Options | O, Menu | Options |
 | LB / RB | Shift+Tab / Tab | Switch tabs |

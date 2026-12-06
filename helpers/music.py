@@ -43,7 +43,7 @@ ARTISTS = os.path.join(CACHE, "artists.json")
 LYRICS = os.path.join(CACHE, "lyrics")
 VERSION = 2
 RETRY = 14 * 86400
-UA = {"User-Agent": "CaelestiaTVMode/1.6 (https://github.com/COCONAT10MEN/caelestia-tv-mode)",
+UA = {"User-Agent": "CaelestiaTVMode/1.7 (https://github.com/COCONAT10MEN/caelestia-tv-mode)",
       "Accept-Language": "en-US,en;q=0.9"}
 
 
