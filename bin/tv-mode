@@ -72,7 +72,8 @@ open() {
     local factor
     factor=$(python3 -I "$HERE/helpers/tvscreen.py" factor "$screen" 2>/dev/null) || factor=""
     # libmpv draws through OpenGL.
-    ${factor:+env QT_SCALE_FACTOR="$factor"} TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
+    # (env first: with no factor, the settings below must still be settings, not the command.)
+    env ${factor:+QT_SCALE_FACTOR="$factor"} TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
         QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QSG_RHI_BACKEND=opengl \
         setsid -f "$(qs_bin)" -n -p "$ENTRY" >"$RUNTIME/tv.log" 2>&1 </dev/null
 }
