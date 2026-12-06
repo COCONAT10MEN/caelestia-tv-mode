@@ -350,16 +350,16 @@ TvPage {
             side.push({ id: "chapters", icon: "bookmarks", caption: qsTr("Chapters"), enabled: true });
         side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true, hint: "x" });
         side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1, hint: root.series ? "" : "details" });
-        side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
+        side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded, hint: "view" });
         side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), enabled: true, hint: "back" });
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true, hint: "options" });
         const half = Math.ceil(side.length / 2);
         const out = side.slice(0, half).map(c => Object.assign({ group: "left" }, c));
         if (root.series)
             out.push({ id: "prev", group: "center", icon: "skip_previous", label: root.prevItem ? root.epLabel(root.prevItem) : "", enabled: root.prevItem !== null, hint: "prevTab" });
-        out.push({ id: "back10", group: "center", icon: "replay_10", enabled: root.loaded });
+        out.push({ id: "back10", group: "center", icon: "replay_10", enabled: root.loaded, hint: "prevPage" });
         out.push({ id: "play", group: "center", icon: root.paused ? "play_arrow" : "pause", big: true, enabled: root.loaded });
-        out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded });
+        out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded, hint: "nextPage" });
         if (root.introSkip > 0)
             out.push({ id: "skipN", group: "center", icon: "fast_forward", label: qsTr("Skip %1").arg(Music.time(root.introSkip)), enabled: root.loaded, after: true });
         if (root.series)
@@ -697,6 +697,12 @@ TvPage {
             else
                 root.openMenu("settings");
             break;
+        case "view":
+            if (root.menu === "speed")
+                root.menu = "";
+            else
+                root.openMenu("speed");
+            break;
         case "x":
             if (root.menu === "subs")
                 root.menu = "";
@@ -761,10 +767,14 @@ TvPage {
             root.press("next");
             return true;
         case "prevPage":
-            root.seekBy(-60);
+            root.seekBy(-10);
             return true;
         case "nextPage":
-            root.seekBy(60);
+            root.seekBy(10);
+            return true;
+        case "view":
+            if (root.loaded)
+                root.openMenu("speed");
             return true;
         }
         if (wasHidden) {

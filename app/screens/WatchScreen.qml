@@ -107,8 +107,14 @@ Item {
 
     // Portrait posters five to a row, or landscape backdrops three to a row.
     readonly property bool wideCovers: TvConfig.data.coverStyle === "landscape"
-    readonly property int cols: wideCovers ? 3 : 5
-    readonly property real tileH: wideCovers ? Math.round((grid.cellWidth - 28) * 9 / 16) : 290
+    // Mixed: posters, and the focused one opens out into its landscape picture (the rest
+    // of its row moves along to make room).
+    readonly property bool mixedCovers: TvConfig.data.coverStyle === "mixed"
+    readonly property int cols: wideCovers ? 3 : mixedCovers ? 4 : 5
+    readonly property real tileH: wideCovers ? Math.round((grid.cellWidth - 28) * 9 / 16) : mixedCovers ? 270 : 290
+    readonly property real posterW: Math.round(tileH * 2 / 3)
+    readonly property real wideW: Math.round(tileH * 16 / 9)
+    readonly property int openIndex: root.mixedCovers && root.active && TvState.zone === "content" && !root.menuOpen ? root.index : -1
 
     function nav(a: string): bool {
         const cols = root.cols;
@@ -499,14 +505,51 @@ Item {
             height: grid.cellHeight
             z: on ? 2 : 0
 
+            // Mixed: where this one sits in its row (after the open one: moved along).
+            readonly property int col: index % root.cols
+            readonly property bool open: root.openIndex === index
+            readonly property bool wide: root.wideCovers || (open && !!cell.card?.wideCover)
+            readonly property real shift: {
+                if (!root.mixedCovers)
+                    return 0;
+                const o = root.openIndex;
+                const pushed = o >= 0 && Math.floor(o / root.cols) === Math.floor(index / root.cols) && o < index && !!root.cards[o]?.wideCover;
+                return cell.col * (root.posterW + 28) - cell.col * grid.cellWidth + (pushed ? root.wideW - root.posterW : 0);
+            }
+
             Tile {
                 id: tile
 
-                width: cell.width - 28
+                x: cell.shift
+                width: root.mixedCovers ? (cell.wide ? root.wideW : root.posterW) : cell.width - 28
+                // (Decoded once at the open size: no reload while it grows.)
+                sourceWidth: root.mixedCovers ? root.wideW : width
+                focusScale: root.mixedCovers ? 1 : 1.1
+                radius: root.mixedCovers ? 22 : (width >= 200 ? 24 : 20)
                 height: root.tileH
                 title: cell.card?.title ?? ""
-                cover: (root.wideCovers ? cell.card?.wideCover : cell.card?.cover) ?? ""
-                icon: cell.card && !(root.wideCovers ? cell.card.wideCover : cell.card.cover) ? (cell.card.mediaKind === "show" ? "tv" : "movie") : ""
+                cover: (cell.wide ? cell.card?.wideCover : cell.card?.cover) ?? ""
+                icon: cell.card && !(cell.wide ? cell.card.wideCover : cell.card.cover) ? (cell.card.mediaKind === "show" ? "tv" : "movie") : ""
+
+                // The open tile and the ones it moves along glide together, no bounce,
+                // so the gaps between them never close.
+                Behavior on x {
+                    enabled: root.mixedCovers
+                    NumberAnimation {
+                        duration: 420
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+                    }
+                }
+
+                Behavior on width {
+                    enabled: root.mixedCovers
+                    NumberAnimation {
+                        duration: 420
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+                    }
+                }
                 badge: root.filter === "continue" || root.filter === "all" ? (cell.card?.badge ?? "") : ""
                 progress: cell.card?.progress ?? 0
                 focused: cell.on
@@ -524,7 +567,8 @@ Item {
             }
 
             Column {
-                y: root.tileH + 12 + (cell.on ? 14 : 0)
+                x: tile.x
+                y: root.tileH + 12 + (cell.on && !root.mixedCovers ? 14 : 0)
                 width: tile.width
                 spacing: 2
 

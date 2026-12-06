@@ -79,6 +79,8 @@ TvPage {
 
         sec("profile", qsTr("Profile"));
         action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
+        if (Profiles.steamAccounts.length > 1 || Array.isArray(Profiles.steamAccess(Profiles.active)))
+            r.push({ kind: "choice", id: "steamPick", label: qsTr("Steam account on Play"), value: root.steamPickLabel });
 
         sec("look", qsTr("Look"));
         r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), value: root.navNames[root.navIndex] });
@@ -102,7 +104,8 @@ TvPage {
         action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set. New movies in this folder appear by themselves."), "folder_open", { folderKey: "moviesFolder" });
         if (root.cfg.showsFolder || root.cfg.moviesFolder)
             action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
-        r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: (cfg.coverStyle ?? "portrait") === "landscape" ? qsTr("Landscape") : qsTr("Portrait") });
+        r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: ({ landscape: qsTr("Landscape"), mixed: qsTr("Mixed") })[cfg.coverStyle] ?? qsTr("Portrait"), sub: cfg.coverStyle === "mixed" ? qsTr("Portrait, the focused one landscape") : "" });
+        r.push({ kind: "choice", id: "seasonLayout", label: qsTr("Seasons"), value: cfg.seasonLayout === "stacked" ? qsTr("One under another") : qsTr("Tabs") });
         toggle("episodeNames", qsTr("Episode names"));
         r.push({ kind: "choice", id: "libraryUpdates", label: qsTr("Online changes"), sub: qsTr("New details for stored shows and movies"), value: (cfg.libraryUpdates ?? "ask") === "off" ? qsTr("Off") : qsTr("Let me review them") });
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
@@ -195,12 +198,35 @@ TvPage {
     readonly property var navNames: [qsTr("Bottom"), qsTr("Top"), qsTr("Left"), qsTr("Right")]
     readonly property int navIndex: Math.max(0, navPositions.indexOf(cfg.navPosition ?? "bottom"))
 
+    // The active profile's Steam account on Play: ask every time, or always one.
+    readonly property var steamPicks: ["all"].concat(Profiles.steamAccounts.map(a => a.account))
+    readonly property int steamPickIndex: {
+        const acc = Profiles.steamAccess(Profiles.active);
+        if (acc === "all")
+            return 0;
+        if (Array.isArray(acc) && acc.length === 1)
+            return Math.max(0, root.steamPicks.findIndex(n => n.toLowerCase() === acc[0].toLowerCase()));
+        return -1;
+    }
+    readonly property string steamPickLabel: {
+        if (root.steamPickIndex === 0)
+            return qsTr("Ask every time");
+        if (root.steamPickIndex < 0)
+            return Profiles.steamSummary(Profiles.active);
+        const a = Profiles.steamAccount(root.steamPicks[root.steamPickIndex]);
+        return a ? (a.persona || a.account) : root.steamPicks[root.steamPickIndex];
+    }
+
     function cycle(id: string, step: int): void {
-        const pairs = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "landscape"], libraryUpdates: ["ask", "off"] };
-        if (pairs[id]) {
-            const v = pairs[id];
-            TvConfig.data[id] = v[(v.indexOf(TvConfig.data[id] ?? v[0]) + 1) % 2];
+        const lists = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
+        if (lists[id]) {
+            const v = lists[id];
+            TvConfig.data[id] = v[(Math.max(0, v.indexOf(TvConfig.data[id] ?? v[0])) + step + v.length) % v.length];
             TvConfig.save();
+        } else if (id === "steamPick") {
+            const v = root.steamPicks;
+            const next = v[(Math.max(0, root.steamPickIndex) + step + v.length) % v.length];
+            Profiles.update(Profiles.current, { steam: next === "all" ? "all" : [next] });
         } else if (id === "navPosition") {
             TvConfig.data.navPosition = root.navPositions[(root.navIndex + step + 4) % 4];
             TvConfig.save();
@@ -380,27 +406,13 @@ TvPage {
                 font.weight: 700
             }
 
-            // Back, on the panel's corner.
-            Row {
+            // The basic buttons, on the panel's corner.
+            Hints {
                 anchors.right: parent.right
                 anchors.rightMargin: 52
-                y: 56
-                spacing: 10
-                visible: TvConfig.data.showHints && root.editing === ""
-
-                ButtonGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    button: "back"
-                    filled: false
-                    size: 30
-                }
-
-                TText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Close")
-                    font.pixelSize: 19
-                    color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
-                }
+                y: 60
+                showHome: false
+                hints: root.hints.filter(h => !(h.button === "accept" && h.label === qsTr("Select"))).map(h => h.button === "back" && root.editing === "" ? { button: "back", label: qsTr("Close") } : h)
             }
 
             ListView {

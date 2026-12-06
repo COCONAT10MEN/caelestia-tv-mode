@@ -217,11 +217,20 @@ Item {
             width: root.vertical ? root.thickness : cells.width + 24
             height: root.vertical ? cells.height + 24 : root.thickness
 
-            // The pill, tinted with the picture's colour.
+            Component.onCompleted: Morph.mark("navBar", bar)
+
+            // The pill, tinted with the picture's colour. Your picture's menu grows out of
+            // it: the pill reaches away from the screen's edge to hold it.
             Rectangle {
-                anchors.fill: parent
+                readonly property real reach: Morph.menuExtent
+                readonly property real len: Morph.menuLength
+
+                width: root.vertical ? root.thickness + reach : Math.max(bar.width, len)
+                height: root.vertical ? Math.max(bar.height, len) : root.thickness + reach
+                x: root.vertical ? (root.position === "right" ? bar.width - width : 0) : (bar.width - width) / 2
+                y: root.vertical ? (bar.height - height) / 2 : (root.position === "bottom" ? bar.height - height : 0)
                 radius: root.thickness / 2
-                color: Qt.alpha(Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1)), 0.94)
+                color: Qt.alpha(Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1)), Math.min(1, 0.94 + reach / 300))
                 border.width: 1
                 border.color: Qt.alpha(Colours.palette.m3primary, 0.14)
             }

@@ -27,11 +27,8 @@ Item {
     readonly property var focused: row.currentItem
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
-    readonly property var hints: [
-        { button: "accept", label: qsTr("Select") },
-        { button: "back", label: qsTr("Back") },
-        { button: "options", label: qsTr("Options") }
-    ]
+    // The hero's own buttons say what A and Y do.
+    readonly property var hints: []
 
     // Movies and shows always open their page first (Play is there); Y edits them.
     // Games and apps play straight away; Y shows their details.

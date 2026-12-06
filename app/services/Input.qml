@@ -48,6 +48,7 @@ Singleton {
         case "nextTab": return "Tab";
         case "prevPage": return "PgUp";
         case "nextPage": return "PgDn";
+        case "view": return "S";
         case "homeTap": return "Home";
         default: return button;
         }
@@ -71,6 +72,8 @@ Singleton {
         case "nextTab": return ps ? "R1" : "RB";
         case "prevPage": return ps ? "L2" : "LT";
         case "nextPage": return ps ? "R2" : "RT";
+        // View / Create / Minus.
+        case "view": return sw ? "−" : "⧉";
         default: return button;
         }
     }

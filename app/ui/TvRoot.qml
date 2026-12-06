@@ -225,6 +225,7 @@ FocusScope {
         case Qt.Key_I:
         case Qt.Key_Y: a = "details"; break;
         case Qt.Key_X: a = "x"; break;
+        case Qt.Key_S: a = "view"; break;
         case Qt.Key_Home: a = "homeTap"; break;
         case Qt.Key_PageUp: a = "prevPage"; break;
         case Qt.Key_PageDown: a = "nextPage"; break;
@@ -312,6 +313,11 @@ FocusScope {
     }
 
     // ------------------------------------------------------------------ pages
+
+    // Tips worth showing: B (Back) and a plain "Select" go without saying.
+    function plainHints(list: var): var {
+        return (list ?? []).filter(h => h && h.button !== "back" && !(h.button === "accept" && h.label === qsTr("Select")));
+    }
 
     function openPage(comp: Component, props: var): var {
         const src = Morph.source(pageStack);
@@ -618,6 +624,9 @@ FocusScope {
             TopCorners {
                 width: parent.width
                 onOpenNotifications: root.openNotifications()
+                // The tab's tips, by the bell and the clock.
+                tipsShown: !root.topPage
+                hints: root.plainHints(root.currentScreen?.typing && !Input.usingPad ? [] : (root.currentScreen?.hints ?? []))
             }
 
             NavBar {
@@ -658,10 +667,16 @@ FocusScope {
             onOpen: root.openNotifications()
         }
 
-        // Button tips by the focused item (never in a list at the bottom).
-        FocusHints {
-            allowed: !TvState.booting && !Launcher.starting && (root.topPage ? !(root.topPage.bare ?? false) && !root.topPage.leaving : TvState.zone !== "header")
-            hints: root.topPage ? (root.topPage.typing && !Input.usingPad ? [] : (root.topPage.hints ?? [])) : (root.currentScreen?.hints ?? [])
+        // A full page's tips, bottom right (tabs have theirs by the clock).
+        Hints {
+            anchors.right: parent.right
+            anchors.rightMargin: 96
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 34
+            showHome: false
+            visible: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !root.topPage.leaving
+            // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
+            hints: root.plainHints(root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? []))
         }
     }
 
@@ -1048,7 +1063,8 @@ FocusScope {
     }
 
     function openProfileMenu(): void {
-        root.openPage(quickMenu, { morphFrom: Morph.rectOf("me", pageStack) });
+        // It grows out of the bar itself (drawn by its own pill when a page hides the bar).
+        root.openPage(quickMenu, { morphFrom: Morph.rectOf("navBar", pageStack), barHidden: root.pageCovers });
     }
 
     Timer {

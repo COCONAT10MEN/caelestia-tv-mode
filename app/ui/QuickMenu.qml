@@ -176,320 +176,311 @@ TvPage {
 
     // ------------------------------------------------------------------ the panel
 
+    // The bar's pill grows away from the screen's edge to hold the menu; the bar itself
+    // stays as it is, under your thumb. Over a full page (where the bar is hidden) the
+    // menu draws its own pill in the same place.
+    property bool barHidden: false
     readonly property string side: ["top", "bottom", "left", "right"].indexOf(TvConfig.data.navPosition) >= 0 ? TvConfig.data.navPosition : "bottom"
     readonly property bool growUp: side === "bottom"
     readonly property bool besideBar: side === "left" || side === "right"
-    // The ring round your picture on the bar (where the panel grows from).
-    readonly property var src: {
-        const r = root.morphFrom ?? { x: 960 - 48, y: 1080 - 110, width: 96, height: 96 };
-        return { x: r.x - 6, y: r.y - 6, width: r.width + 12, height: r.height + 12 };
-    }
-    readonly property real ringSize: src.height
-    readonly property real panelW: 560
-    readonly property real listH: column.implicitHeight + 32
-    // Bar at the top or bottom: the panel holds your picture at its end; at a side it
-    // opens next to it.
-    readonly property var dest: {
-        const w = root.panelW;
+    readonly property var bar: root.morphFrom ?? { x: 960 - 280, y: 1080 - 102, width: 560, height: 88 }
+    readonly property real panelW: root.besideBar ? 560 : Math.max(520, root.bar.width)
+    readonly property real listH: column.implicitHeight + header.height + 28
+    // How far the pill reaches out for the menu, and how long it gets along the bar.
+    readonly property real reach: (root.besideBar ? root.panelW : root.listH) * root.shown
+    readonly property real length: root.besideBar ? root.lerp(root.bar.height, Math.max(root.bar.height, root.listH), root.shown) : root.panelW
+    // The menu's own part of the pill (beside the bar, not over it).
+    readonly property var area: {
+        const b = root.bar;
         if (root.besideBar) {
-            const h = root.listH;
-            const y = Math.max(24, Math.min(1080 - h - 24, root.src.y + root.src.height / 2 - h / 2));
-            return { x: root.side === "left" ? root.src.x + root.src.width + 16 : root.src.x - w - 16, y: y, width: w, height: h };
+            const y = b.y + b.height / 2 - root.length / 2;
+            return { x: root.side === "left" ? b.x + b.width : b.x - root.reach, y: y, width: root.reach, height: root.length };
         }
-        const h = root.listH + root.ringSize;
-        const x = root.src.x + root.src.width / 2 - w / 2;
-        return { x: x, y: root.growUp ? root.src.y + root.src.height - h : root.src.y, width: w, height: h };
+        const x = b.x + b.width / 2 - root.panelW / 2;
+        return { x: x, y: root.growUp ? b.y - root.reach : b.y + b.height, width: root.panelW, height: root.reach };
     }
 
     function lerp(a: real, b: real, t: real): real {
         return a + (b - a) * t;
     }
 
-    readonly property color surface: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
-
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.35 * root.shown)
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: root.closed()
-        }
+    Binding {
+        target: Morph
+        property: "menuExtent"
+        value: root.reach
+        when: !root.barHidden
+        restoreMode: Binding.RestoreBindingOrValue
     }
 
+    Binding {
+        target: Morph
+        property: "menuLength"
+        value: root.length
+        when: !root.barHidden
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    readonly property color surface: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
+
+    // A click anywhere else closes it.
+    MouseArea {
+        anchors.fill: parent
+        onClicked: root.closed()
+    }
+
+    // Its own pill when the bar is hidden under a page.
     Rectangle {
+        visible: root.barHidden && root.shown > 0
+        x: root.besideBar ? Math.min(root.area.x, root.bar.x) : root.area.x
+        y: root.besideBar ? root.area.y : Math.min(root.area.y, root.bar.y)
+        width: root.besideBar ? root.area.width + root.bar.width : root.area.width
+        height: root.besideBar ? root.area.height : root.area.height + root.bar.height
+        radius: Math.min(root.bar.height, root.bar.width) / 2
+        color: root.surface
+        opacity: Math.min(1, root.shown * 3)
+    }
+
+    Item {
         id: panel
 
-        // The ring itself, stretched: same colour all the way, the corners stay round.
-        x: root.lerp(root.src.x, root.dest.x, root.shown)
-        y: root.lerp(root.src.y, root.dest.y, root.shown)
-        width: root.lerp(root.src.width, root.dest.width, root.shown)
-        height: root.lerp(root.src.height, root.dest.height, root.shown)
-        radius: Math.min(root.ringSize / 2, width / 2, height / 2)
-        color: root.surface
+        x: root.area.x
+        y: root.area.y
+        width: root.area.width
+        height: root.area.height
         clip: true
 
         MouseArea {
             anchors.fill: parent
         }
 
-        // Your picture, exactly where it is on the bar.
-        Rectangle {
-            visible: !root.besideBar
-            x: root.src.x + 6 - panel.x
-            y: root.src.y + 6 - panel.y
-            width: root.ringSize - 12
-            height: width
-            radius: width / 2
-            color: Colours.palette.m3primary
+        // Laid out where the menu ends up; the growing pill reveals it.
+        Item {
+            id: content
 
-            ProfileAvatar {
-                anchors.centerIn: parent
-                width: parent.width - 12
-                height: width
-                size: width
-                profile: Profiles.active
-            }
-        }
-
-        // Controller battery, beside your picture.
-        Row {
-            visible: Input.pads > 0 && !root.besideBar
-            opacity: Math.max(0, root.shown * 2 - 1)
-            x: 28
-            y: root.growUp ? panel.height - root.ringSize / 2 - height / 2 : root.ringSize / 2 - height / 2
-            spacing: 8
-
-            Symbol {
-                anchors.verticalCenter: parent.verticalCenter
-                text: Input.charging ? "battery_charging_full" : "stadia_controller"
-                size: 26
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
-            }
-
-            TText {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: Input.battery >= 0
-                text: Input.battery + "%"
-                font.pixelSize: 19
-                color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.75)
-            }
-        }
-
-        TText {
-            visible: !root.besideBar
-            opacity: Math.max(0, root.shown * 2 - 1)
-            anchors.right: parent.right
-            anchors.rightMargin: 28
-            y: root.growUp ? panel.height - root.ringSize / 2 - height / 2 : root.ringSize / 2 - height / 2
-            width: Math.min(implicitWidth, root.panelW / 2 - root.ringSize / 2 - 40)
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-            text: Profiles.active.name
-            font.pixelSize: 20
-            font.weight: 600
-            color: Qt.alpha(Colours.palette.m3onSurface, 0.85)
-        }
-
-        Column {
-            id: column
-
-            x: 16
-            y: root.growUp || root.besideBar ? 16 : root.ringSize + 16
-            width: root.panelW - 32
-            spacing: 4
-            // The rows come in once the panel has mostly grown, and go first.
+            x: root.side === "right" ? panel.width - root.panelW : 0
+            y: root.growUp ? panel.height - root.listH : root.besideBar ? panel.height / 2 - root.listH / 2 : 0
+            width: root.panelW
+            height: root.listH
             opacity: Math.max(0, root.shown * 1.8 - 0.8)
             transform: Translate {
-                y: (1 - root.shown) * (root.growUp ? 30 : -30)
+                y: root.besideBar ? 0 : (1 - root.shown) * (root.growUp ? 30 : -30)
+                x: root.besideBar ? (1 - root.shown) * (root.side === "left" ? -30 : 30) : 0
             }
 
-            Repeater {
-                model: root.rows
+            // Whose menu it is.
+            Item {
+                id: header
 
-                Rectangle {
-                    id: row
+                width: parent.width
+                height: 64
 
-                    required property var modelData
-                    required property int index
-                    readonly property bool on: root.index === index
+                TText {
+                    x: 30
+                    y: 22
+                    width: parent.width - 60
+                    elide: Text.ElideRight
+                    text: Profiles.active.name
+                    font.pixelSize: 22
+                    font.weight: 600
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.9)
+                }
+            }
 
-                    width: column.width
-                    height: 72
-                    radius: 36
-                    color: on ? Qt.alpha(Colours.palette.m3primary, 0.16) : "transparent"
+            Column {
+                id: column
 
-                    Component.onCompleted: if (modelData.id === "settings")
-                        Morph.mark("menuSettings", row)
+                x: 16
+                y: header.height
+                width: root.panelW - 32
+                spacing: 4
 
-                    Behavior on color {
-                        CAnim {}
-                    }
+                Repeater {
+                    model: root.rows
 
-                    FocusRing {
-                        anchors.fill: parent
+                    Rectangle {
+                        id: row
+
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: root.index === index
+
+                        width: column.width
+                        height: 72
                         radius: 36
-                        shown: row.on && Input.mode !== "mouse"
-                    }
+                        color: on ? Qt.alpha(Colours.palette.m3primary, 0.16) : "transparent"
 
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: root.index = row.index
-                        onClicked: {
-                            root.index = row.index;
-                            if (row.modelData.id !== "volume")
-                                root.activate(row.modelData.id);
+                        Component.onCompleted: if (modelData.id === "settings")
+                            Morph.mark("menuSettings", row)
+
+                        Behavior on color {
+                            CAnim {}
                         }
-                    }
 
-                    Symbol {
-                        x: 22
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData.icon
-                        fill: row.on ? 1 : 0
-                        size: 28
-                        color: row.on ? Colours.palette.m3primary : Colours.palette.m3onSurface
-                    }
+                        FocusRing {
+                            anchors.fill: parent
+                            radius: 36
+                            shown: row.on && Input.mode !== "mouse"
+                        }
 
-                    TText {
-                        x: 68
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData.label
-                        font.pixelSize: 21
-                        font.weight: row.on ? 600 : 500
-                    }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.index = row.index
+                            onClicked: {
+                                root.index = row.index;
+                                if (row.modelData.id !== "volume")
+                                    root.activate(row.modelData.id);
+                            }
+                        }
 
-                    // The button for the focused row, on the row itself.
-                    ButtonGlyph {
-                        visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs"].indexOf(row.modelData.id) >= 0
-                        anchors.right: parent.right
-                        anchors.rightMargin: row.modelData.id === "notifs" && DesktopNotifs.count > 0 ? 64 : 22
-                        anchors.verticalCenter: parent.verticalCenter
-                        button: "accept"
-                        size: 28
-                    }
+                        Symbol {
+                            x: 22
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.modelData.icon
+                            fill: row.on ? 1 : 0
+                            size: 28
+                            color: row.on ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                        }
 
-                    // Volume: a bar you move with left / right (or click along).
-                    Item {
-                        visible: row.modelData.id === "volume"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 290
-                        height: 40
+                        TText {
+                            x: 68
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.modelData.label
+                            font.pixelSize: 21
+                            font.weight: row.on ? 600 : 500
+                        }
 
+                        // The button for the focused row, on the row itself.
                         ButtonGlyph {
-                            id: volLeft
-
+                            visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs"].indexOf(row.modelData.id) >= 0
+                            anchors.right: parent.right
+                            anchors.rightMargin: row.modelData.id === "notifs" && DesktopNotifs.count > 0 ? 64 : 22
                             anchors.verticalCenter: parent.verticalCenter
-                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
-                            button: "left"
-                            filled: false
-                            size: 26
+                            button: "accept"
+                            size: 28
                         }
 
-                        Rectangle {
-                            id: track
-
+                        // Volume: a bar you move with left / right (or click along).
+                        Item {
+                            visible: row.modelData.id === "volume"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 18
                             anchors.verticalCenter: parent.verticalCenter
-                            x: 38
-                            width: parent.width - 38 - 82
-                            height: 12
-                            radius: 6
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.15)
+                            width: 290
+                            height: 40
+
+                            ButtonGlyph {
+                                id: volLeft
+
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                                button: "left"
+                                filled: false
+                                size: 26
+                            }
 
                             Rectangle {
-                                width: Math.max(height, parent.width * Math.min(1, (root.vol.volume ?? 0) / 100))
-                                height: parent.height
-                                radius: 6
-                                color: root.vol.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Colours.palette.m3primary
+                                id: track
 
-                                Behavior on width {
-                                    Anim {}
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 38
+                                width: parent.width - 38 - 82
+                                height: 12
+                                radius: 6
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.15)
+
+                                Rectangle {
+                                    width: Math.max(height, parent.width * Math.min(1, (root.vol.volume ?? 0) / 100))
+                                    height: parent.height
+                                    radius: 6
+                                    color: root.vol.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Colours.palette.m3primary
+
+                                    Behavior on width {
+                                        Anim {}
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -12
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => root.volume("=" + Math.round(Math.max(0, Math.min(1, (mouse.x - 12) / track.width)) * 20) * 5)
                                 }
                             }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -12
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: mouse => root.volume("=" + Math.round(Math.max(0, Math.min(1, (mouse.x - 12) / track.width)) * 20) * 5)
+                            ButtonGlyph {
+                                x: track.x + track.width + 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                                button: "right"
+                                filled: false
+                                size: 26
+                            }
+
+                            TText {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.vol.muted ? "—" : (root.vol.volume ?? 0)
+                                font.pixelSize: 19
+                                font.weight: 600
                             }
                         }
 
-                        ButtonGlyph {
-                            x: track.x + track.width + 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
-                            button: "right"
-                            filled: false
-                            size: 26
-                        }
-
-                        TText {
+                        // Sound: which output.
+                        Row {
+                            visible: row.modelData.id === "output"
                             anchors.right: parent.right
+                            anchors.rightMargin: 16
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.vol.muted ? "—" : (root.vol.volume ?? 0)
-                            font.pixelSize: 19
-                            font.weight: 600
-                        }
-                    }
+                            spacing: 6
 
-                    // Sound: which output.
-                    Row {
-                        visible: row.modelData.id === "output"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                            ButtonGlyph {
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                                button: "left"
+                                filled: false
+                                size: 26
+                            }
 
-                        ButtonGlyph {
-                            anchors.verticalCenter: parent.verticalCenter
-                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
-                            button: "left"
-                            filled: false
-                            size: 26
-                        }
+                            TText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, 220)
+                                elide: Text.ElideRight
+                                text: root.outputs[root.outputIndex]?.label ?? ""
+                                font.pixelSize: 19
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                            }
 
-                        TText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, 220)
-                            elide: Text.ElideRight
-                            text: root.outputs[root.outputIndex]?.label ?? ""
-                            font.pixelSize: 19
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                            ButtonGlyph {
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                                button: "right"
+                                filled: false
+                                size: 26
+                            }
                         }
 
-                        ButtonGlyph {
+                        // Notifications: how many.
+                        Rectangle {
+                            visible: row.modelData.id === "notifs" && DesktopNotifs.count > 0
+                            anchors.right: parent.right
+                            anchors.rightMargin: 22
                             anchors.verticalCenter: parent.verticalCenter
-                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
-                            button: "right"
-                            filled: false
-                            size: 26
-                        }
-                    }
+                            width: Math.max(32, n.implicitWidth + 16)
+                            height: 32
+                            radius: 16
+                            color: Colours.palette.m3primary
 
-                    // Notifications: how many.
-                    Rectangle {
-                        visible: row.modelData.id === "notifs" && DesktopNotifs.count > 0
-                        anchors.right: parent.right
-                        anchors.rightMargin: 22
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(32, n.implicitWidth + 16)
-                        height: 32
-                        radius: 16
-                        color: Colours.palette.m3primary
+                            TText {
+                                id: n
 
-                        TText {
-                            id: n
-
-                            anchors.centerIn: parent
-                            text: DesktopNotifs.count
-                            font.pixelSize: 16
-                            font.weight: 600
-                            color: Colours.palette.m3onPrimary
+                                anchors.centerIn: parent
+                                text: DesktopNotifs.count
+                                font.pixelSize: 16
+                                font.weight: 600
+                                color: Colours.palette.m3onPrimary
+                            }
                         }
                     }
                 }

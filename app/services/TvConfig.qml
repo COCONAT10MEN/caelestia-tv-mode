@@ -55,8 +55,12 @@ Singleton {
             property string navStops: "all"
             // The bar shows when the mouse reaches the "edges" (top or bottom) or "bar" side only.
             property string navMouse: "edges"
-            // Movie and show covers: "portrait" posters or "landscape" backdrops (both online art).
+            // Movie and show covers: "portrait" posters, "landscape" backdrops, or "mixed" (posters, the focused one a backdrop).
             property string coverStyle: "portrait"
+            // Show page: "tabs" (one season at a time) or "stacked" (each season's row under the last).
+            property string seasonLayout: "tabs"
+            // Mini player: the words over the cover (pressing the cover turns them off).
+            property bool deckLyrics: true
             property bool episodeNames: true
             // Online changes to stored shows/movies: "ask" (review them) or "off".
             property string libraryUpdates: "ask"

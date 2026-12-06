@@ -71,15 +71,37 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.tipsShown
             hints: root.hints
+            showHome: false
         }
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.tipsShown && TvConfig.data.showHints
+            visible: root.tipsShown && TvConfig.data.showHints && root.hints.length > 0
             width: 2
             height: 26
             radius: 1
             color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+        }
+
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            // The controller: its battery when one is connected, crossed out when none is.
+            spacing: 8
+
+            Symbol {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Input.pads === 0 ? "videogame_asset_off" : Input.charging ? "battery_charging_full" : "stadia_controller"
+                size: 28
+                weight: 400
+                color: Qt.alpha(Colours.palette.m3onSurface, Input.pads > 0 ? 0.8 : 0.4)
+            }
+
+            TText {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Input.pads > 0 && Input.battery >= 0
+                text: Input.battery + "%"
+                color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.8)
+            }
         }
 
         // The desktop's notifications: a bell with how many are waiting.
@@ -124,27 +146,6 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.openNotifications()
-            }
-        }
-
-        Row {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: Input.pads > 0
-            spacing: 8
-
-            Symbol {
-                anchors.verticalCenter: parent.verticalCenter
-                text: Input.charging ? "battery_charging_full" : "stadia_controller"
-                size: 28
-                weight: 400
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
-            }
-
-            TText {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: Input.battery >= 0
-                text: Input.battery + "%"
-                color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.8)
             }
         }
 

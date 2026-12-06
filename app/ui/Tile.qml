@@ -22,6 +22,8 @@ Item {
     property string addIcon: "add"
     property real radius: width >= 200 ? 24 : 20
     property real pixelScale: 1
+    // How wide the cover is decoded (a tile that changes width keeps one size).
+    property real sourceWidth: width
 
     signal clicked
     signal hovered
@@ -36,7 +38,9 @@ Item {
     }
 
     z: focused ? 2 : 0
-    scale: focused ? 1.1 : 1
+    // How much a focused tile grows (Watch's mixed covers open out instead).
+    property real focusScale: 1.1
+    scale: focused ? focusScale : 1
 
     Behavior on scale {
         Anim {
@@ -100,7 +104,7 @@ Item {
             asynchronous: true
             smooth: true
             mipmap: true
-            sourceSize.width: Math.round(root.width * 1.1 * root.pixelScale)
+            sourceSize.width: Math.round(root.sourceWidth * 1.1 * root.pixelScale)
             opacity: status === Image.Ready ? 1 : 0
 
             Behavior on opacity {

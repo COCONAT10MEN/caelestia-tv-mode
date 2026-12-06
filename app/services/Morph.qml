@@ -21,6 +21,10 @@ Singleton {
     // the tabs settling, so it reads as one motion.
     readonly property int arriveMs: 720
     readonly property var arriveCurve: [0.2, 0, 0, 1, 1, 1]
+    // Your picture's menu grows out of the navigation bar: how far the bar's pill reaches
+    // away from the screen's edge for it, and how long it is along the bar meanwhile.
+    property real menuExtent: 0
+    property real menuLength: 0
 
     function track(r: Item): void {
         root.ring = r;

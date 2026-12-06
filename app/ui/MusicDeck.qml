@@ -33,32 +33,36 @@ Item {
     readonly property var now: Music.now
     readonly property bool ours: now?.ours ?? false
     readonly property var shown: now ?? preview
-    readonly property real coverSize: compact ? 260 : 460
+    readonly property real coverSize: compact ? 390 : 460
 
     // The everyday ones always in view: previous, play / pause, next, loop, heart.
+    // Loop · previous · play · next · heart: play in the middle.
     readonly property var controls: [
+        { id: "repeat", icon: Music.repeat === "one" ? "repeat_one" : "repeat", shown: root.ours, on: Music.repeat !== "off", tip: Music.repeat === "one" ? qsTr("Repeat song") : qsTr("Repeat") },
         { id: "prev", icon: "skip_previous", shown: root.now?.canPrev ?? false, tip: qsTr("Previous") },
         { id: "toggle", icon: root.now?.playing ? "pause" : "play_arrow", shown: root.now !== null, big: true, hint: root.compact ? "details" : "" },
         { id: "next", icon: "skip_next", shown: root.now?.canNext ?? false, tip: qsTr("Next") },
-        { id: "repeat", icon: Music.repeat === "one" ? "repeat_one" : "repeat", shown: root.ours, on: Music.repeat !== "off", tip: Music.repeat === "one" ? qsTr("Repeat song") : qsTr("Repeat") },
         { id: "like", icon: "favorite", shown: root.ours, on: Music.isLiked(Music.track), heart: true, hint: "x" }
     ].filter(c => c.shown)
 
     readonly property var extras: [
-        { id: "playlist", icon: "queue_music", caption: Music.collectionName, shown: root.compact && Music.tracks.length > 0 },
-        { id: "shuffle", icon: "shuffle", on: Music.shuffle, caption: qsTr("Shuffle"), shown: root.ours },
-        { id: "lyrics", icon: "lyrics", caption: qsTr("Lyrics"), shown: root.compact && root.ours, dim: !Music.hasLyrics },
+        { id: "shuffle", icon: "shuffle", on: Music.shuffle, caption: qsTr("Shuffle"), shown: root.ours && !root.compact },
         { id: "volDown", icon: Music.volume === 0 ? "volume_off" : "volume_down", caption: qsTr("%1%").arg(Music.volume), shown: root.ours && !root.compact, pair: true },
         { id: "volUp", icon: "volume_up", caption: qsTr("Louder"), shown: root.ours && !root.compact, pair: true },
-        { id: "sleep", icon: "bedtime", on: Music.sleepMode !== 0, caption: Music.sleepMode === 0 ? qsTr("Sleep") : Music.sleepLabel, shown: root.ours && !root.compact },
-        { id: "open", icon: "open_in_full", caption: qsTr("Full screen"), shown: root.compact && root.now !== null }
+        { id: "sleep", icon: "bedtime", on: Music.sleepMode !== 0, caption: Music.sleepMode === 0 ? qsTr("Sleep") : Music.sleepLabel, shown: root.ours && !root.compact }
     ].filter(c => c.shown)
 
-    readonly property var rows: (root.now?.length > 0 && root.now?.canSeek ? ["seek"] : []).concat(root.controls.length ? ["controls"] : []).concat(root.extras.length ? ["extras"] : [])
+    // Mini player: the cover itself is a stop; pressing it swaps the words over it for
+    // the plain cover and back (remembered).
+    readonly property bool coverStop: root.compact && root.ours && Music.hasLyrics
+    readonly property bool lyricsOn: TvConfig.data.deckLyrics ?? true
+    readonly property var rows: (root.coverStop ? ["cover"] : []).concat(root.now?.length > 0 && root.now?.canSeek ? ["seek"] : []).concat(root.controls.length ? ["controls"] : []).concat(root.extras.length ? ["extras"] : [])
     readonly property string focusedId: root.row === "controls" ? (root.controls[root.col]?.id ?? "") : root.row === "extras" ? (root.extras[root.col]?.id ?? "") : root.row
 
     readonly property var hints: {
         const h = [];
+        if (root.row === "cover")
+            h.push({ button: "accept", label: root.lyricsOn ? qsTr("Hide lyrics") : qsTr("Show lyrics") });
         if (root.row === "seek")
             h.push({ button: "left", label: qsTr("−10 s") }, { button: "right", label: qsTr("+10 s") });
         // (X likes: its badge is on the heart.)
@@ -77,8 +81,16 @@ Item {
     onExtrasChanged: if (row === "extras" && col >= extras.length) col = Math.max(0, extras.length - 1)
     onRowsChanged: if (rows.length && !rows.includes(row)) enter()
 
+    function toggleLyrics(): void {
+        TvConfig.data.deckLyrics = !root.lyricsOn;
+        TvConfig.save();
+    }
+
     function run(id: string): void {
         switch (id) {
+        case "cover":
+            root.toggleLyrics();
+            break;
         case "toggle":
             Music.toggle();
             root.togglePressed();
@@ -154,7 +166,9 @@ Item {
                 // Keep roughly the same place across rows.
                 const fromList = from === "controls" ? root.controls : root.extras;
                 const toList = root.row === "controls" ? root.controls : root.extras;
-                if (root.row !== "seek" && from !== "seek")
+                if (root.row === "cover" || from === "cover")
+                    root.col = root.row === "controls" ? Math.max(0, root.controls.findIndex(c => c.id === "toggle")) : 0;
+                else if (root.row !== "seek" && from !== "seek")
                     root.col = Math.round(root.col / Math.max(1, fromList.length - 1) * (toList.length - 1)) || 0;
                 else if (root.row === "controls")
                     root.col = Math.max(0, root.controls.findIndex(c => c.id === "toggle"));
@@ -165,6 +179,8 @@ Item {
         case "accept":
             if (root.row === "seek")
                 Music.toggle();
+            else if (root.row === "cover")
+                root.toggleLyrics();
             else
                 root.run(list[root.col]?.id ?? "");
             return true;
@@ -227,7 +243,7 @@ Item {
 
                     readonly property var lines: Music.lyrics?.synced ?? []
                     readonly property int at: Music.lyricLine
-                    readonly property bool on: root.compact && root.ours && lines.length > 0 && at >= 0
+                    readonly property bool on: root.compact && root.ours && root.lyricsOn && lines.length > 0 && at >= 0
 
                     anchors.fill: parent
                     opacity: on ? 1 : 0
@@ -260,6 +276,12 @@ Item {
                         saturation: 0.2
                     }
 
+                    // Light covers too: the words always sit on a dark glass.
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Qt.rgba(0, 0, 0, 0.38)
+                    }
+
                     // The line being sung in the middle, its neighbours faint; each new
                     // line glides up into place.
                     Item {
@@ -284,7 +306,7 @@ Item {
 
                             target: glide
                             property: "shift"
-                            from: 46
+                            from: 60
                             to: 0
                             duration: 560
                             easing.type: Easing.BezierSpline
@@ -298,13 +320,13 @@ Item {
                                 required property int modelData
 
                                 width: glide.width
-                                y: glide.height / 2 - height / 2 + modelData * 62 + glide.shift
+                                y: glide.height / 2 - height / 2 + modelData * 84 + glide.shift
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
                                 text: sung.lines[sung.at + modelData]?.[1] ?? ""
-                                font.pixelSize: modelData === 0 ? 22 : 17
+                                font.pixelSize: modelData === 0 ? 27 : 20
                                 font.weight: modelData === 0 ? 700 : 500
                                 color: "white"
                                 opacity: modelData === 0 ? 1 - glide.shift / 92 : 0.42
@@ -313,6 +335,21 @@ Item {
                         }
                     }
                 }
+            }
+
+            // The cover is a stop of its own on the mini player: words on or off.
+            FocusRing {
+                anchors.fill: art
+                radius: art.radius + 7
+                gap: 3
+                shown: root.active && root.row === "cover"
+            }
+
+            MouseArea {
+                anchors.fill: art
+                enabled: root.coverStop
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleLyrics()
             }
         }
 

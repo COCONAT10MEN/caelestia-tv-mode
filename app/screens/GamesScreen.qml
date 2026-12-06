@@ -71,12 +71,8 @@ Item {
         { id: "source", type: "chip", label: root.sourceText + " ▾", selected: root.source !== "" }
     ]
 
-    readonly property var hints: [
-        { button: "accept", label: root.focused ? root.focused.cta : qsTr("Select") },
-        { button: "details", label: root.focused?.secondary?.label ?? qsTr("Details") },
-        { button: "options", label: qsTr("Options") },
-        { button: "back", label: qsTr("Back") }
-    ]
+    // The hero's own buttons say what A and Y do.
+    readonly property var hints: []
 
     function headerAction(id: string): void {
         if (id === "source") {

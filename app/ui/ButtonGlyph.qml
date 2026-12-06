@@ -23,6 +23,8 @@ Rectangle {
             "□": "square",
             "△": "change_history",
             "≡": "menu",
+            "⧉": "filter_none",
+            "−": "remove",
             "◀": "arrow_left",
             "▶": "arrow_right",
             "←": "arrow_back",
@@ -33,7 +35,9 @@ Rectangle {
     readonly property color ink: root.filled ? root.onTint : root.tint
 
     // Key caps grow to fit the key's name ("Enter", "PgDn").
-    width: keycap && icon === "" ? Math.max(size, Math.ceil(ink.tightBoundingRect.width + size * 0.62)) : size
+    // A one-letter cap is as wide as it is tall, give or take the pixel that lets a thin
+    // letter ("I") sit dead centre: the room either side of its ink comes out equal.
+    width: keycap && icon === "" ? (glyph.length === 1 ? size + ((size - Math.round(ink.tightBoundingRect.width)) % 2 + 2) % 2 : Math.max(size, Math.ceil(ink.tightBoundingRect.width + size * 0.62))) : size
     height: size
     radius: keycap ? Math.round(size * 0.26) : size / 2
     color: filled ? tint : "transparent"
@@ -56,13 +60,21 @@ Rectangle {
         text: letter.text
     }
 
+    TextMetrics {
+        id: caps
+
+        font: letter.font
+        text: "H"
+    }
+
     TText {
         id: letter
 
         visible: root.icon === ""
         // Put the middle of the letter's ink on the middle of the circle.
         x: Math.round((root.width - ink.tightBoundingRect.width) / 2 - ink.tightBoundingRect.x)
-        y: Math.round(root.height / 2 - (ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2) - letter.baselineOffset)
+        // Up and down by the capitals' height, so "Pg" sits like "Tab" (the tails hang).
+        y: Math.round(root.height / 2 - (caps.tightBoundingRect.y + caps.tightBoundingRect.height / 2) - letter.baselineOffset)
         elide: Text.ElideNone
         text: root.glyph
         font.pixelSize: Math.round(root.size * (text.length > 2 ? 0.4 : text.length > 1 ? 0.42 : 0.52))

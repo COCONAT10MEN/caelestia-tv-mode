@@ -22,9 +22,7 @@ TvPage {
     backLabel: ""
     selfAnimated: true
     outDuration: 380
-    hints: [
-        { button: "details", label: qsTr("Always use") }
-    ]
+    hints: []
 
     // ------------------------------------------------------------------ the morph
     // t: 0 the Play button as it is, 1 grown to hold the accounts.
@@ -152,6 +150,43 @@ TvPage {
             anchors.fill: parent
             radius: height / 2 + 4
             shown: !root.leaving
+        }
+
+        // Y: always play as the focused account (Settings can make it ask again).
+        Rectangle {
+            visible: TvConfig.data.showHints && root.t > 0.6
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            y: parent.height - height / 2
+            z: 3
+            width: alwaysRow.implicitWidth + 20
+            height: 34
+            radius: 17
+            color: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.12))
+            border.width: 2
+            border.color: Colours.palette.m3primary
+
+            Row {
+                id: alwaysRow
+
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 7
+
+                ButtonGlyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    button: "details"
+                    filled: false
+                    size: 22
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Always use")
+                    font.pixelSize: 15
+                    font.weight: 500
+                }
+            }
         }
 
         // "A  Play", exactly where the button has it.

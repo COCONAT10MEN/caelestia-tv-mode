@@ -29,6 +29,20 @@ TvPage {
     signal edit(var show)
 
     readonly property var eps: seasons[season]?.episodes ?? []
+    // Settings: one season at a time behind tabs, or every season's row under the last.
+    readonly property bool stacked: TvConfig.data.seasonLayout === "stacked" && seasons.length > 1
+    readonly property real rowH: 350
+    // Stacked: the page moves up to keep the focused season's row in view.
+    // (Never past the last row sitting at the bottom.)
+    property real scrollY: root.stacked && root.zone === 2 && root.season > 0 ? Math.max(0, Math.min(616 + root.season * root.rowH - 330, 616 + root.seasons.length * root.rowH - 1010)) : 0
+
+    Behavior on scrollY {
+        NumberAnimation {
+            duration: 460
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+        }
+    }
     readonly property var buttons: [
         { id: "resume", label: live?.cta ?? qsTr("Play"), primary: true },
         { id: "add", label: qsTr("Add episodes"), icon: "add" },
@@ -86,10 +100,20 @@ TvPage {
     function nav(a: string): bool {
         switch (a) {
         case "up":
-            root.zone = Math.max(0, root.zone - 1);
+            if (root.stacked && root.zone === 2 && root.season > 0) {
+                root.season--;
+                root.episode = Math.min(root.episode, Math.max(0, root.eps.length - 1));
+            } else
+                root.zone = root.stacked && root.zone === 2 ? 0 : Math.max(0, root.zone - 1);
             return true;
         case "down":
-            root.zone = Math.min(2, root.zone + 1);
+            if (root.stacked && root.zone === 2) {
+                if (root.season >= root.seasons.length - 1)
+                    return true;
+                root.season++;
+                root.episode = Math.min(root.episode, Math.max(0, root.eps.length - 1));
+            } else
+                root.zone = root.stacked ? 2 : Math.min(2, root.zone + 1);
             return true;
         case "left":
             if (root.zone === 0)
@@ -141,9 +165,10 @@ TvPage {
 
     Column {
         x: 96
-        y: 150
+        y: 150 - root.scrollY
         width: 900
         spacing: 18
+        opacity: 1 - Math.min(1, root.scrollY / 180)
 
         Row {
             spacing: 10
@@ -222,6 +247,7 @@ TvPage {
         x: 96
         y: 616
         spacing: 10
+        visible: !root.stacked
 
         Repeater {
             model: root.seasons
@@ -271,190 +297,243 @@ TvPage {
         }
     }
 
-    // Episodes
-    ListView {
-        id: epList
+    // Episodes: the chosen season's row, or (stacked) every season's row under its name.
+    Repeater {
+        model: root.stacked ? root.seasons.length : 1
 
-        y: 616 + 50 + 24
-        width: 1920
-        height: 1080 - y
-        orientation: ListView.Horizontal
-        spacing: 28
-        leftMargin: 96
-        rightMargin: 96
-        topMargin: 14
-        clip: false
-        interactive: false
-        currentIndex: root.episode
-        highlightRangeMode: ListView.ApplyRange
-        preferredHighlightBegin: 96
-        preferredHighlightEnd: width - 96
-        highlightMoveDuration: 380
-        model: root.eps
+        Item {
+            id: block
 
-        delegate: Item {
-            id: ep
-
-            required property var modelData
             required property int index
-            readonly property bool on: root.zone === 2 && root.episode === index
-            readonly property real progress: {
-                const _ = History.items;
-                return History.progress(modelData.id);
+            readonly property int si: root.stacked ? index : root.season
+            readonly property var list: root.seasons[si]?.episodes ?? []
+
+            y: (root.stacked ? 616 + index * root.rowH : 616 + 50 + 24) - root.scrollY
+            width: 1920
+            height: epList.y + epList.height
+            // Rows that pass the top (under "Back") fade away.
+            opacity: y < 110 ? 0 : !root.stacked || root.zone !== 2 || root.season === index ? 1 : 0.55
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 240
+                }
             }
-            readonly property bool watched: {
-                const _ = History.items;
-                return History.get(modelData.id)?.watched === true;
+
+            TText {
+                x: 96
+                visible: root.stacked
+                text: root.seasons[block.si]?.name || qsTr("Season %1").arg(root.seasons[block.si]?.number ?? block.si + 1)
+                font.pixelSize: 24
+                font.weight: 700
             }
 
-            width: 340
-            height: 191 + 80
-            z: on ? 2 : 0
+            ListView {
+                id: epList
 
-            Item {
-                id: thumbBox
+                y: root.stacked ? 48 : 0
+                width: 1920
+                height: 191 + 80 + 40
+                orientation: ListView.Horizontal
+                spacing: 28
+                leftMargin: 96
+                rightMargin: 96
+                topMargin: 14
+                clip: false
+                interactive: false
+                currentIndex: 0
+                highlightRangeMode: ListView.ApplyRange
+                preferredHighlightBegin: 96
+                preferredHighlightEnd: width - 96
+                highlightMoveDuration: 380
+                model: block.list
 
-                width: 340
-                height: 191
-                scale: ep.on ? 1.06 : 1
-                transformOrigin: Item.Bottom
+                // Each row keeps its own place; it follows the focus only while focused.
+                Connections {
+                    target: root
 
-                Behavior on scale {
-                    Anim {
-                        type: Anim.FastSpatial
+                    function onEpisodeChanged(): void {
+                        if (root.season === block.si)
+                            epList.currentIndex = root.episode;
+                    }
+
+                    function onSeasonChanged(): void {
+                        if (root.season === block.si)
+                            epList.currentIndex = root.episode;
                     }
                 }
 
-                RectangularShadow {
-                    anchors.fill: parent
-                    radius: 20
-                    offset.y: ep.on ? 20 : 8
-                    blur: ep.on ? 44 : 24
-                    color: Qt.rgba(0, 0, 0, ep.on ? 0.6 : 0.4)
-                }
+                Component.onCompleted: if (root.season === block.si) currentIndex = root.episode
 
-                ClippingRectangle {
-                    anchors.fill: parent
-                    radius: 20
-                    color: "#1a1418"
+                delegate: Item {
+                    id: ep
 
-                    Image {
-                        anchors.fill: parent
-                        source: ep.modelData.thumb ? (ep.modelData.thumb.startsWith("/") ? "file://" + ep.modelData.thumb : ep.modelData.thumb) : ""
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize.width: Math.ceil(340 * 1.06 * root.pixelScale)
-                        asynchronous: true
+                    required property var modelData
+                    required property int index
+                    readonly property bool on: root.zone === 2 && root.season === block.si && root.episode === index
+                    readonly property real progress: {
+                        const _ = History.items;
+                        return History.progress(modelData.id);
+                    }
+                    readonly property bool watched: {
+                        const _ = History.items;
+                        return History.get(modelData.id)?.watched === true;
                     }
 
-                    Rectangle {
-                        x: 12
-                        y: 12
-                        width: srcText.implicitWidth + 18
-                        height: srcText.implicitHeight + 10
-                        radius: height / 2
-                        color: Qt.rgba(0, 0, 0, 0.5)
+                    width: 340
+                    height: 191 + 80
+                    z: on ? 2 : 0
 
-                        TText {
-                            id: srcText
+                    Item {
+                        id: thumbBox
 
-                            anchors.centerIn: parent
-                            text: ep.modelData.source === "link" ? qsTr("STREAM") : qsTr("LOCAL")
-                            font.pixelSize: 11
-                            font.weight: 700
-                            font.letterSpacing: 1.3
+                        width: 340
+                        height: 191
+                        scale: ep.on ? 1.06 : 1
+                        transformOrigin: Item.Bottom
+
+                        Behavior on scale {
+                            Anim {
+                                type: Anim.FastSpatial
+                            }
+                        }
+
+                        RectangularShadow {
+                            anchors.fill: parent
+                            radius: 20
+                            offset.y: ep.on ? 20 : 8
+                            blur: ep.on ? 44 : 24
+                            color: Qt.rgba(0, 0, 0, ep.on ? 0.6 : 0.4)
+                        }
+
+                        ClippingRectangle {
+                            anchors.fill: parent
+                            radius: 20
+                            color: "#1a1418"
+
+                            Image {
+                                anchors.fill: parent
+                                source: ep.modelData.thumb ? (ep.modelData.thumb.startsWith("/") ? "file://" + ep.modelData.thumb : ep.modelData.thumb) : ""
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize.width: Math.ceil(340 * 1.06 * root.pixelScale)
+                                asynchronous: true
+                            }
+
+                            Rectangle {
+                                x: 12
+                                y: 12
+                                width: srcText.implicitWidth + 18
+                                height: srcText.implicitHeight + 10
+                                radius: height / 2
+                                color: Qt.rgba(0, 0, 0, 0.5)
+
+                                TText {
+                                    id: srcText
+
+                                    anchors.centerIn: parent
+                                    text: ep.modelData.source === "link" ? qsTr("STREAM") : qsTr("LOCAL")
+                                    font.pixelSize: 11
+                                    font.weight: 700
+                                    font.letterSpacing: 1.3
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: 12
+                                anchors.bottomMargin: 14
+                                visible: lenText.text !== ""
+                                width: lenText.implicitWidth + 18
+                                height: lenText.implicitHeight + 8
+                                radius: 8
+                                color: Qt.rgba(0, 0, 0, 0.55)
+
+                                TText {
+                                    id: lenText
+
+                                    anchors.centerIn: parent
+                                    text: ep.watched ? "✓ " + Media.len(ep.modelData.runtime) : Media.len(ep.modelData.runtime)
+                                    font.pixelSize: 14
+                                    font.weight: 600
+                                }
+                            }
+
+                            // Watched so far: a flat, still line with round ends.
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: 14
+                                height: 6
+                                radius: 3
+                                visible: ep.progress > 0
+                                color: Qt.rgba(1, 1, 1, 0.3)
+
+                                Rectangle {
+                                    width: Math.max(parent.height, parent.width * ep.progress)
+                                    height: parent.height
+                                    radius: 3
+                                    color: Colours.palette.m3primary
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            radius: 24
+                            color: "transparent"
+                            border.width: 4
+                            border.color: Colours.palette.m3onSurface
+                            opacity: ep.on ? 1 : 0
+
+                            Behavior on opacity {
+                                NumberAnimation {
+                                    duration: 160
+                                }
+                            }
                         }
                     }
 
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 12
-                        anchors.bottomMargin: 14
-                        visible: lenText.text !== ""
-                        width: lenText.implicitWidth + 18
-                        height: lenText.implicitHeight + 8
-                        radius: 8
-                        color: Qt.rgba(0, 0, 0, 0.55)
+                    Column {
+                        y: 191 + 14
+                        width: 340
+                        spacing: 4
 
                         TText {
-                            id: lenText
+                            text: qsTr("EPISODE %1").arg(ep.modelData.number)
+                            font.pixelSize: 15
+                            font.weight: 600
+                            font.letterSpacing: 1.2
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
+                        }
 
-                            anchors.centerIn: parent
-                            text: ep.watched ? "✓ " + Media.len(ep.modelData.runtime) : Media.len(ep.modelData.runtime)
-                            font.pixelSize: 14
+                        TText {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            visible: TvConfig.data.episodeNames
+                            text: ep.modelData.title
+                            font.pixelSize: 21
                             font.weight: 600
                         }
                     }
 
-                    // Watched so far: a flat, still line with round ends.
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 14
-                        height: 6
-                        radius: 3
-                        visible: ep.progress > 0
-                        color: Qt.rgba(1, 1, 1, 0.3)
-
-                        Rectangle {
-                            width: Math.max(parent.height, parent.width * ep.progress)
-                            height: parent.height
-                            radius: 3
-                            color: Colours.palette.m3primary
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: {
+                            root.zone = 2;
+                            root.season = block.si;
+                            root.episode = ep.index;
+                        }
+                        onClicked: {
+                            root.season = block.si;
+                            root.playEpisode(ep.modelData, false);
                         }
                     }
                 }
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    radius: 24
-                    color: "transparent"
-                    border.width: 4
-                    border.color: Colours.palette.m3onSurface
-                    opacity: ep.on ? 1 : 0
-
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: 160
-                        }
-                    }
-                }
-            }
-
-            Column {
-                y: 191 + 14
-                width: 340
-                spacing: 4
-
-                TText {
-                    text: qsTr("EPISODE %1").arg(ep.modelData.number)
-                    font.pixelSize: 15
-                    font.weight: 600
-                    font.letterSpacing: 1.2
-                    color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
-                }
-
-                TText {
-                    width: parent.width
-                    elide: Text.ElideRight
-                    visible: TvConfig.data.episodeNames
-                    text: ep.modelData.title
-                    font.pixelSize: 21
-                    font.weight: 600
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onEntered: {
-                    root.zone = 2;
-                    root.episode = ep.index;
-                }
-                onClicked: root.playEpisode(ep.modelData, false)
             }
         }
     }
