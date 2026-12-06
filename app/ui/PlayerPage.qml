@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import qs.services
 import qs.components
@@ -44,6 +45,76 @@ TvPage {
     property string subLang: ""
     property bool subsOff: false
 
+    // Settings kept per show (or movie): intro skip, languages, timing, subtitle size.
+    readonly property string showId: playlist?.showId ?? item?.id ?? ""
+    readonly property var prefs: {
+        const _ = PlayerPrefs.data;
+        return PlayerPrefs.show(root.showId);
+    }
+    readonly property var allPrefs: {
+        const _ = PlayerPrefs.data;
+        return PlayerPrefs.all();
+    }
+    readonly property real introSkip: Number(prefs.introSkip ?? 0)
+    readonly property real subScale: Number(prefs.subScale ?? allPrefs.subScale ?? 1)
+    readonly property real subDelay: Number(prefs.subDelay ?? 0)
+    readonly property real audioDelay: Number(prefs.audioDelay ?? 0)
+    readonly property bool fillScreen: !!prefs.fill
+    readonly property bool night: !!allPrefs.night
+    property real volume: Number(PlayerPrefs.all().volume ?? 100)
+    property bool muted: false
+    // Measuring the intro: when it started (-1: not measuring).
+    property real measureFrom: -1
+    // Sleep timer: minutes left, or -1 "at the end of this episode", 0 off.
+    property int sleepMode: 0
+
+    onSubScaleChanged: mpv?.setProperty("sub-scale", subScale)
+    onSubDelayChanged: mpv?.setProperty("sub-delay", subDelay)
+    onAudioDelayChanged: mpv?.setProperty("audio-delay", audioDelay)
+    onFillScreenChanged: mpv?.setProperty("panscan", fillScreen ? 1.0 : 0.0)
+    onNightChanged: mpv?.setProperty("af", night ? "lavfi=[dynaudnorm=f=250:g=15:p=0.9]" : "")
+    onVolumeChanged: mpv?.setProperty("volume", volume)
+    onMutedChanged: mpv?.setProperty("mute", muted)
+
+    function applySettings(): void {
+        const m = root.mpv;
+        if (!m)
+            return;
+        m.setProperty("sub-scale", root.subScale);
+        m.setProperty("sub-delay", root.subDelay);
+        m.setProperty("audio-delay", root.audioDelay);
+        m.setProperty("panscan", root.fillScreen ? 1.0 : 0.0);
+        m.setProperty("af", root.night ? "lavfi=[dynaudnorm=f=250:g=15:p=0.9]" : "");
+        m.setProperty("volume", root.volume);
+        m.setProperty("volume-max", 150);
+    }
+
+    // A short note over the picture ("Volume 80%", "Subtitles +0.3 s").
+    property string osdText: ""
+
+    function osd(t: string): void {
+        root.osdText = t;
+        osdTimer.restart();
+    }
+
+    Timer {
+        id: osdTimer
+
+        interval: 1400
+        onTriggered: root.osdText = ""
+    }
+
+    function fmtDur(sec: real): string {
+        sec = Math.round(sec);
+        const m = Math.floor(sec / 60), x = sec % 60;
+        return m > 0 ? (x ? qsTr("%1 min %2 s").arg(m).arg(x) : qsTr("%1 min").arg(m)) : qsTr("%1 s").arg(x);
+    }
+
+    function signedSec(v: real): string {
+        const r = Math.round(v * 100) / 100;
+        return r === 0 ? qsTr("In sync") : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(r % 1 === 0 ? 0 : (Math.abs(r * 10) % 1 === 0 ? 1 : 2)) + " s";
+    }
+
     // Over the picture the text is always light, whatever the theme.
     readonly property color fg: "#eef0f8"
 
@@ -77,6 +148,7 @@ TvPage {
             start = h && !h.watched ? Number(h.position ?? 0) : 0;
         }
         root.mpv.setProperty("start", start > 5 ? String(start) : "none");
+        root.measureFrom = -1;
         if (root.audioLang) {
             root.mpv.setProperty("alang", root.audioLang);
             root.mpv.setProperty("aid", "auto");
@@ -103,6 +175,12 @@ TvPage {
             return;
         root.finishedReported = true;
         Player.finished(root.item.id, root.duration);
+        // Sleep timer "end of this episode": stop here.
+        if (root.sleepMode < 0) {
+            root.sleepMode = 0;
+            root.quit();
+            return;
+        }
         if (root.nextItem && root.playlist.autoplayNext !== false)
             root.load(root.index + 1, false);
         else
@@ -256,20 +334,27 @@ TvPage {
     property string menu: ""
     property int menuIndex: 0
 
+    // Three groups along the bottom: lists on the left, playback in the middle (the
+    // main thing), tracks and settings on the right. Focus runs left to right.
     readonly property var controls: {
         const out = [];
         if (root.series)
-            out.push({ id: "prev", icon: "skip_previous", label: root.prevItem ? root.epLabel(root.prevItem) : "", enabled: root.prevItem !== null });
-        out.push({ id: "back10", icon: "replay_10", enabled: root.loaded });
-        out.push({ id: "play", icon: root.paused ? "play_arrow" : "pause", big: true, enabled: root.loaded });
-        out.push({ id: "fwd10", icon: "forward_10", enabled: root.loaded });
+            out.push({ id: "episodes", group: "left", icon: "video_library", caption: qsTr("Episodes"), enabled: true });
+        if (root.chapters.length > 1)
+            out.push({ id: "chapters", group: "left", icon: "bookmarks", caption: qsTr("Chapters"), enabled: true });
         if (root.series)
-            out.push({ id: "next", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true });
+            out.push({ id: "prev", group: "center", icon: "skip_previous", label: root.prevItem ? root.epLabel(root.prevItem) : "", enabled: root.prevItem !== null });
+        out.push({ id: "back10", group: "center", icon: "replay_10", enabled: root.loaded });
+        out.push({ id: "play", group: "center", icon: root.paused ? "play_arrow" : "pause", big: true, enabled: root.loaded });
+        out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded });
+        if (root.introSkip > 0)
+            out.push({ id: "skipN", group: "center", icon: "fast_forward", label: qsTr("Skip %1").arg(Music.time(root.introSkip)), enabled: root.loaded, after: true });
         if (root.series)
-            out.push({ id: "episodes", icon: "video_library", pill: true, text: qsTr("Episodes"), enabled: true });
-        out.push({ id: "subs", icon: "subtitles", pill: true, text: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: root.subTracks.length > 0 });
-        out.push({ id: "audio", icon: "graphic_eq", pill: true, text: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
-        out.push({ id: "speed", icon: "speed", pill: true, text: root.speed === 1 ? "1×" : String(root.speed) + "×", enabled: root.loaded });
+            out.push({ id: "next", group: "center", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true });
+        out.push({ id: "subs", group: "right", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
+        out.push({ id: "audio", group: "right", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
+        out.push({ id: "speed", group: "right", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
+        out.push({ id: "settings", group: "right", icon: "tune", caption: qsTr("Settings"), enabled: true });
         return out;
     }
     readonly property int playCol: Math.max(0, controls.findIndex(c => c.id === "play"))
@@ -285,7 +370,7 @@ TvPage {
         id: hideTimer
 
         interval: 4500
-        onTriggered: if (!root.paused && !root.error && root.menu === "" && !(root.focusedId === "prev" || root.focusedId === "next")) root.overlay = false
+        onTriggered: if (!root.paused && !root.error && root.menu === "" && !(root.focusedId === "prev" || root.focusedId === "next") && root.measureFrom < 0) root.overlay = false
     }
 
     function press(id: string): void {
@@ -309,6 +394,13 @@ TvPage {
         case "fwd10":
             root.seekBy(10);
             break;
+        case "skipN":
+            // This show's intro length, from wherever you are.
+            if (root.introSkip > 0) {
+                root.seekBy(root.introSkip);
+                root.osd(qsTr("Skipped %1").arg(root.fmtDur(root.introSkip)));
+            }
+            break;
         case "play":
         case "seek":
             root.togglePause();
@@ -321,9 +413,11 @@ TvPage {
             root.press("next");
             break;
         case "episodes":
+        case "chapters":
         case "subs":
         case "audio":
         case "speed":
+        case "settings":
             root.openMenu(id);
             break;
         }
@@ -339,29 +433,166 @@ TvPage {
 
     // ------------------------------------------------------------------ menus
 
+    readonly property int chapterNow: {
+        let k = -1;
+        for (let i = 0; i < root.chapters.length; i++)
+            if (root.chapters[i].time <= root.pos + 0.5)
+                k = i;
+        return k;
+    }
+
     readonly property var menuEntries: {
         switch (root.menu) {
         case "episodes":
             return root.items.map((it, i) => ({ key: i, label: it.title, detail: root.epLabel(it), on: i === root.index, item: it }));
+        case "chapters":
+            return root.chapters.map((c, i) => ({ key: c.time, label: c.title || qsTr("Chapter %1").arg(i + 1), detail: Music.time(c.time), on: i === root.chapterNow }));
         case "subs":
-            return [{ key: "no", label: qsTr("Off"), detail: "", on: root.sid === "no" }].concat(root.subTracks.map(t => ({ key: String(t.id), label: root.trackName(t), detail: root.trackDetail(t), on: String(t.id) === root.sid })));
+            return [{ key: "file", label: qsTr("Add a subtitle file…"), detail: qsTr("Any kind: SRT, ASS, VTT, TTML, SUB, SUP, zipped …"), icon: "folder_open" }, { key: "no", label: qsTr("Off"), detail: "", on: root.sid === "no" }].concat(root.subTracks.map(t => ({ key: String(t.id), label: root.trackName(t), detail: root.trackDetail(t), on: String(t.id) === root.sid })));
         case "audio":
             return root.audioTracks.map(t => ({ key: String(t.id), label: root.trackName(t), detail: root.trackDetail(t), on: !!t.selected }));
         case "speed":
             return root.speeds.map(v => ({ key: v, label: root.speedText(v), detail: "", on: v === root.speed }));
+        case "settings":
+            return [
+                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introSkip > 0 ? root.fmtDur(root.introSkip) : qsTr("Off"), detail: qsTr("Adds a Skip button that jumps this far ahead"), adjust: true },
+                { key: "measure", label: root.measureFrom >= 0 ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
+                { key: "subScale", label: qsTr("Subtitle size"), value: Math.round(root.subScale * 100) + "%", adjust: true },
+                { key: "subDelay", label: qsTr("Subtitle timing"), value: root.signedSec(root.subDelay), detail: qsTr("If the words come early or late"), adjust: true },
+                { key: "audioDelay", label: qsTr("Audio timing"), value: root.signedSec(root.audioDelay), detail: qsTr("If voices don't match lips"), adjust: true },
+                { key: "volume", label: qsTr("Volume"), value: root.muted ? qsTr("Muted") : Math.round(root.volume) + "%", adjust: true },
+                { key: "night", label: qsTr("Night mode"), value: root.night ? qsTr("On") : qsTr("Off"), detail: qsTr("Quiet parts louder, loud parts quieter"), adjust: true },
+                { key: "fill", label: qsTr("Picture"), value: root.fillScreen ? qsTr("Fill the screen") : qsTr("Fit"), detail: qsTr("Fill crops the black bars"), adjust: true },
+                { key: "sleep", label: qsTr("Sleep timer"), value: root.sleepMode === 0 ? qsTr("Off") : root.sleepMode < 0 ? qsTr("End of this episode") : qsTr("%1 min").arg(Math.ceil(root.sleepLeft / 60)), adjust: true }
+            ];
         }
         return [];
     }
-    readonly property string menuTitle: ({ episodes: qsTr("Episodes"), subs: qsTr("Subtitles"), audio: qsTr("Audio"), speed: qsTr("Playback speed") })[menu] ?? ""
+    readonly property string menuTitle: ({ episodes: qsTr("Episodes"), chapters: qsTr("Chapters"), subs: qsTr("Subtitles"), audio: qsTr("Audio"), speed: qsTr("Playback speed"), settings: qsTr("Settings") })[menu] ?? ""
 
     function openMenu(m: string): void {
-        if (m === "subs" && !root.subTracks.length)
-            return;
         if (m === "audio" && root.audioTracks.length < 2)
             return;
         root.menu = m;
-        root.menuIndex = Math.max(0, root.menuEntries.findIndex(e => e.on));
+        root.menuIndex = m === "settings" ? 0 : Math.max(0, root.menuEntries.findIndex(e => e.on));
         root.poke();
+    }
+
+    // Left / right on a Settings row.
+    function adjust(key: string, d: int): void {
+        switch (key) {
+        case "intro": {
+            const v = Math.max(0, Math.min(600, root.introSkip + d * 5));
+            PlayerPrefs.setShow(root.showId, { introSkip: v });
+            break;
+        }
+        case "subScale": {
+            const v = Math.max(0.5, Math.min(2.5, Math.round((root.subScale + d * 0.1) * 10) / 10));
+            PlayerPrefs.setShow(root.showId, { subScale: v });
+            PlayerPrefs.setAll({ subScale: v });
+            break;
+        }
+        case "subDelay":
+            PlayerPrefs.setShow(root.showId, { subDelay: Math.round((root.subDelay + d * 0.1) * 10) / 10 });
+            break;
+        case "audioDelay":
+            PlayerPrefs.setShow(root.showId, { audioDelay: Math.round((root.audioDelay + d * 0.05) * 100) / 100 });
+            break;
+        case "volume":
+            root.setVolume(root.volume + d * 5);
+            break;
+        case "night":
+            PlayerPrefs.setAll({ night: !root.night });
+            break;
+        case "fill":
+            PlayerPrefs.setShow(root.showId, { fill: !root.fillScreen });
+            break;
+        case "sleep": {
+            const steps = [0, 15, 30, 45, 60, 90, -1];
+            const cur = root.sleepMode < 0 ? -1 : root.sleepMode;
+            const i = Math.max(0, steps.indexOf(cur));
+            root.setSleep(steps[(i + d + steps.length) % steps.length]);
+            break;
+        }
+        }
+    }
+
+    function setVolume(v: real): void {
+        root.muted = false;
+        root.volume = Math.max(0, Math.min(150, Math.round(v)));
+        PlayerPrefs.setAll({ volume: root.volume });
+        root.osd(qsTr("Volume %1%").arg(root.volume));
+    }
+
+    // ------------------------------------------------------------------ sleep timer
+
+    property int sleepLeft: 0
+
+    function setSleep(m: int): void {
+        root.sleepMode = m;
+        root.sleepLeft = m > 0 ? m * 60 : 0;
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.sleepMode > 0 && root.loaded && !root.paused
+        onTriggered: {
+            root.sleepLeft--;
+            if (root.sleepLeft <= 0) {
+                root.sleepMode = 0;
+                root.mpv.setProperty("pause", true);
+                root.osd(qsTr("Sleep timer: paused"));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ subtitle files
+
+    signal pickSubtitle(string folder)
+
+    readonly property string folder: {
+        const src = String(root.item?.source ?? "").replace(/^file:\/\//, "");
+        return src.startsWith("/") ? src.slice(0, src.lastIndexOf("/")) : (Quickshell.env("HOME") + "/Downloads");
+    }
+
+    // A file picked in the file picker: made playable (any format), added and shown.
+    function addSubtitle(path: string): void {
+        if (!path)
+            return;
+        root.subSource = path;
+        subPrep.command = ["python3", "-I", Player.pluginDir + "/helpers/subs.py", "prepare", path, (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/caelestia-tv-mode/subs"];
+        subPrep.running = true;
+        root.osd(qsTr("Adding subtitles…"));
+    }
+
+    property string subSource: ""
+
+    Process {
+        id: subPrep
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r;
+                try {
+                    r = JSON.parse(text);
+                } catch (e) {
+                    r = { error: "?" };
+                }
+                if (r.path) {
+                    // Named after the file that was picked (a .ttml shows as such, not .srt).
+                    const title = root.subSource.split("/").pop();
+                    root.mpv.command(["sub-add", r.path, "select", title]);
+                    root.subsOff = false;
+                    // Comes back next time this episode plays.
+                    const extra = (PlayerPrefs.show(root.item.id).extraSubs ?? []).filter(x => (x.path ?? x) !== r.path).concat([{ path: r.path, title: title }]);
+                    PlayerPrefs.setShow(root.item.id, { extraSubs: extra });
+                    root.osd(qsTr("Subtitles added"));
+                } else {
+                    root.osd(qsTr("Couldn't read that subtitle file"));
+                }
+            }
+        }
     }
 
     function pick(i: int): void {
@@ -369,20 +600,47 @@ TvPage {
         if (!e)
             return;
         const m = root.menu;
+        if (m === "settings") {
+            if (e.key === "measure") {
+                if (root.measureFrom < 0) {
+                    root.measureFrom = root.pos;
+                    root.menu = "";
+                    root.osd(qsTr("Intro start marked: press A when it ends"));
+                } else {
+                    const len = Math.max(5, Math.round(root.pos - root.measureFrom));
+                    root.measureFrom = -1;
+                    PlayerPrefs.setShow(root.showId, { introSkip: len });
+                    root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
+                }
+            } else {
+                root.adjust(e.key, 1);
+            }
+            return;
+        }
         root.menu = "";
         switch (m) {
         case "episodes":
             root.goTo(e.key);
             break;
+        case "chapters":
+            root.mpv.command(["seek", String(e.key), "absolute+exact"]);
+            break;
         case "subs":
+            if (e.key === "file") {
+                root.mpv.setProperty("pause", true);
+                root.pickSubtitle(root.folder);
+                break;
+            }
             root.mpv.setProperty("sid", e.key);
             root.subsOff = e.key === "no";
             if (!root.subsOff)
                 root.subLang = String(root.subTracks.find(t => String(t.id) === e.key)?.lang ?? "");
+            PlayerPrefs.setShow(root.showId, { subsOff: root.subsOff, subLang: root.subLang });
             break;
         case "audio":
             root.mpv.setProperty("aid", e.key);
             root.audioLang = String(root.audioTracks.find(t => String(t.id) === e.key)?.lang ?? "");
+            PlayerPrefs.setShow(root.showId, { audioLang: root.audioLang });
             break;
         case "speed":
             root.mpv.setProperty("speed", e.key);
@@ -409,9 +667,21 @@ TvPage {
         case "accept":
             root.pick(root.menuIndex);
             break;
-        case "back":
         case "left":
+        case "right":
+            if (root.menu === "settings" && root.menuEntries[root.menuIndex]?.adjust)
+                root.adjust(root.menuEntries[root.menuIndex].key, a === "right" ? 1 : -1);
+            else if (a === "left")
+                root.menu = "";
+            break;
+        case "back":
             root.menu = "";
+            break;
+        case "options":
+            if (root.menu === "settings")
+                root.menu = "";
+            else
+                root.openMenu("settings");
             break;
         case "x":
             if (root.menu === "subs")
@@ -446,6 +716,13 @@ TvPage {
             root.menuNav(a);
             return true;
         }
+        if (root.measureFrom >= 0 && a === "accept") {
+            const len = Math.max(5, Math.round(root.pos - root.measureFrom));
+            root.measureFrom = -1;
+            PlayerPrefs.setShow(root.showId, { introSkip: len });
+            root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
+            return true;
+        }
         if (a === "back") {
             if (wasHidden || root.paused)
                 root.quit();
@@ -461,7 +738,7 @@ TvPage {
             root.openMenu(root.series ? "episodes" : "audio");
             return true;
         case "options":
-            root.togglePause();
+            root.openMenu("settings");
             return true;
         case "prevTab":
             root.press("prev");
@@ -561,6 +838,25 @@ TvPage {
         case Qt.Key_C:
             root.nav("x");
             return true;
+        case Qt.Key_S:
+            root.press("skipN");
+            root.poke();
+            return true;
+        case Qt.Key_M:
+            root.muted = !root.muted;
+            root.osd(root.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(root.volume));
+            return true;
+        case Qt.Key_Plus:
+        case Qt.Key_Equal:
+        case Qt.Key_0:
+        case Qt.Key_VolumeUp:
+            root.setVolume(root.volume + 5);
+            return true;
+        case Qt.Key_Minus:
+        case Qt.Key_9:
+        case Qt.Key_VolumeDown:
+            root.setVolume(root.volume - 5);
+            return true;
         case Qt.Key_E:
             if (root.series)
                 root.nav("details");
@@ -574,7 +870,13 @@ TvPage {
     }
 
     onFloaterChanged: if (!floater && row === "float") row = "controls"
-    onControlsChanged: if (col >= controls.length) col = playCol
+    // Keep the focus on the same button when buttons come and go (chapters, tracks).
+    property string colId: "play"
+    onColChanged: colId = controls[col]?.id ?? colId
+    onControlsChanged: {
+        const i = controls.findIndex(c => c.id === colId);
+        col = i >= 0 ? i : playCol;
+    }
 
     // ------------------------------------------------------------------ the picture
 
@@ -606,6 +908,11 @@ TvPage {
             const ao = Quickshell.env("TV_PLAYER_AO");
             if (ao)
                 m.setProperty("ao", ao);
+            // This show's languages and settings.
+            root.audioLang = root.prefs.audioLang ?? "";
+            root.subLang = root.prefs.subLang ?? "";
+            root.subsOff = !!root.prefs.subsOff;
+            root.applySettings();
             m.setProperty("sub-pos", root.overlayShown ? 74 : 100);
             root.load(root.index, true);
         }
@@ -616,6 +923,9 @@ TvPage {
             // Subtitle files found next to the video when it was added.
             for (const sub of root.item?.subs ?? [])
                 root.mpv.command(["sub-add", String(sub), "auto"]);
+            // Ones picked from a file before.
+            for (const sub of PlayerPrefs.show(root.item?.id ?? "").extraSubs ?? [])
+                root.mpv.command(["sub-add", String(sub.path ?? sub), "auto"].concat(sub.title ? [sub.title] : []));
         }
 
         function onEndFile(reason: string): void {
@@ -760,6 +1070,91 @@ TvPage {
     }
 
     // ------------------------------------------------------------------ overlay
+
+    // A round button with what it is (or its current value) underneath.
+    component SideButton: Item {
+        id: sb
+
+        required property var modelData
+        readonly property int at: root.controls.findIndex(c => c.id === modelData.id)
+        readonly property bool open: root.menu === modelData.id
+        readonly property bool on: (root.row === "controls" && root.col === at && root.menu === "") || open
+
+        width: Math.max(64, Math.min(150, cap.implicitWidth))
+        height: 104
+        opacity: modelData.enabled ? 1 : 0.4
+
+        Rectangle {
+            id: disc
+
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 6
+            width: 60
+            height: 60
+            radius: 30
+            color: sb.open ? Colours.palette.m3secondaryContainer : Qt.alpha(root.fg, sb.on || sbArea.containsMouse ? 0.24 : 0.12)
+            scale: sb.on && !sb.open ? 1.08 : 1
+
+            Behavior on color {
+                CAnim {}
+            }
+
+            Behavior on scale {
+                Anim {
+                    type: Anim.FastSpatial
+                }
+            }
+
+            FocusRing {
+                anchors.fill: parent
+                radius: height / 2
+                gap: 2
+                shown: sb.on && !sb.open
+            }
+
+            Symbol {
+                anchors.centerIn: parent
+                text: sb.modelData.icon
+                fill: 1
+                size: 30
+                color: sb.open ? Colours.palette.m3onSecondaryContainer : root.fg
+            }
+        }
+
+        TText {
+            id: cap
+
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: disc.y + disc.height + 8
+            width: Math.min(implicitWidth, 150)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: sb.modelData.caption ?? ""
+            font.pixelSize: 15
+            font.weight: sb.on ? 600 : 500
+            color: Qt.alpha(root.fg, sb.on ? 1 : 0.78)
+        }
+
+        MouseArea {
+            id: sbArea
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: sb.modelData.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onEntered: root.poke()
+            onClicked: {
+                if (!sb.modelData.enabled)
+                    return;
+                root.row = "controls";
+                root.col = sb.at;
+                if (sb.open)
+                    root.menu = "";
+                else
+                    root.press(sb.modelData.id);
+                root.poke();
+            }
+        }
+    }
 
     readonly property bool overlayShown: (overlay || paused || menu !== "") && !error
 
@@ -913,6 +1308,22 @@ TvPage {
                         }
                     }
 
+                    // Chapter marks
+                    Repeater {
+                        model: root.duration > 0 ? root.chapters.slice(1) : []
+
+                        Rectangle {
+                            required property var modelData
+
+                            x: bar.width * Math.min(1, modelData.time / root.duration) - 1
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 14
+                            radius: 1.5
+                            color: Qt.alpha(root.fg, 0.7)
+                        }
+                    }
+
                     // Where a click would go
                     Rectangle {
                         visible: barArea.containsMouse
@@ -979,25 +1390,38 @@ TvPage {
                 }
             }
 
-            // Transport (left) and lists (right)
+            // Lists (left) · playback (middle) · tracks and settings (right)
             Item {
                 width: parent.width
-                height: 100
+                height: 104
+
+                Row {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    spacing: 22
+
+                    Repeater {
+                        model: root.controls.filter(c => c.group === "left")
+
+                        SideButton {}
+                    }
+                }
 
                 Row {
                     id: transport
 
+                    anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: -6
                     spacing: 18
 
                     Repeater {
-                        model: root.controls.filter(c => !c.pill)
+                        model: root.controls.filter(c => c.group === "center")
 
                         Item {
                             id: tb
 
                             required property var modelData
-                            required property int index
                             readonly property int at: root.controls.findIndex(c => c.id === modelData.id)
                             readonly property bool on: root.row === "controls" && root.col === at && root.menu === ""
                             readonly property bool hasLabel: (modelData.label ?? "") !== ""
@@ -1010,7 +1434,7 @@ TvPage {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: height / 2
-                                color: tb.modelData.big ? root.fg : Qt.alpha(root.fg, tb.on || tbArea.containsMouse ? 0.24 : 0.12)
+                                color: tb.modelData.big ? root.fg : tb.modelData.id === "skipN" ? Qt.alpha(Colours.palette.m3primary, tb.on || tbArea.containsMouse ? 0.5 : 0.32) : Qt.alpha(root.fg, tb.on || tbArea.containsMouse ? 0.24 : 0.12)
                                 scale: tb.on ? 1.08 : 1
 
                                 Behavior on scale {
@@ -1084,86 +1508,13 @@ TvPage {
 
                 Row {
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
+                    anchors.top: parent.top
+                    spacing: 22
 
                     Repeater {
-                        model: root.controls.filter(c => c.pill)
+                        model: root.controls.filter(c => c.group === "right")
 
-                        Rectangle {
-                            id: pill
-
-                            required property var modelData
-                            readonly property int at: root.controls.findIndex(c => c.id === modelData.id)
-                            readonly property bool on: (root.row === "controls" && root.col === at && root.menu === "") || root.menu === modelData.id
-
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: pillRow.implicitWidth + 44
-                            height: 60
-                            radius: 30
-                            color: root.menu === modelData.id ? Colours.palette.m3secondaryContainer : Qt.alpha(root.fg, pill.on || pillArea.containsMouse ? 0.24 : 0.12)
-                            opacity: modelData.enabled ? 1 : 0.4
-
-                            Behavior on color {
-                                CAnim {}
-                            }
-
-                            FocusRing {
-                                anchors.fill: parent
-                                radius: height / 2
-                                gap: 2
-                                shown: pill.on && root.menu === ""
-                            }
-
-                            Row {
-                                id: pillRow
-
-                                anchors.centerIn: parent
-                                spacing: 10
-
-                                Symbol {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: pill.modelData.icon
-                                    size: 26
-                                    color: root.menu === pill.modelData.id ? Colours.palette.m3onSecondaryContainer : root.fg
-                                }
-
-                                TText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: pill.modelData.text
-                                    font.pixelSize: 18
-                                    font.weight: 500
-                                    color: root.menu === pill.modelData.id ? Colours.palette.m3onSecondaryContainer : root.fg
-                                }
-
-                                Symbol {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "expand_less"
-                                    size: 22
-                                    color: root.menu === pill.modelData.id ? Colours.palette.m3onSecondaryContainer : Qt.alpha(root.fg, 0.7)
-                                }
-                            }
-
-                            MouseArea {
-                                id: pillArea
-
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: pill.modelData.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onEntered: root.poke()
-                                onClicked: {
-                                    if (!pill.modelData.enabled)
-                                        return;
-                                    root.row = "controls";
-                                    root.col = pill.at;
-                                    if (root.menu === pill.modelData.id)
-                                        root.menu = "";
-                                    else
-                                        root.press(pill.modelData.id);
-                                    root.poke();
-                                }
-                            }
-                        }
+                        SideButton {}
                     }
                 }
             }
@@ -1183,7 +1534,7 @@ TvPage {
                 shownWhich = which;
             }
 
-            x: 96
+            x: (1920 - width) / 2
             y: bottom.y - height - 34
             width: cardRow.implicitWidth + 28
             height: 150
@@ -1279,6 +1630,7 @@ TvPage {
                 { button: "accept", label: root.row === "seek" || root.focusedId === "play" ? (root.paused ? qsTr("Play") : qsTr("Pause")) : qsTr("Select") },
                 { button: "x", label: qsTr("Subtitles") },
                 { button: "details", label: root.series ? qsTr("Episodes") : qsTr("Audio") },
+                { button: "options", label: qsTr("Settings") },
                 { button: "back", label: root.paused ? qsTr("Back") : qsTr("Hide") }
             ]
         }
@@ -1397,16 +1749,44 @@ TvPage {
         }
     }
 
+    // Volume, timing ... for a moment, top centre.
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 150
+        width: osdLabel.implicitWidth + 56
+        height: 60
+        radius: 30
+        color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.92)
+        opacity: root.osdText !== "" ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 180
+            }
+        }
+
+        TText {
+            id: osdLabel
+
+            anchors.centerIn: parent
+            text: root.osdText
+            font.pixelSize: 21
+            font.weight: 600
+        }
+    }
+
     // ------------------------------------------------------------------ lists
 
     Item {
         anchors.fill: parent
         visible: panel.x < 1920
 
-        // Click outside to close
+        // Click outside to close; nothing behind reacts to the mouse meanwhile.
         MouseArea {
             anchors.fill: parent
             enabled: root.menu !== ""
+            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: root.menu = ""
         }
@@ -1414,7 +1794,7 @@ TvPage {
         Rectangle {
             id: panel
 
-            readonly property bool wide: root.menu === "episodes"
+            readonly property bool wide: root.menu === "episodes" || root.menu === "settings"
             property string shownMenu: ""
 
             x: root.menu !== "" ? 1920 - width - 48 : 1920 + 20
@@ -1539,18 +1919,67 @@ TvPage {
                     Symbol {
                         x: 26
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !entry.ep
-                        text: "check"
+                        visible: !entry.ep && root.menu !== "settings" || (entry.modelData.icon ?? "") !== ""
+                        text: entry.modelData.icon ?? "check"
                         size: 28
                         fill: 1
                         color: Colours.palette.m3primary
-                        opacity: entry.modelData.on ? 1 : 0
+                        opacity: entry.modelData.on || (entry.modelData.icon ?? "") !== "" ? 1 : 0
+                    }
+
+                    // Settings: the value, with ◀ ▶ to change it
+                    Row {
+                        id: valueRow
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: entry.modelData.value !== undefined
+                        spacing: 4
+
+                        Symbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !!entry.modelData.adjust
+                            text: "chevron_left"
+                            size: 26
+                            color: Qt.alpha(Colours.palette.m3onSurface, entry.on ? 0.9 : 0.4)
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.adjust(entry.modelData.key, -1)
+                            }
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: entry.modelData.value ?? ""
+                            font.pixelSize: 19
+                            font.weight: 600
+                            color: Colours.palette.m3primary
+                        }
+
+                        Symbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !!entry.modelData.adjust
+                            text: "chevron_right"
+                            size: 26
+                            color: Qt.alpha(Colours.palette.m3onSurface, entry.on ? 0.9 : 0.4)
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.adjust(entry.modelData.key, 1)
+                            }
+                        }
                     }
 
                     Column {
-                        x: entry.ep ? thumb.x + thumb.width + 22 : 74
+                        x: entry.ep ? thumb.x + thumb.width + 22 : (root.menu === "settings" && (entry.modelData.icon ?? "") === "" ? 30 : 74)
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - x - 40
+                        width: parent.width - x - 40 - (valueRow.visible ? valueRow.width + 16 : 0)
                         spacing: 4
 
                         TText {
@@ -1597,7 +2026,11 @@ TvPage {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 32
                 showHome: false
-                hints: [
+                hints: root.menu === "settings" && root.menuEntries[root.menuIndex]?.adjust ? [
+                    { button: "left", label: qsTr("Less") },
+                    { button: "right", label: qsTr("More") },
+                    { button: "back", label: qsTr("Close") }
+                ] : [
                     { button: "accept", label: qsTr("Choose") },
                     { button: "back", label: qsTr("Close") }
                 ]

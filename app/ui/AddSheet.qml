@@ -696,7 +696,8 @@ TvPage {
             height: keyboard.implicitHeight + 80
             radius: 36
             color: Colours.palette.m3surfaceContainerHigh
-            opacity: root.editing ? 1 : 0
+            // Controller only: a real keyboard types straight into the field.
+            opacity: root.editing && Input.usingPad ? 1 : 0
             visible: opacity > 0
 
             transform: Translate {

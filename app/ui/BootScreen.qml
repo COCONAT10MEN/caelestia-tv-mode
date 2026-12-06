@@ -10,6 +10,14 @@ import qs.modules.nexus.common
 Item {
     id: root
 
+    // While it shows, nothing behind it reacts to the mouse.
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.visible
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+    }
+
     signal finished
 
     property bool started: false

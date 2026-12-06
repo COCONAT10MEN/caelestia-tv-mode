@@ -307,14 +307,14 @@ FocusScope {
             if (card.item.installed === false && card.item.install && !Launcher.dryRun) {
                 Quickshell.execDetached(card.item.install);
             } else if (card.item.source === "steam") {
-                // The profile's Steam account: ask, a set one, or whatever Steam uses.
+                // The profile's Steam accounts: ask which, a set one, or whatever Steam uses.
                 const choice = Profiles.steamChoice();
-                if (choice === "ask") {
-                    const page = root.openPage(steamAccountPage, { game: card.item });
+                if (choice.mode === "ask") {
+                    const page = root.openPage(steamAccountPage, { game: card.item, accounts: choice.accounts });
                     if (page)
                         page.picked.connect(account => Launcher.launchSteamAs(card.item, account));
-                } else if (choice) {
-                    Launcher.launchSteamAs(card.item, choice);
+                } else if (choice.mode === "account") {
+                    Launcher.launchSteamAs(card.item, choice.account);
                 } else {
                     Launcher.launch(card.item, { fullscreen: false });
                 }
@@ -527,7 +527,8 @@ FocusScope {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 34
             visible: root.topPage !== null && !(root.topPage.bare ?? false)
-            hints: root.topPage?.hints ?? []
+            // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
+            hints: root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? [])
         }
     }
 
@@ -541,6 +542,19 @@ FocusScope {
             NumberAnimation {
                 duration: 300
             }
+        }
+
+        // Nothing behind it reacts to the mouse; right click cancels, like B.
+        MouseArea {
+            anchors.fill: parent
+            enabled: Launcher.starting
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton || mouse.button === Qt.BackButton)
+                    root.dispatch("back", false);
+            }
+            onWheel: wheel => wheel.accepted = true
         }
 
         Rectangle {
@@ -692,6 +706,7 @@ FocusScope {
             Component.onCompleted: root.home = this
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
+            onOpenEdit: card => root.edit(card)
             onOpenAdd: {
                 TvState.setTab(2);
                 Qt.callLater(() => {
@@ -730,6 +745,7 @@ FocusScope {
             onPlay: card => root.play(card)
             onOpenShow: card => root.openPage(showPage, { card: card })
             onOpenDetails: card => root.details(card)
+            onOpenEdit: card => root.edit(card)
             onOpenImport: kind => root.importMedia({ kind: kind })
             onOpenLink: root.addMedia({ source: "link" })
             onOpenReview: root.importMedia({ kind: "auto" })
@@ -751,7 +767,11 @@ FocusScope {
     Component {
         id: playerPage
 
-        PlayerPage {}
+        PlayerPage {
+            id: pp
+
+            onPickSubtitle: folder => root.browse("subtitle", qsTr("Choose a subtitle file"), folder, path => pp.addSubtitle(path), null)
+        }
     }
 
     Component {
@@ -877,7 +897,15 @@ FocusScope {
     Component {
         id: profileEditPage
 
-        ProfileEditPage {}
+        ProfileEditPage {
+            onEditSteam: id => root.openPage(steamAccessPage, { profileId: id })
+        }
+    }
+
+    Component {
+        id: steamAccessPage
+
+        SteamAccessPage {}
     }
 
     Component {

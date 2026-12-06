@@ -34,11 +34,13 @@ TvPage {
 
     readonly property var videoExt: ["*.mkv", "*.mp4", "*.m4v", "*.avi", "*.mov", "*.webm", "*.wmv", "*.flv", "*.ts", "*.m2ts", "*.mpg", "*.mpeg", "*.ogv"]
     readonly property var imageExt: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.avif"]
+    readonly property var subExt: ["aqt", "ass", "ass2", "dfxp", "gz", "idx", "js", "json", "json3", "jss", "lrc", "mks", "mpl", "mpl2", "pjs", "rt", "sami", "sbv", "scc", "smi", "smil", "srt", "srv1", "srv2", "srv3", "ssa", "stl", "sub", "sup", "ttml", "ttxt", "txt", "usf", "vtt", "webvtt", "xml", "ytt", "zip"].map(e => "*." + e)
+    readonly property bool filesOnly: root.mode === "image" || root.mode === "subtitle"
     readonly property string home: Quickshell.env("HOME")
 
     backLabel: qsTr("Back")
     scrim: "none"
-    hints: root.mode !== "image" ? [
+    hints: !root.filesOnly ? [
         { button: "accept", label: qsTr("Open") },
         { button: "x", label: qsTr("Use this folder") },
         { button: "back", label: qsTr("Up") }
@@ -137,7 +139,7 @@ TvPage {
             root.open(root.index);
             return true;
         case "x":
-            if (root.mode !== "image")
+            if (!root.filesOnly)
                 root.pick(root.folder);
             return true;
         case "back":
@@ -163,7 +165,8 @@ TvPage {
         showHidden: false
         showDotAndDotDot: false
         sortCaseSensitive: false
-        nameFilters: root.mode === "video" ? root.videoExt : root.imageExt
+        caseSensitive: false
+        nameFilters: root.mode === "video" ? root.videoExt : root.mode === "subtitle" ? root.subExt : root.imageExt
         onFolderChanged: root.index = 0
     }
 
@@ -173,7 +176,7 @@ TvPage {
         spacing: 10
 
         TText {
-            text: root.title || (root.mode === "folder" ? qsTr("Choose a folder") : root.mode === "video" ? qsTr("Choose a video or a folder") : qsTr("Choose an image"))
+            text: root.title || (root.mode === "folder" ? qsTr("Choose a folder") : root.mode === "video" ? qsTr("Choose a video or a folder") : root.mode === "subtitle" ? qsTr("Choose a subtitle file") : qsTr("Choose an image"))
             font.pixelSize: 56
             font.weight: 700
             font.letterSpacing: -1.1
@@ -192,7 +195,7 @@ TvPage {
     PillButton {
         x: 1920 - 96 - width
         y: 132
-        visible: root.mode !== "image"
+        visible: !root.filesOnly
         text: qsTr("Use this folder")
         icon: ""
         button: "x"
@@ -283,7 +286,7 @@ TvPage {
             Symbol {
                 x: 22
                 anchors.verticalCenter: parent.verticalCenter
-                text: row.fileIsDir ? "folder" : (root.mode === "video" ? "movie" : "image")
+                text: row.fileIsDir ? "folder" : (root.mode === "video" ? "movie" : root.mode === "subtitle" ? "subtitles" : "image")
                 size: 30
                 color: row.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3primary
             }
@@ -317,7 +320,7 @@ TvPage {
         x: 96
         y: 340
         visible: list.count === 0 && model.status === FolderListModel.Ready
-        text: root.mode === "folder" ? qsTr("No folders here. Press %1 to use this one.").arg(Input.glyph("x")) : root.mode === "video" ? qsTr("No folders or videos here.") : qsTr("No folders or images here.")
+        text: root.mode === "folder" ? qsTr("No folders here. Press %1 to use this one.").arg(Input.glyph("x")) : root.mode === "video" ? qsTr("No folders or videos here.") : root.mode === "subtitle" ? qsTr("No folders or subtitle files here.") : qsTr("No folders or images here.")
         font.pixelSize: 24
         color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
     }

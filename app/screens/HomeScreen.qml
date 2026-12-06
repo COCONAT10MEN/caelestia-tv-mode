@@ -13,6 +13,7 @@ Item {
     property bool active
 
     signal openDetails(var item)
+    signal openEdit(var item)
     signal openAdd
     signal play(var item)
 
@@ -33,9 +34,16 @@ Item {
         { button: "options", label: qsTr("Options") }
     ]
 
+    // Movies and shows always open their page first (Play is there); Y edits them.
+    // Games and apps play straight away; Y shows their details.
+    readonly property bool focusedMedia: root.focused?.type === "media"
+
     function nav(a: string): bool {
         if (a === "details" && root.focused) {
-            root.openDetails(root.focused);
+            if (root.focusedMedia)
+                root.openEdit(root.focused);
+            else
+                root.openDetails(root.focused);
             return true;
         }
         if (a === "accept") {
@@ -48,6 +56,8 @@ Item {
     function activate(i: int): void {
         if (i >= root.items.length)
             root.openAdd();
+        else if (root.items[i]?.type === "media")
+            root.openDetails(root.items[i]);
         else
             root.play(root.items[i]);
     }
@@ -70,11 +80,11 @@ Item {
         title: root.focused?.title ?? (root.items.length ? qsTr("Add to library") : qsTr("Welcome to TV mode"))
         meta: root.focused?.meta ?? ""
         description: root.focused?.description ?? (root.items.length ? qsTr("Add a movie, a show, or a game with its own launch command.") : qsTr("Your games, movies, shows and apps, in one place. Games from Steam show up here as soon as you play them; add movies and shows from Watch."))
-        primaryText: root.focused?.cta ?? qsTr("Add")
+        primaryText: root.focusedMedia ? qsTr("Open") : (root.focused?.cta ?? qsTr("Add"))
         primaryIcon: root.focused ? "" : ""
-        secondaryText: root.focused ? qsTr("Details") : ""
+        secondaryText: root.focusedMedia ? qsTr("Edit") : root.focused ? qsTr("Details") : ""
         onPrimary: root.activate(row.current)
-        onSecondary: if (root.focused) root.openDetails(root.focused)
+        onSecondary: root.nav("details")
     }
 
     TileRow {

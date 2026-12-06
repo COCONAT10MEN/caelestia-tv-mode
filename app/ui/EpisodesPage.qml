@@ -187,8 +187,9 @@ TvPage {
         highlight: Item {}
         highlightFollowsCurrentItem: true
         highlightRangeMode: ListView.ApplyRange
-        preferredHighlightBegin: 140
-        preferredHighlightEnd: height - 160
+        // While typing, the episode being renamed moves to the top, above the entry.
+        preferredHighlightBegin: root.editing ? 0 : 140
+        preferredHighlightEnd: root.editing ? 120 : height - 160
         highlightMoveDuration: 260
 
         displaced: Transition {
@@ -416,9 +417,25 @@ TvPage {
         }
     }
 
+    // While typing: the page dims a little, the entry sits bottom centre.
+    Rectangle {
+        anchors.fill: parent
+        z: 9
+        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.55)
+        opacity: root.editing ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
+    }
+
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 250
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
         width: keyboard.implicitWidth + 64
         height: kcol.implicitHeight + 64
         radius: 32

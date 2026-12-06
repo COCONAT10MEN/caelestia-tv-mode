@@ -18,13 +18,13 @@ TvPage {
     readonly property bool isMe: profileId === "me"
     readonly property bool typing: editing
 
-    readonly property var steamChoices: {
-        const out = [{ value: "", label: qsTr("Whatever Steam is signed in to") }, { value: "ask", label: qsTr("Ask every time") }];
-        for (const a of Profiles.steamAccounts)
-            out.push({ value: a.account, label: a.persona });
-        return out;
+    // The one account this profile always uses, if it is set to exactly one.
+    readonly property var steamOne: {
+        const list = Profiles.steamAccess(root.p);
+        return Array.isArray(list) && list.length === 1 ? Profiles.steamAccount(list[0]) : null;
     }
-    readonly property int steamIndex: Math.max(0, steamChoices.findIndex(c => c.value.toLowerCase() === (p?.steam ?? "").toLowerCase()))
+
+    signal editSteam(string id)
 
     readonly property var rows: {
         const r = [{ id: "name", kind: "text", label: qsTr("Name"), value: p?.name ?? "" }];
@@ -35,7 +35,7 @@ TvPage {
             r.push({ id: "colour", kind: "choice", label: qsTr("Colour"), value: "" });
         }
         if (Profiles.steamAccounts.length > 0)
-            r.push({ id: "steam", kind: "choice", label: qsTr("Steam account"), sub: qsTr("Which account games start on"), value: root.steamChoices[root.steamIndex]?.label ?? "" });
+            r.push({ id: "steam", kind: "choice", label: qsTr("Steam accounts"), sub: qsTr("Which accounts this profile can play on"), value: Profiles.steamSummary(root.p) });
         if (root.isNew)
             r.push({ id: "save", kind: "action", label: qsTr("Save profile"), icon: "check" });
         else if (!root.isMe)
@@ -77,9 +77,6 @@ TvPage {
         } else if (id === "colour") {
             const n = Profiles.colours.length;
             Profiles.update(root.profileId, { colour: ((root.p?.colour ?? 0) + step + n) % n });
-        } else if (id === "steam") {
-            const n = root.steamChoices.length;
-            Profiles.update(root.profileId, { steam: root.steamChoices[(root.steamIndex + step + n) % n].value });
         }
     }
 
@@ -111,8 +108,10 @@ TvPage {
             return;
         case "icon":
         case "colour":
-        case "steam":
             root.cycle(r.id, 1);
+            return;
+        case "steam":
+            root.editSteam(root.profileId);
             return;
         case "save":
             root.saved = true;
@@ -278,10 +277,10 @@ TvPage {
 
                     ProfileAvatar {
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: row.modelData.id === "steam" && (root.steamChoices[root.steamIndex]?.value ?? "") !== "" && root.steamChoices[root.steamIndex].value !== "ask"
+                        visible: row.modelData.id === "steam" && root.steamOne !== null
                         size: 32
-                        picture: Profiles.steamAccount(root.p?.steam ?? "")?.avatar ? "file://" + Profiles.steamAccount(root.p.steam).avatar : ""
-                        name: root.steamChoices[root.steamIndex]?.label ?? ""
+                        picture: root.steamOne?.avatar ? "file://" + root.steamOne.avatar : ""
+                        name: root.steamOne?.persona ?? ""
                         colour: Colours.palette.m3secondaryContainer
                     }
 
@@ -347,10 +346,28 @@ TvPage {
         }
     }
 
-    // Typing the name.
+    // While typing: the page dims a little, the entry sits bottom centre.
     Rectangle {
-        x: 1180
-        y: 280
+        anchors.fill: parent
+        z: 9
+        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.55)
+        opacity: root.editing ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
+    }
+
+    // Typing the name: bottom right, clear of the rows.
+    Rectangle {
+        anchors.right: parent.right
+        anchors.rightMargin: 96
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
+        z: 10
         width: keyboard.implicitWidth + 64
         height: editCol.implicitHeight + 64
         radius: 32

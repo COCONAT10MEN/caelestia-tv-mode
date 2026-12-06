@@ -12,7 +12,9 @@ import Quickshell.Io
 //     { current, defaultProfile, me: { steam }, profiles: [{ id, name, color, icon, steam }] }
 // TV mode asks who's watching each time it opens, unless a default profile is set
 // ("Don't ask again" on the picker).
-//   steam: "" whatever Steam is signed in to, "ask" ask on Play, else an account name.
+//   steam: "all" every Steam account on this PC (asks which on Play when there are
+//   several; the default), "steam" whatever Steam is signed in to, or a list of account
+//   names (one: always that one; several: asks which of those).
 Singleton {
     id: root
 
@@ -40,7 +42,7 @@ Singleton {
             colour: 0,
             icon: "",
             picture: "file://" + root.face,
-            steam: root.meData.steam ?? (root.steamAccounts.length > 1 ? "ask" : "")
+            steam: root.meData.steam ?? "all"
         })
     readonly property var all: [root.me].concat(root.others)
     readonly property var active: root.all.find(p => p.id === root.current) ?? root.me
@@ -61,7 +63,7 @@ Singleton {
     function add(fields: var): string {
         const id = "p" + Date.now().toString(36);
         const n = root.others.length + 1;
-        const p = Object.assign({ id: id, name: qsTr("Profile %1").arg(n + 1), colour: n % root.colours.length, icon: "", steam: "" }, fields ?? {});
+        const p = Object.assign({ id: id, name: qsTr("Profile %1").arg(n + 1), colour: n % root.colours.length, icon: "", steam: "all" }, fields ?? {});
         root.others = root.others.concat([p]);
         save.restart();
         return id;
@@ -169,13 +171,55 @@ Singleton {
         return root.steamAccounts.find(a => a.account.toLowerCase() === (name ?? "").toLowerCase()) ?? null;
     }
 
-    // What Play on a Steam game should do for the active profile: "" just start it,
-    // "ask" show the account picker, else start it on this account.
-    function steamChoice(): string {
-        const s = root.active.steam ?? "";
-        if (s === "ask")
-            return root.steamAccounts.length > 1 ? "ask" : "";
-        return s && root.steamAccount(s) ? s : "";
+    // A profile's Steam access, tidied: "all", "steam", or a list of account names.
+    // (Older versions stored "" / "ask" / one name.)
+    function steamAccess(p: var): var {
+        const s = p?.steam;
+        if (Array.isArray(s))
+            return s.length ? s : "all";
+        if (s === "steam")
+            return "steam";
+        if (s && s !== "ask" && s !== "all")
+            return [s];
+        return "all";
+    }
+
+    // The accounts a profile may play on.
+    function steamAllowed(p: var): var {
+        const acc = root.steamAccess(p);
+        if (acc === "steam")
+            return [];
+        if (acc === "all")
+            return root.steamAccounts;
+        return root.steamAccounts.filter(a => acc.some(n => n.toLowerCase() === a.account.toLowerCase()));
+    }
+
+    // "All accounts", "Main", "Main, Alt" ...
+    function steamSummary(p: var): string {
+        const acc = root.steamAccess(p);
+        if (acc === "steam")
+            return qsTr("Whatever Steam is signed in to");
+        if (acc === "all")
+            return root.steamAccounts.length > 1 ? qsTr("All accounts (asks which)") : qsTr("All accounts");
+        const names = root.steamAllowed(p).map(a => a.persona || a.account);
+        if (!names.length)
+            return qsTr("Whatever Steam is signed in to");
+        return names.length > 1 ? qsTr("%1 (asks which)").arg(names.join(", ")) : names[0];
+    }
+
+    // What Play on a Steam game does for the active profile:
+    // { mode: "start" } just start it, { mode: "account", account } start it on that
+    // account, { mode: "ask", accounts } show the picker with those accounts.
+    function steamChoice(): var {
+        const acc = root.steamAccess(root.active);
+        if (acc === "steam")
+            return { mode: "start" };
+        const list = root.steamAllowed(root.active);
+        if (list.length === 0)
+            return { mode: "start" };
+        if (list.length === 1)
+            return { mode: "account", account: list[0].account };
+        return { mode: "ask", accounts: list };
     }
 
     Process {

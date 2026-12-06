@@ -31,6 +31,17 @@ FocusScope {
     signal closed
 
     visible: !hidden
+
+    // The page owns the mouse: nothing under it (the tabs, the page below an overlay
+    // sheet) reacts to hovering or clicks. Right click and the wheel still reach TvRoot
+    // (back, up/down).
+    MouseArea {
+        anchors.fill: parent
+        z: -1000
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        enabled: !root.leaving
+    }
     onCoveredChanged: {
         if (covered) {
             hideTimer.restart();

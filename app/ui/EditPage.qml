@@ -357,8 +357,9 @@ TvPage {
         highlight: Item {}
         highlightFollowsCurrentItem: true
         highlightRangeMode: ListView.ApplyRange
-        preferredHighlightBegin: 100
-        preferredHighlightEnd: height - 140
+        // While typing, the row being edited moves to the top, above the entry.
+        preferredHighlightBegin: root.editing ? 0 : 100
+        preferredHighlightEnd: root.editing ? 110 : height - 140
         highlightMoveDuration: 260
 
         delegate: Item {
@@ -464,17 +465,33 @@ TvPage {
         }
     }
 
-    // Typing a value
+    // While typing: the page dims a little, the entry sits bottom centre.
     Rectangle {
-        x: 760
-        y: 160
+        anchors.fill: parent
+        z: 9
+        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.55)
+        opacity: root.editing ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
+    }
+
+    // Typing a value: under the row being edited (the list scrolls it to the top).
+    Rectangle {
+        anchors.horizontalCenter: list.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
+        z: 10
         width: 1064
         height: editCol.implicitHeight + 64
         radius: 32
         color: Colours.palette.m3surfaceContainerHigh
         opacity: root.editing ? 1 : 0
         visible: opacity > 0
-        z: 10
 
         transform: Translate {
             y: root.editing ? 0 : 20

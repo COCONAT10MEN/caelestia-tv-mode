@@ -488,10 +488,28 @@ TvPage {
         }
     }
 
-    // Editing a text setting.
+    // While typing: the page dims a little, the entry sits bottom centre.
     Rectangle {
-        x: 1180
-        y: 280
+        anchors.fill: parent
+        z: 9
+        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.55)
+        opacity: root.editing !== "" ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
+    }
+
+    // Editing a text setting: bottom right, clear of the rows.
+    Rectangle {
+        anchors.right: parent.right
+        anchors.rightMargin: 96
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
+        z: 10
         width: keyboard.implicitWidth + 64
         height: editCol.implicitHeight + 64
         radius: 32

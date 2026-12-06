@@ -6,7 +6,7 @@ import qs.ui
 // Watch: TV shows and movies, each on its own (never mixed), plus Continue watching.
 // "New" opens a small menu (TV show / Movie / Stream link) and then asks for the folder.
 // New videos found in the default folders that need a look show up as "to check".
-// A plays a movie or opens a show; Y (or ≡) opens the details.
+// A opens a movie's or a show's page (Play is there); Y edits it.
 Item {
     id: root
 
@@ -16,6 +16,7 @@ Item {
     signal play(var card)
     signal openShow(var card)
     signal openDetails(var card)
+    signal openEdit(var card)
     signal openImport(string kind)
     signal openLink
     signal openReview
@@ -58,8 +59,8 @@ Item {
         { button: "accept", label: qsTr("Choose") },
         { button: "back", label: qsTr("Close") }
     ] : root.focused ? [
-        { button: "accept", label: root.focused.mediaKind === "show" ? qsTr("Open") : root.focused.cta },
-        { button: "details", label: qsTr("Details") },
+        { button: "accept", label: qsTr("Open") },
+        { button: "details", label: qsTr("Edit") },
         { button: "x", label: qsTr("New") },
         { button: "back", label: qsTr("Back") }
     ] : [
@@ -195,9 +196,8 @@ Item {
             root.activate(root.focused);
             return true;
         case "details":
-        case "options":
             if (root.focused)
-                root.openDetails(root.focused);
+                root.openEdit(root.focused);
             return true;
         }
         return false;
@@ -209,7 +209,7 @@ Item {
         if (c.mediaKind === "show")
             root.openShow(c);
         else
-            root.play(c);
+            root.openDetails(c);
     }
 
     readonly property bool topActive: root.active && TvState.zone === "content" && root.index < 0 && !root.menuOpen

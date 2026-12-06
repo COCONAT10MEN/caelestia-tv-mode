@@ -9,8 +9,9 @@ TvPage {
     id: root
 
     property var game: null
-    property int index: Math.max(0, Profiles.steamAccounts.findIndex(a => a.account.toLowerCase() === Profiles.steamCurrent.toLowerCase()))
-    readonly property var accounts: Profiles.steamAccounts
+    // The accounts this profile may use (all of them by default).
+    property var accounts: Profiles.steamAccounts
+    property int index: Math.max(0, accounts.findIndex(a => a.account.toLowerCase() === Profiles.steamCurrent.toLowerCase()))
     readonly property var focusedAccount: accounts[index] ?? null
 
     signal picked(string account)
@@ -46,7 +47,7 @@ TvPage {
             return true;
         case "details":
             if (root.focusedAccount) {
-                Profiles.update(Profiles.current, { steam: root.focusedAccount.account });
+                Profiles.update(Profiles.current, { steam: [root.focusedAccount.account] });
                 root.choose(root.index);
             }
             return true;

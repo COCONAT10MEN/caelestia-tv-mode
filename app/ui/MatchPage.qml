@@ -414,15 +414,16 @@ TvPage {
         color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
     }
 
-    // On-screen keyboard
+    // On-screen keyboard (controller only: a real keyboard types straight into the field)
     Rectangle {
-        x: 96
-        y: field.y + field.height + 16
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
         width: keyboard.implicitWidth + 56
         height: keyboard.implicitHeight + 56
         radius: 32
         color: Colours.palette.m3surfaceContainerHigh
-        opacity: root.editing ? 1 : 0
+        opacity: root.editing && Input.usingPad ? 1 : 0
         visible: opacity > 0
         z: 10
 

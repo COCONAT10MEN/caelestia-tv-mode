@@ -5,7 +5,8 @@ import qs.components
 
 // On-screen keyboard for the controller. D-pad moves, A types; X deletes, Y adds a
 // space, Start (or "Done") finishes. A physical keyboard types straight into the
-// field as well (TvRoot forwards keys while a page is `typing`).
+// field as well (TvRoot forwards keys while a page is `typing`); while the keyboard or
+// mouse is in use the keys aren't shown at all, only how to finish.
 Item {
     id: root
 
@@ -43,8 +44,11 @@ Item {
     readonly property real key: 52
     readonly property real gap: 8
 
+    // The keys only show with a controller.
+    readonly property bool keysShown: Input.usingPad
+
     implicitWidth: 10 * key + 9 * gap
-    implicitHeight: 5 * key + 4 * gap
+    implicitHeight: keysShown ? 5 * key + 4 * gap : keyHint.implicitHeight
 
     function type(t: string): void {
         if (t === "\b")
@@ -196,7 +200,58 @@ Item {
         }
     }
 
+    // Keyboard / mouse: just how to finish.
+    Row {
+        id: keyHint
+
+        visible: !root.keysShown
+        spacing: 26
+
+        Repeater {
+            model: [
+                { k: "Enter", t: qsTr("Done") },
+                { k: "Esc", t: qsTr("Cancel") },
+                { k: "Ctrl+V", t: qsTr("Paste") }
+            ]
+
+            Row {
+                id: kh
+
+                required property var modelData
+
+                spacing: 10
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: khText.implicitWidth + 18
+                    height: 28
+                    radius: 7
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Qt.alpha(Colours.palette.m3onSurface, 0.85)
+
+                    TText {
+                        id: khText
+
+                        anchors.centerIn: parent
+                        text: kh.modelData.k
+                        font.pixelSize: 13
+                        font.weight: 700
+                    }
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: kh.modelData.t
+                    font.pixelSize: 18
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+                }
+            }
+        }
+    }
+
     Column {
+        visible: root.keysShown
         spacing: root.gap
 
         Repeater {

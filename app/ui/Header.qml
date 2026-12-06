@@ -177,9 +177,8 @@ Item {
                         x: 20
                         spacing: 10
 
-                        // Outlined and filled icons crossfade. Animating the font's fill
-                        // axis instead left some glyphs (the controller, the screen)
-                        // only partly filled.
+                        // Solid icons always (the outlined ones are thin and warp at this
+                        // size); the current tab's crossfades to its own colour.
                         Item {
                             id: tabIcon
 
@@ -188,7 +187,6 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 26
                             height: 26
-                            scale: 0.92 + 0.08 * fill
 
                             Behavior on fill {
                                 Anim {
@@ -200,9 +198,9 @@ Item {
                                 anchors.centerIn: parent
                                 text: tab.modelData.icon
                                 size: 26
-                                fill: 0
+                                fill: 1
                                 opacity: 1 - tabIcon.fill
-                                color: Colours.palette.m3onSurface
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.85)
                             }
 
                             Symbol {

@@ -213,6 +213,7 @@ Singleton {
                         subs: m.subs ?? [],
                         start: fromStart || !h || h.watched ? 0 : (h.position ?? 0)
                     }],
+                showId: m.id,
                 index: 0,
                 art: m.backdrop || m.cover || ""
             };
@@ -237,6 +238,7 @@ Singleton {
                     start: (k === i && fromStart) || !h || h.watched ? 0 : (h.position ?? 0)
                 };
             }),
+            showId: m.id,
             index: i,
             art: m.backdrop || m.cover || ""
         };
