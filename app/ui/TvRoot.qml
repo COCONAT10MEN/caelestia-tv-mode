@@ -1042,6 +1042,7 @@ FocusScope {
         id: showPage
 
         ShowPage {
+            objectName: "showPage"
             onPlay: playlist => Player.play(playlist)
             onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
@@ -1060,6 +1061,58 @@ FocusScope {
         if (root.topPage?.isQuickMenu ?? false)
             root.closePage();
         root.openPage(notifsPage, {});
+    }
+
+    // ------------------------------------------------ first-visit questions
+
+    // The first time you reach a page with a look of your choosing, ask how you'd like
+    // it (once ever, answered or not).
+    function askOnce(set: string): bool {
+        const done = (TvConfig.data.asked ?? "").split(",").filter(x => x);
+        if (done.includes(set) || TvState.booting || Player.running || (root.topPage?.isChoice ?? false))
+            return false;
+        // (It counts as asked once answered or skipped: see ChoicePopup.)
+        root.openPage(choicePopup, { set: set, morphFrom: null });
+        return true;
+    }
+
+    Timer {
+        id: askTimer
+
+        interval: 900
+        // (Also once at start, for when there is no boot screen.)
+        running: true
+        onTriggered: {
+            if (TvState.booting || !root.present)
+                return;
+            if (!root.topPage) {
+                const set = ({ 0: "home", 2: "watch", 3: "music" })[TvState.tab];
+                if (set)
+                    root.askOnce(set);
+            } else if (root.topPage.objectName === "showPage" && !root.topPage.leaving) {
+                root.askOnce("show");
+            }
+        }
+    }
+
+    onTopPageChanged: askTimer.restart()
+
+    Connections {
+        target: TvState
+
+        function onTabChanged(): void {
+            askTimer.restart();
+        }
+
+        function onBootingChanged(): void {
+            askTimer.restart();
+        }
+    }
+
+    Component {
+        id: choicePopup
+
+        ChoicePopup {}
     }
 
     function openProfileMenu(): void {

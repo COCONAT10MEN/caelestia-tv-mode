@@ -61,6 +61,8 @@ Singleton {
             property string seasonLayout: "tabs"
             // Mini player: the words over the cover (pressing the cover turns them off).
             property bool deckLyrics: true
+            // First-visit questions already asked: "home,watch,show,music".
+            property string asked: ""
             property bool episodeNames: true
             // Online changes to stored shows/movies: "ask" (review them) or "off".
             property string libraryUpdates: "ask"

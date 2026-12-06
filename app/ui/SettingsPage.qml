@@ -89,6 +89,7 @@ TvPage {
         toggle("dynamicColour", qsTr("Colours from the artwork"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
+        action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Watch, Music and shows ask again next time"), "restart_alt");
 
         sec("games", qsTr("Games"));
         toggle("steam", qsTr("Steam"));
@@ -114,6 +115,7 @@ TvPage {
 
         sec("music", qsTr("Music"));
         action("musicFolder", qsTr("Music folder"), (root.cfg.musicFolder ? root.cfg.musicFolder : qsTr("Your Music folder: %1").arg(Music.folder)) + " · " + (Music.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(Music.tracks.length)), "folder_open", { folderKey: "musicFolder" });
+        toggle("deckLyrics", qsTr("Lyrics over the mini player's cover"), qsTr("Pressing the cover switches this too"));
         toggle("musicOnline", qsTr("Look up missing details online"), qsTr("Covers, albums, lyrics and artist info the files don't have. Free services, no account: Deezer, iTunes, LRCLIB, Wikipedia"));
 
         sec("apps", qsTr("Apps"));
@@ -294,6 +296,8 @@ TvPage {
             }, start);
         } else if (r.id === "autoScan") {
             Importer.autoScan();
+        } else if (r.id === "askAgain") {
+            root.setKey("asked", "");
         } else if (r.id === "exit") {
             TvState.exit();
         } else if (r.folder !== undefined) {

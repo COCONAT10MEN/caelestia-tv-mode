@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.7.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.0.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -14,17 +14,42 @@
 > [!NOTE]
 > **✅ Tested and working on Caelestia KDE 2.7.6.**
 
+## What's new in 2.0
+
+A new look from top to bottom, in Material 3 Expressive:
+
+- **Your picture in the middle of the navigation bar.** Search, Home, Games, *you*,
+  Watch, Music, Apps. Press your picture (or **Home/Guide**) and the bar itself grows up
+  into your menu: volume, sound output, notifications, switch user, Settings and back to
+  the desktop. The bar stays where it is.
+- **Asks how you like it.** The first time you open Home, Watch, Music or a show, a small
+  card asks how you'd like it to look (where the bar sits, button tips, colours, covers,
+  seasons, episode names, lyrics), with a drawn example of each choice. All of it stays in
+  Settings, which is now a pop-up over whatever you're doing.
+- **Covers your way:** portrait, landscape, or **Mixed** (posters, and the one you're on
+  opens out into its wide picture while the rest of its row slides along).
+- **Seasons as tabs or one under another,** with season and episode names when a show has them.
+- **A calmer player:** balanced controls, a wavy progress line while playing, a play
+  button that morphs when pressed, and button badges only on play/pause and
+  previous/next episode. LT/RT skip 10 s, View/Share opens Speed.
+- **Mini music player:** loop, previous, play, next and a heart, a big cover with the
+  lyrics over it (press the cover to turn them off), and playlists.
+- **Play grows into your Steam accounts** (the same pill, just longer), with "Always use" right there.
+- **Tips where they belong:** by the clock on the tabs, at the bottom on full pages. The
+  top right shows your controller (and its battery), notifications and the clock.
+- **Boot animation** that plays backwards on the way out, and your picture flies from
+  "Who's watching?" into the bar in one motion.
+
 A plugin for [Caelestia KDE](https://github.com/caelestia-kde/caelestia) that turns the screen
 your TV is on into a full-screen home for the couch. You can use a controller, a keyboard
 or a mouse, and it shows your games, movies, shows and apps.
 
-- **One navigation bar for everything,** icons only: your profile and Search, then
-  Games and Watch, **Home** in a raised circle in the middle, Music and Apps, then
-  Settings and Leave. **LB/RB** (Shift+Tab/Tab) tips sit at either end. It goes at the
-  bottom (default), top, left or right (Settings → Look → Navigation bar). The current
-  tab's icon is filled and wears a pill that stretches across when you switch. Pointing
-  at an icon with the mouse selects it. With the bar at the bottom, the button tips move
-  up next to the clock so the bottom stays clear.
+- **One navigation bar for everything,** icons only: Search, Home and Games, **your
+  picture** in a big circle in the middle, then Watch, Music and Apps. **LB/RB**
+  (Shift+Tab/Tab) tips sit at either end. It goes at the bottom (default), top, left or
+  right (Settings → Look → Navigation bar). The current tab wears a small pill that
+  slides across when you switch. Your picture opens your menu, grown out of the bar
+  itself.
 - **Things grow out of what you pressed:** a page grows out of its card or icon, and
   closing it shrinks the page itself back down into it. Starting a game grows its
   picture out of the Play button, tabs slide the way their icon sits on the bar, and
@@ -60,8 +85,8 @@ or a mouse, and it shows your games, movies, shows and apps.
   launcher are never touched, and **Reset** undoes every edit.
 - **A proper TV player, right inside TV mode** (no second window): built on mpv. Play,
   ±10 s and **previous/next episode** (showing which episode they go to) sit in the
-  middle; **Episodes** and **Chapters** on the left; **Subtitles**, **Audio**, **Speed**
-  and **Settings** on the right. Chapters are marked on the seek bar. They are only ever
+  middle; **Episodes**, **Chapters**, **Subtitles** and **Audio** on the left; **Speed**,
+  **Hide** and **Settings** on the right. Chapters are marked on the seek bar. They are only ever
   the chapters stored in the video file itself (some releases carry plain "Chapter 01,
   02 ..." markers: those come from the file too).
   - **Intro skip per show:** set how many seconds to skip (or measure it: press A when
@@ -83,9 +108,11 @@ or a mouse, and it shows your games, movies, shows and apps.
     online, for free and without an account: Deezer, iTunes, [LRCLIB](https://lrclib.net)
     and Wikipedia. Only the artist, title, album and length are sent; turn it off in
     Settings → Music.
-  - **The mini player** on the Music tab does everything the full screen does: seek,
-    play/pause, previous/next, shuffle, repeat, like, lyrics, volume and a sleep timer,
-    plus the line being sung.
+  - **The mini player** on the Music tab: a big cover with the line being sung over it
+    (press the cover to switch the lyrics off or on), seek, and loop, previous,
+    play/pause, next and like. Opening the song that's playing goes full screen.
+  - **Playlists:** make one from any song (≡ → Add to → New playlist), add to it, play
+    it, or play just your liked songs.
   - **Now playing** (full screen): the queue on the left (jump to a song, take one out),
     timed **lyrics** that follow the song (pick a line to jump there), and the **artist**;
     the song and all its controls on the right.
@@ -111,8 +138,8 @@ or a mouse, and it shows your games, movies, shows and apps.
   type a path, and the details of what's selected. Every bit of it works with a
   controller.
 - **The clock follows your desktop:** 12-hour with AM/PM or 24-hour, as set in
-  Settings → Language & Region (top right). The controller's battery shows next to it
-  while a controller is connected.
+  Settings → Language & Region (top right). Next to it: your desktop's notifications,
+  and your controller (crossed out when none is connected, with its battery when one is).
 - **Its own logo:** Caelestia's logo with a TV in the badge where the KDE mark usually
   is (drawn over Caelestia's logo, which itself is left untouched).
 - **Overlays own the mouse:** while something is on top (starting a game, a menu, a
@@ -181,7 +208,7 @@ Everything is in *Settings → Display & Sound → TV Mode*:
   another), and whether missing details are looked up online.
 - **Apps:** open apps full screen, and bring back apps you hid on the TV
 
-The same settings are inside TV mode too (the gear in the top bar, or **Start/≡** on
+The same settings are inside TV mode too (your picture → **Settings**, or **Start/≡** on
 Home), laid out for the controller. Profiles are in TV mode itself: the picture at the
 top right (or Settings → Profiles).
 

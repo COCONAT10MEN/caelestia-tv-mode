@@ -107,14 +107,17 @@ Item {
 
     // Portrait posters five to a row, or landscape backdrops three to a row.
     readonly property bool wideCovers: TvConfig.data.coverStyle === "landscape"
-    // Mixed: posters, and the focused one opens out into its landscape picture (the rest
-    // of its row moves along to make room).
+    // Mixed: posters filling every row, and the focused one opens out into its landscape
+    // picture. The rest of its row moves along (one pushed past the edge fades away), and
+    // near the end the row slides left so the open one is always whole.
     readonly property bool mixedCovers: TvConfig.data.coverStyle === "mixed"
-    readonly property int cols: wideCovers ? 3 : mixedCovers ? 4 : 5
-    readonly property real tileH: wideCovers ? Math.round((grid.cellWidth - 28) * 9 / 16) : mixedCovers ? 270 : 290
+    readonly property int cols: wideCovers ? 3 : 5
+    readonly property real tileH: wideCovers ? Math.round((grid.cellWidth - 28) * 9 / 16) : 290
     readonly property real posterW: Math.round(tileH * 2 / 3)
     readonly property real wideW: Math.round(tileH * 16 / 9)
-    readonly property int openIndex: root.mixedCovers && root.active && TvState.zone === "content" && !root.menuOpen ? root.index : -1
+    readonly property real rowW: 1080
+    readonly property int openIndex: root.mixedCovers && root.active && TvState.zone === "content" && !root.menuOpen && !!root.cards[root.index]?.wideCover ? root.index : -1
+    readonly property real rowSlide: root.openIndex < 0 ? 0 : Math.max(0, (root.openIndex % root.cols) * (root.posterW + 28) + root.wideW - root.rowW)
 
     function nav(a: string): bool {
         const cols = root.cols;
@@ -509,18 +512,24 @@ Item {
             readonly property int col: index % root.cols
             readonly property bool open: root.openIndex === index
             readonly property bool wide: root.wideCovers || (open && !!cell.card?.wideCover)
-            readonly property real shift: {
+            readonly property bool inOpenRow: root.openIndex >= 0 && Math.floor(root.openIndex / root.cols) === Math.floor(index / root.cols)
+            // Where the tile starts along its row.
+            readonly property real leftAt: {
                 if (!root.mixedCovers)
-                    return 0;
-                const o = root.openIndex;
-                const pushed = o >= 0 && Math.floor(o / root.cols) === Math.floor(index / root.cols) && o < index && !!root.cards[o]?.wideCover;
-                return cell.col * (root.posterW + 28) - cell.col * grid.cellWidth + (pushed ? root.wideW - root.posterW : 0);
+                    return cell.col * grid.cellWidth;
+                if (!cell.inOpenRow)
+                    return cell.col * (root.posterW + 28);
+                return cell.col * (root.posterW + 28) + (root.openIndex < index ? root.wideW - root.posterW : 0) - root.rowSlide;
             }
+            readonly property real shift: cell.leftAt - cell.col * grid.cellWidth
+            // Pushed (partly) past either end of the row: fades away.
+            readonly property real edgeFade: root.mixedCovers ? Math.max(0, Math.min(1, (root.rowW - cell.leftAt) / root.posterW, (cell.leftAt + tile.width) / root.posterW)) : 1
 
             Tile {
                 id: tile
 
                 x: cell.shift
+                opacity: cell.edgeFade
                 width: root.mixedCovers ? (cell.wide ? root.wideW : root.posterW) : cell.width - 28
                 // (Decoded once at the open size: no reload while it grows.)
                 sourceWidth: root.mixedCovers ? root.wideW : width
@@ -530,6 +539,13 @@ Item {
                 title: cell.card?.title ?? ""
                 cover: (cell.wide ? cell.card?.wideCover : cell.card?.cover) ?? ""
                 icon: cell.card && !(cell.wide ? cell.card.wideCover : cell.card.cover) ? (cell.card.mediaKind === "show" ? "tv" : "movie") : ""
+
+                Behavior on opacity {
+                    enabled: root.mixedCovers
+                    NumberAnimation {
+                        duration: 300
+                    }
+                }
 
                 // The open tile and the ones it moves along glide together, no bounce,
                 // so the gaps between them never close.
@@ -568,6 +584,7 @@ Item {
 
             Column {
                 x: tile.x
+                opacity: tile.opacity
                 y: root.tileH + 12 + (cell.on && !root.mixedCovers ? 14 : 0)
                 width: tile.width
                 spacing: 2
