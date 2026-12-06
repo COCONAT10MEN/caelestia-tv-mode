@@ -495,7 +495,7 @@ TvPage {
 
                         TText {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: row.conf.label
+                            text: row.conf.label + (row.modelData.accuracy ? " · " + row.modelData.accuracy + "%" : "")
                             font.pixelSize: 15
                             font.weight: 600
                             color: row.conf.fg
@@ -684,7 +684,7 @@ TvPage {
 
                             TText {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: detail.conf.long
+                                text: detail.conf.long + (detail.c?.accuracy ? "  ·  " + qsTr("%1% match").arg(detail.c.accuracy) : "")
                                 font.pixelSize: 19
                                 font.weight: 600
                                 color: detail.conf.fg
@@ -726,6 +726,19 @@ TvPage {
                     maximumLineCount: 3
                     elide: Text.ElideRight
                     color: Qt.alpha(Colours.palette.m3onSurface, 0.82)
+                }
+
+                // Where everything came from.
+                TText {
+                    width: parent.width
+                    visible: text !== ""
+                    text: Sources.brief(detail.c)
+                    font.pixelSize: 15
+                    lineHeight: 1.3
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
                 }
 
                 // Seasons as they'll be added

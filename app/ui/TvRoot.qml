@@ -1243,11 +1243,11 @@ FocusScope {
 
         ImportPage {
             onBrowse: (mode, title, folder, done, cancelled) => root.browse(mode, title, folder, done, cancelled)
-            onChangeMatch: (c, done) => root.changeMatch(c.kind, c.guess?.title ?? c.title, c.guess?.year ?? 0, c.tmdb ?? 0, tmdbId => {
+            onChangeMatch: (c, done) => root.changeMatch(c.kind, c.guess?.title ?? c.title, c.guess?.year ?? 0, c.tmdb ?? 0, pick => {
                 const i = Importer.candidates.findIndex(x => x.key === c.key);
                 if (i >= 0)
                     Importer.setCandidate(i, Object.assign({}, c, { notes: [qsTr("Matching…")] }));
-                Importer.rematch(c, tmdbId, done);
+                Importer.rematch(c, pick, done);
             })
             onEditCandidate: (c, done) => root.openPage(editPage, { mode: "candidate", candidate: c, done: done })
         }

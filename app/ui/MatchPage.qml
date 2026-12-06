@@ -3,8 +3,10 @@ import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// "Change match": search TMDB for the right movie or show and pick it from its poster,
-// or keep the entry as the file names say. Opens with what was found already listed.
+// "Change match": search TMDB, AniList and TVmaze for the right movie or show and pick it
+// from its poster, or keep the entry as the file names say. Every option shows how well
+// it fits (its name, year and length against what the files say) and where it's from:
+// the best guess is only a guess, and you know it when you see it.
 TvPage {
     id: root
 
@@ -19,7 +21,14 @@ TvPage {
     property int index: 1
     property bool editing: false
 
-    signal picked(int tmdbId)
+    // {source, id, accuracy}, or null: keep the file names.
+    signal picked(var pick)
+
+    readonly property var sourceNames: ({ tmdb: "TMDB", anilist: "AniList", tvmaze: "TVmaze" })
+
+    function grade(a: int): color {
+        return a >= 85 ? Colours.palette.m3primary : a >= 65 ? Colours.palette.m3tertiary : Colours.palette.m3error;
+    }
 
     readonly property bool hasKey: (TvConfig.data.metadataKey ?? "") !== ""
     readonly property bool typing: editing
@@ -39,7 +48,7 @@ TvPage {
     ]
 
     function run(): void {
-        if (!root.hasKey || !root.query.trim())
+        if (!root.query.trim())
             return;
         root.searching = true;
         Importer.search(root.kind, root.query.trim(), root.year, list => {
@@ -54,7 +63,7 @@ TvPage {
         const t = root.tiles[i];
         if (!t)
             return;
-        root.picked(t.keep ? 0 : t.id);
+        root.picked(t.keep ? null : { source: t.source ?? "tmdb", id: t.id, accuracy: t.accuracy ?? 0 });
         root.closed();
     }
 
@@ -115,12 +124,7 @@ TvPage {
         return false;
     }
 
-    Component.onCompleted: {
-        if (root.hasKey)
-            root.run();
-        else
-            root.index = 0;
-    }
+    Component.onCompleted: root.run()
 
     Rectangle {
         anchors.fill: parent
@@ -168,7 +172,7 @@ TvPage {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 90
             elide: Text.ElideLeft
-            text: (root.editing ? keyboard.text : root.query) || qsTr("Search TMDB")
+            text: (root.editing ? keyboard.text : root.query) || (root.kind === "show" ? qsTr("Search TMDB, AniList and TVmaze") : qsTr("Search TMDB and AniList"))
             font.pixelSize: 22
             color: (root.editing ? keyboard.text : root.query) ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, 0.5)
         }
@@ -207,7 +211,7 @@ TvPage {
         visible: !root.hasKey
         width: 800
         wrapMode: Text.Wrap
-        text: qsTr("Add a TMDB key in Settings → Watch to search TMDB.")
+        text: qsTr("No TMDB key, so only AniList and TVmaze. Add one in Settings → Watch for the most results.")
         font.pixelSize: 19
         color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
     }
@@ -330,8 +334,30 @@ TvPage {
                     }
                 }
 
+                // How well it fits: green-ish (primary) is a close match, then amber, then red.
                 Rectangle {
-                    visible: !cell.t.keep && cell.t.id === root.currentId && root.currentId > 0
+                    visible: !cell.t.keep && (cell.t.accuracy ?? 0) > 0
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 10
+                    width: accText.implicitWidth + 20
+                    height: 30
+                    radius: 15
+                    color: Qt.rgba(0, 0, 0, 0.72)
+
+                    TText {
+                        id: accText
+
+                        anchors.centerIn: parent
+                        text: qsTr("%1% match").arg(cell.t.accuracy ?? 0)
+                        font.pixelSize: 15
+                        font.weight: 700
+                        color: root.grade(cell.t.accuracy ?? 0)
+                    }
+                }
+
+                Rectangle {
+                    visible: !cell.t.keep && (cell.t.source ?? "tmdb") === "tmdb" && cell.t.id === root.currentId && root.currentId > 0
                     x: 10
                     y: 10
                     width: curText.implicitWidth + 18
@@ -374,7 +400,7 @@ TvPage {
                 TText {
                     width: parent.width
                     elide: Text.ElideRight
-                    text: cell.t.keep ? qsTr("As the files say") : (cell.t.year ? String(cell.t.year) : qsTr("Year unknown"))
+                    text: cell.t.keep ? qsTr("As the files say") : [cell.t.year ? String(cell.t.year) : qsTr("Year unknown"), root.sourceNames[cell.t.source ?? "tmdb"]].join(" · ")
                     font.pixelSize: 15
                     color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
                 }
@@ -393,8 +419,8 @@ TvPage {
     TText {
         x: 96
         y: 330 + 380
-        visible: root.hasKey && root.searched && !root.searching && root.results.length === 0
-        text: qsTr("Nothing on TMDB for “%1”. Try another name.").arg(root.query)
+        visible: root.searched && !root.searching && root.results.length === 0
+        text: qsTr("Nothing found for “%1”. Try another name.").arg(root.query)
         font.pixelSize: 22
         color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
     }

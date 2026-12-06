@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.1.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.1.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -28,7 +28,8 @@ so nothing it does can take your desktop down.
   shortcuts, your shows and movies, your music and your apps.
 - **A proper home for your videos.** Point it at a folder and new episodes show up by
   themselves, with posters, a poster for each season, episode names, and where you left
-  off. Plays them in its own player, subtitles and all.
+  off. If it isn't sure what something is, it shows you every match it found with a
+  percentage, and you pick. Plays them in its own player, subtitles and all.
 - **Music with lyrics.** Your library by album and artist, synced lyrics, a mini player
   that stays with you.
 - **Profiles.** Everyone gets their own history, Continue watching, Steam account and
@@ -88,7 +89,7 @@ What's new in each version is in the [releases](https://github.com/COCONAT10MEN/
 - [Material Symbols](https://fonts.google.com/icons) (Apache 2.0): the icons. TV mode ships a solid copy of the filled icons (`app/assets/fonts`, made with `tools/make-filled-font.py`) so they draw without seams
 - [Deezer](https://developers.deezer.com), [iTunes Search](https://performance-partners.apple.com/search-api), [LRCLIB](https://lrclib.net) and [Wikipedia](https://www.wikipedia.org): music covers, details, lyrics and artist info (free, no account)
 - [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key). This product uses the TMDB API but is not endorsed or certified by TMDB.
-- [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList data) and [TVmaze](https://www.tvmaze.com) (data licensed [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/)): season posters, season names and episode names that TMDB doesn't have (free, no account)
+- [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList data) and [TVmaze](https://www.tvmaze.com) (data licensed [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/)): whatever TMDB doesn't have, or everything when there's no TMDB key (free, no account)
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
 ## License

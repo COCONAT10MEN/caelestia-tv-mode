@@ -1,9 +1,9 @@
 # Getting a TMDB key
 
 TMDB is the only thing TV mode uses that needs a key, and it's optional. Without it you
-still get your shows and movies, named from the files, with thumbnails taken from the
-videos themselves. With it you get proper posters, backdrops, episode names and
-descriptions, and season posters.
+still get your shows, matched on AniList and TVmaze, and your movies, named from the
+files. With it, movies get proper posters and backdrops too, and shows get TMDB's artwork
+and episode details, which are usually the most complete.
 
 The key is free and it's yours. It stays in `~/.config/caelestia/tv-mode.json` on your
 computer and is only ever sent to TMDB.
@@ -30,12 +30,19 @@ Shows and movies you already added pick up their artwork the next time TV mode o
 
 ## No key? Still covered
 
-These are used with or without a key, and none of them need an account:
+TMDB comes first when you have a key. These fill in whatever it's missing, and do the
+whole job when there's no key. None of them need an account:
 
-- [AniList](https://anilist.co) and [Jikan](https://jikan.moe) (MyAnimeList) for anime
-  seasons that TMDB lumps together, like a second season listed as part of the first
-- [TVmaze](https://www.tvmaze.com) for season names and episode names TMDB doesn't have
+- [AniList](https://anilist.co) and [Jikan](https://jikan.moe) (MyAnimeList) for anime,
+  including seasons that TMDB lumps together, like a second season listed as part of the
+  first
+- [TVmaze](https://www.tvmaze.com) for regular shows: covers, backdrops, season posters,
+  episode names, descriptions and pictures
 - Deezer, iTunes, LRCLIB and Wikipedia for music covers, lyrics and artist info
+
+Without a key, TMDB just isn't asked. Shows are matched on AniList and TVmaze, and movies
+on AniList (anime films). Other movies keep the name from the file and a picture from the
+video, and you can set a cover yourself in Edit.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 

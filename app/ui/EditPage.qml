@@ -38,9 +38,9 @@ TvPage {
     // What's shown now (edits included).
     readonly property var shown: {
         if (mode === "media")
-            return media ? { title: media.title, year: media.year, description: media.description, cover: media.cover, backdrop: media.backdrop } : {};
+            return media ? Object.assign({}, media, { title: media.title, year: media.year, description: media.description, cover: media.cover, backdrop: media.backdrop }) : {};
         if (mode === "candidate")
-            return cand ? { title: cand.title, year: cand.year, description: cand.description, cover: cand.coverFile || cand.cover, backdrop: cand.backdropFile || cand.backdrop || cand.frame } : {};
+            return cand ? Object.assign({}, cand, { title: cand.title, year: cand.year, description: cand.description, cover: cand.coverFile || cand.cover, backdrop: cand.backdropFile || cand.backdrop || cand.frame, src: Object.assign({}, cand.src ?? {}, cand.coverFile ? { cover: "you" } : {}, cand.backdropFile ? { backdrop: "you" } : {}) }) : {};
         const x = mode === "game" ? game : app;
         return x ? { title: x.title, description: x.description, cover: x.cover, backdrop: x.hero || x.header || "" } : {};
     }
@@ -49,14 +49,24 @@ TvPage {
 
     readonly property var rows: {
         const r = [];
-        r.push({ id: "title", kind: "text", label: qsTr("Title"), value: root.shown.title ?? "" });
+        // Where each thing came from, beside its name (only for shows and movies).
+        const from = f => root.mode === "media" || root.mode === "candidate" ? [Sources.from(root.shown, f)].filter(x => x).map(x => " · " + x).join("") : "";
+        r.push({ id: "title", kind: "text", label: qsTr("Title") + from("details"), value: root.shown.title ?? "" });
         if (root.mode === "media" || root.mode === "candidate")
             r.push({ id: "year", kind: "text", label: qsTr("Year"), value: root.shown.year ? String(root.shown.year) : "" });
-        r.push({ id: "description", kind: "text", label: qsTr("Description"), value: root.shown.description ?? "" });
-        r.push({ id: "cover", kind: "image", label: qsTr("Cover"), sub: qsTr("A 2:3 picture (a poster)"), value: root.shown.cover ?? "" });
-        r.push({ id: "backdrop", kind: "image", label: qsTr("Backdrop"), sub: qsTr("A 16:9 picture; it also sets the accent colour"), value: root.shown.backdrop ?? "" });
-        if (root.mode === "media" && root.media?.source !== "link")
-            r.push({ id: "match", kind: "action", icon: "travel_explore", label: root.rebuilding ? qsTr("Matching…") : qsTr("Change TMDB match"), sub: root.media?.tmdb ? qsTr("Matched on TMDB") : qsTr("Not matched: from the file names") });
+        r.push({ id: "description", kind: "text", label: qsTr("Description") + (root.shown.description ? from("details") : ""), value: root.shown.description ?? "" });
+        r.push({ id: "cover", kind: "image", label: qsTr("Cover") + from("cover"), sub: qsTr("A 2:3 picture (a poster)"), value: root.shown.cover ?? "" });
+        r.push({ id: "backdrop", kind: "image", label: qsTr("Backdrop") + from("backdrop"), sub: qsTr("A 16:9 picture; it also sets the accent colour"), value: root.shown.backdrop ?? "" });
+        if (root.mode === "media" && root.media?.source !== "link") {
+            const ids = root.media?.ids ?? {};
+            const on = root.media?.tmdb ? "TMDB" : ids.anilist ? "AniList" : ids.tvmaze ? "TVmaze" : "";
+            r.push({ id: "match", kind: "action", icon: "travel_explore", label: root.rebuilding ? qsTr("Matching…") : qsTr("Change match"), sub: on ? qsTr("Matched on %1. Search TMDB, AniList and TVmaze for another.").arg(on) : qsTr("Not matched: from the file names") });
+        }
+        if ((root.mode === "media" || root.mode === "candidate") && root.shown.kind === "show") {
+            const lines = Sources.showLines(root.shown);
+            if (lines.length)
+                r.push({ id: "sources", kind: "info", label: qsTr("Where the rest came from"), value: lines.map(l => l.label + ": " + l.value).join("\n") });
+        }
         if (root.mode === "media" && root.media?.kind === "show")
             r.push({ id: "episodes", kind: "action", icon: "format_list_numbered", label: qsTr("Episodes and seasons"), sub: qsTr("Move, renumber, rename or remove episodes") });
         if (root.external)
@@ -154,9 +164,9 @@ TvPage {
             });
         } else if (r.id === "match" && !root.rebuilding) {
             const m = root.media;
-            root.changeMatch(m.kind, m.title, m.year ?? 0, m.tmdb ?? 0, tmdbId => {
+            root.changeMatch(m.kind, m.title, m.year ?? 0, m.tmdb ?? 0, pick => {
                 root.rebuilding = true;
-                Importer.rebuild(m, tmdbId, () => root.rebuilding = false);
+                Importer.rebuild(m, pick, () => root.rebuilding = false);
             });
         } else if (r.id === "episodes") {
             root.openEpisodes(root.itemId);
@@ -371,7 +381,7 @@ TvPage {
             readonly property bool tall: modelData.id === "description" || modelData.kind === "image"
 
             width: 1064
-            height: tall ? 116 : 86
+            height: modelData.kind === "info" ? 58 + 27 * modelData.value.split("\n").length : tall ? 116 : 86
 
             Rectangle {
                 anchors.fill: parent
@@ -408,9 +418,10 @@ TvPage {
                     width: parent.width
                     visible: row.modelData.kind !== "image" || !row.modelData.value
                     text: row.modelData.kind === "action" ? (row.modelData.sub ?? "") : row.modelData.kind === "image" ? qsTr("Not set: press %1 to choose").arg(Input.glyph("accept")) : (row.modelData.value || qsTr("Not set"))
-                    font.pixelSize: row.modelData.kind === "action" ? 16 : 21
+                    font.pixelSize: row.modelData.kind === "action" ? 16 : row.modelData.kind === "info" ? 18 : 21
+                    lineHeight: row.modelData.kind === "info" ? 1.15 : 1
                     wrapMode: row.modelData.id === "description" ? Text.Wrap : Text.NoWrap
-                    maximumLineCount: 2
+                    maximumLineCount: row.modelData.kind === "info" ? 8 : 2
                     elide: Text.ElideRight
                     color: row.modelData.kind === "action" || !row.modelData.value ? Qt.alpha(Colours.palette.m3onSurface, 0.6) : Colours.palette.m3onSurface
                 }
@@ -444,7 +455,7 @@ TvPage {
             }
 
             Symbol {
-                visible: row.modelData.kind !== "image"
+                visible: row.modelData.kind !== "image" && row.modelData.kind !== "info"
                 anchors.right: parent.right
                 anchors.rightMargin: 26
                 anchors.verticalCenter: parent.verticalCenter

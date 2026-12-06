@@ -78,12 +78,28 @@ Look → **Take the tour**.
 ## Where the artwork and names come from
 
 - **Games:** Steam's own artwork, plus Steam's store for covers it hasn't cached.
-- **Shows and movies:** [TMDB](https://www.themoviedb.org), with your own free key
-  ([how to get one](tmdb-key.md)). AniList, Jikan and TVmaze fill in season posters,
-  season names and episode names TMDB doesn't have, no key needed. Without any of them,
-  names come from the files and thumbnails from the videos.
+- **Shows and movies:** [TMDB](https://www.themoviedb.org) first, with your own free key
+  ([how to get one](tmdb-key.md)). Whatever TMDB doesn't have, or gets wrong, comes from
+  [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList) and
+  [TVmaze](https://www.tvmaze.com) instead: the whole show if TMDB can't find it, or just
+  the missing season posters, season names, episode names, descriptions and episode
+  pictures. They're only used when the show clearly matches (same name, same year, the
+  right number of episodes); if it's a close call nothing is guessed. Without any of them,
+  names come from the files and pictures from the videos.
 - **Music:** your files' own tags and covers first, then Deezer, iTunes, LRCLIB (lyrics)
   and Wikipedia (artist info) for what's missing. No key, and you can turn it off.
+
+### Matches and where things came from
+
+When you add videos, each show or movie gets a match percentage: how sure TV mode is that
+it found the right one. **Change match** lists everything TMDB, AniList and TVmaze found
+for that name, each with its own percentage, so you can pick the right one even when TV
+mode wasn't sure. It works without a TMDB key too.
+
+While you're adding or editing something, it tells you where each piece came from: the
+title, description, cover and backdrop say "from TMDB" (or AniList, TVmaze, the video,
+you), and shows list where their season and episode details came from. You won't see any
+of this while just browsing your library.
 
 ---
 [← Docs](README.md)

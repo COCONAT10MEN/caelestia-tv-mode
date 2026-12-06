@@ -90,16 +90,18 @@ Singleton {
         p.running = true;
     }
 
-    // Re-match one candidate (tmdbId 0: keep it as the files name it). done(candidate)
-    function rematch(c: var, tmdbId: int, done: var): void {
-        const p = oneShot.createObject(root, { command: root.helper.concat(["match"]), request: { item: c, tmdb: tmdbId || null, key: root.key } });
+    // Re-match one candidate with what was picked in "Change match" ({source, id,
+    // accuracy} from TMDB, AniList or TVmaze; null: keep it as the files name it).
+    // done(candidate)
+    function rematch(c: var, pick: var, done: var): void {
+        const p = oneShot.createObject(root, { command: root.helper.concat(["match"]), request: { item: c, pick: pick ?? null, key: root.key } });
         p.finished.connect(j => done(j?.item ?? null));
         p.running = true;
     }
 
     // A library entry matched again (or un-matched: tmdbId 0), rebuilt and put back in
     // place with its history kept. done() when finished.
-    function rebuild(entry: var, tmdbId: int, done: var): void {
+    function rebuild(entry: var, pick: var, done: var): void {
         const c = {
             kind: entry.kind, title: entry.title, year: entry.year ?? 0,
             guess: { title: entry.title, year: entry.year ?? 0 }, notes: [], include: true,
@@ -108,7 +110,7 @@ Singleton {
             frame: entry.backdrop ?? "", backdrop: entry.backdrop ?? "", cover: entry.cover ?? "",
             seasons: (entry.seasons ?? []).map(s => ({ number: s.number, episodes: s.episodes.map(e => ({ number: e.number, title: e.title, fileTitle: e.title, path: e.path, subs: e.subs ?? [] })) }))
         };
-        root.rematch(c, tmdbId, matched => {
+        root.rematch(c, pick, matched => {
             if (!matched) {
                 done?.();
                 return;
@@ -496,19 +498,38 @@ Singleton {
         }
     }
 
-    // Shows added before season posters existed: each season's own name and portrait
-    // poster, and episode names that were missing (TMDB first, then AniList/Jikan or
-    // TVmaze), fetched once: seasonArt marks a show as done. Your own edits stay.
+    // Catching up shows already in the library, once each (seasonArt marks it done):
+    // season names and posters, missing episode names and descriptions, real pictures
+    // for episodes that only have a frame from the video, and for a show TMDB never
+    // matched its cover, backdrop and description. TMDB first, then AniList, MyAnimeList
+    // and TVmaze; what they give is only used when the show clearly matches. Where each
+    // piece came from is kept ("src"), and your own edits stay.
     property bool seasonArtBusy: false
 
+    function isFrame(path: string): bool {
+        return !path || path.indexOf("/caelestia-tv-mode/media/thumbs/") >= 0;
+    }
+
     function fillSeasonArt(): void {
-        if (root.seasonArtBusy || !root.key || !root.pluginDir)
+        if (root.seasonArtBusy || !root.pluginDir)
             return;
-        const shows = Media.items.filter(m => m.kind === "show" && m.tmdb && (m.seasonArt ?? 0) < 2).map(m => ({
-                    id: m.id,
-                    tmdb: m.tmdb,
-                    numbers: (m.seasons ?? []).map(s => s.number)
-                }));
+        const shows = Media.items.filter(m => m.kind === "show" && m.source !== "link" && (m.seasonArt ?? 0) < 3).slice(0, 8).map(m => {
+            const have = {}, frames = {};
+            for (const s of m.seasons ?? []) {
+                have[s.number] = (s.episodes ?? []).map(e => e.number);
+                frames[s.number] = (s.episodes ?? []).filter(e => !e.edited && root.isFrame(e.thumb ?? "")).map(e => e.number);
+            }
+            return {
+                id: m.id,
+                tmdb: m.tmdb ?? null,
+                ids: m.ids ?? null,
+                title: m.title,
+                year: m.year ?? 0,
+                have: have,
+                frames: frames,
+                needShow: !m.tmdb && (!m.cover || root.isFrame(m.cover) || !m.description)
+            };
+        });
         if (shows.length === 0)
             return;
         root.seasonArtBusy = true;
@@ -521,33 +542,68 @@ Singleton {
                 const m = Media.find(id);
                 if (!m)
                     continue;
-                const found = j.shows[id];
+                const found = j.shows[id].seasons ?? {};
                 const seasons = (m.seasons ?? []).map(s => {
                     const f = found[String(s.number)] ?? {};
+                    const fs = f.src ?? {};
                     const t = Object.assign({}, s);
-                    if (f.name && !t.name)
+                    const tsrc = Object.assign({}, s.src ?? {});
+                    if (f.name && !t.name) {
                         t.name = f.name;
-                    if (f.poster && !t.poster)
+                        tsrc.name = fs.name;
+                    }
+                    if (f.poster && !t.poster) {
                         t.poster = f.poster;
+                        tsrc.poster = fs.poster;
+                    }
+                    t.src = tsrc;
                     t.episodes = (s.episodes ?? []).map(e => {
                         if (e.edited)
                             return e;
-                        const title = f.titles?.[String(e.number)];
-                        const desc = f.descs?.[String(e.number)];
+                        const k = String(e.number);
+                        const title = f.titles?.[k];
+                        const desc = f.descs?.[k];
+                        const pic = f.thumbs?.[k];
                         const generic = !e.title || /^(Episode|Ep\.?)\s*\d+$/i.test(e.title);
-                        if (!(title && generic) && !(desc && !e.description))
-                            return e;
-                        const n = Object.assign({}, e);
-                        if (title && generic)
+                        const n = Object.assign({}, e, { src: Object.assign({}, e.src ?? {}) });
+                        if (title && generic) {
                             n.title = title;
-                        if (desc && !e.description)
+                            n.src.title = fs.titles?.[k];
+                        }
+                        if (desc && !e.description) {
                             n.description = desc;
+                            n.src.description = fs.descs?.[k];
+                        }
+                        if (pic && root.isFrame(e.thumb ?? "")) {
+                            n.thumb = pic;
+                            n.src.thumb = fs.thumbs?.[k];
+                        }
                         return n;
                     });
                     return t;
                 });
-                Media.update(id, { seasons: seasons, seasonArt: 2 });
+                const fields = { seasons: seasons, seasonArt: 3 };
+                const info = j.shows[id].show ?? {};
+                const src = Object.assign({}, m.src ?? {});
+                if (info.cover && (!m.cover || root.isFrame(m.cover))) {
+                    fields.cover = info.cover;
+                    src.cover = info.src;
+                }
+                if (info.backdrop && root.isFrame(m.backdrop ?? "")) {
+                    fields.backdrop = info.backdrop;
+                    src.backdrop = info.src;
+                }
+                if (info.description && !m.description) {
+                    fields.description = info.description;
+                    src.details = info.src;
+                }
+                if (info.genres?.length && !(m.genres ?? []).length)
+                    fields.genres = info.genres;
+                fields.src = src;
+                Media.update(id, fields);
             }
+            // The next few, if there are more.
+            Qt.callLater(root.fillSeasonArt);
         });
         p.running = true;
     }
