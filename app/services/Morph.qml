@@ -11,8 +11,10 @@ Singleton {
 
     property Item ring: null
 
-    // A profile was picked: its picture flies from `src` into the navigation bar.
-    signal profileFlight(var src, var profile)
+    // A profile picture flies from `src` to `dst` (null: the navigation bar's spot).
+    signal profileFlight(var src, var dst, var profile)
+    // True while that picture is in the air (the bar hides its own copy meanwhile).
+    property bool profileFlying: false
     // Coming back out to the tabs from a full page: they settle in from a little closer.
     signal arrive
 

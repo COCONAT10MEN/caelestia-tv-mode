@@ -6,7 +6,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-1.7.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-1.7.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -22,20 +22,25 @@ or a mouse, and it shows your games, movies, shows and apps.
   Games and Watch, **Home** in a raised circle in the middle, Music and Apps, then
   Settings and Leave. **LB/RB** (Shift+Tab/Tab) tips sit at either end. It goes at the
   bottom (default), top, left or right (Settings → Look → Navigation bar). The current
-  tab's icon is filled and wears a pill that stretches across when you switch.
-- **Things grow out of what you pressed:** a page grows out of its card and shrinks back
-  into it, Starting a game grows its picture out of the Play button, tabs slide the way
-  their icon sits on the bar, and the profile you pick flies into the bar.
+  tab's icon is filled and wears a pill that stretches across when you switch. Pointing
+  at an icon with the mouse selects it. With the bar at the bottom, the button tips move
+  up next to the clock so the bottom stays clear.
+- **Things grow out of what you pressed:** a page grows out of its card or icon, and
+  closing it shrinks the page itself back down into it. Starting a game grows its
+  picture out of the Play button, tabs slide the way their icon sits on the bar, and
+  your profile picture flies up from the bar into "Who's watching?" and back down.
 - **Wakes up with the TV.** Turn on or plug in your TV and TV mode opens on it, with a
   short wake-up animation. Press **Meta+T+V** (hold Meta, press T, then V) or
   **Meta+Alt+T** to open or close it on the screen you are working on.
 - **Games:** Steam (every library folder), ATLauncher instances and your own shortcuts,
-  with covers, backdrops, play time and when you last played. Pick a game and TV mode
+  with covers, backdrops, play time and when you last played. Covers are the newest ones
+  Steam has (event and anniversary art included), in full sharpness. Pick a game and TV mode
   steps aside. It comes back when the game closes. When Steam has an update for a game,
   its page says so ("Update available", "Updating 42%") and **Update** brings Steam up
   on the TV, on its Downloads page or the game's own page.
 - **Steam accounts:** if more than one Steam account is signed in on this PC (a main and
-  an alt, say), **Play** opens a small card right out of the button asking which one,
+  an alt, say), **Play** opens a small card right out of the button (a thin strip
+  appears under or above it, then opens up into the accounts) asking which one,
   instead of Steam's own account picker (with one account it just starts). Picking the
   other account closes Steam and opens it again on that account, no password needed. Each profile can play on every account (the default), on one, or on
   a few you tick (then Play asks which of those).

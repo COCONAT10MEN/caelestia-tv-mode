@@ -61,10 +61,13 @@ Item {
             root.play(root.items[i]);
     }
 
+    // Clear of the navigation bar when it sits at the bottom.
+    readonly property real lift: TvState.bottomInset > 0 ? 44 : 0
+
     Hero {
         x: 96
         // The mockup's 236, moved up only if a long description would reach the row.
-        y: Math.min(236, 610 - height)
+        y: Math.min(236, 610 - height) - root.lift
 
         Behavior on y {
             Anim {
@@ -89,7 +92,7 @@ Item {
     TileRow {
         id: row
 
-        y: 648
+        y: 648 - root.lift
         width: parent.width
         title: qsTr("Continue")
         items: root.items

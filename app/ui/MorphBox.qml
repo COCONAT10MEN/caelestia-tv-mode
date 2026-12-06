@@ -2,11 +2,10 @@ import QtQuick
 import Quickshell.Widgets
 import qs.services
 
-// The moving shapes between places, drawn between the tabs and the pages:
-//  - a page opening from a card: the card (a snapshot of it) grows into the whole
-//    screen while the page zooms in out of it, and shrinks back into the card when the
-//    page closes (a container transform);
-//  - the profile picked in "Who's watching?" flying into the navigation bar.
+// The moving shape between a card and its page, drawn between the tabs and the pages:
+// a page opening from a card: the card (a snapshot of it) grows into the whole screen
+// while the page zooms in out of it; when the page closes, a snapshot of the page
+// shrinks back into the card, turning into the card on the way (a container transform).
 Item {
     id: root
 
@@ -15,6 +14,9 @@ Item {
     property real k: 0
     property real fade: 0
     property var grab: null
+    // The page as it was when it closed (what shrinks back into the card).
+    property var pageGrab: null
+    property bool closing: false
 
     function lerp(a: real, b: real, t: real): real {
         return a + (b - a) * t;
@@ -24,6 +26,9 @@ Item {
         if (!src)
             return;
         closeAnim.stop();
+        startClose.stop();
+        root.closing = false;
+        root.pageGrab = null;
         root.from = src;
         root.grab = null;
         // A snapshot of a picture card goes along; small things (icons) just grow.
@@ -34,12 +39,53 @@ Item {
         openAnim.restart();
     }
 
-    function close(src: var): void {
+    function close(src: var, page: Item): void {
         if (!src)
             return;
         openAnim.stop();
         root.from = src;
+        root.closing = true;
+        root.pageGrab = null;
+        root.k = 1;
+        root.fade = 1;
+        // The page is photographed, then hidden: its picture is what shrinks away.
+        root.page = page;
+        if (page && page.grabToImage(r => {
+            root.pageGrab = r;
+            root.go();
+        })) {
+            startClose.restart();
+        } else {
+            if (page)
+                page.opacity = 0;
+            root.go();
+        }
+    }
+
+    property Item page: null
+
+    function go(): void {
+        if (!root.closing || closeAnim.running)
+            return;
+        startClose.stop();
+        if (root.page) {
+            root.page.hidden = true;
+            root.page = null;
+        }
         closeAnim.restart();
+    }
+
+    // (If the picture never comes, shrink anyway.)
+    Timer {
+        id: startClose
+
+        interval: 90
+        onTriggered: {
+            if (root.page)
+                root.page.opacity = 0;
+            root.page = null;
+            root.go();
+        }
     }
 
     ParallelAnimation {
@@ -76,19 +122,13 @@ Item {
             property: "k"
             from: 1
             to: 0
-            duration: 420
+            duration: 480
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.3, 0, 0.8, 0.15, 1, 1]
+            easing.bezierCurve: [0.2, 0, 0, 1, 1, 1]
         }
         SequentialAnimation {
-            NumberAnimation {
-                target: root
-                property: "fade"
-                to: 1
-                duration: 160
-            }
             PauseAnimation {
-                duration: 200
+                duration: 360
             }
             NumberAnimation {
                 target: root
@@ -107,67 +147,27 @@ Item {
         width: root.lerp(root.from.width, root.width, root.k)
         height: root.lerp(root.from.height, root.height, root.k)
         radius: root.lerp(root.from.radius, 0, root.k)
-        color: Qt.alpha(Colours.palette.m3surfaceContainer, root.grab ? 1 : 0.94)
+        color: Qt.alpha(Colours.palette.m3surfaceContainer, root.grab || root.closing ? 1 : 0.94)
 
         Image {
             anchors.fill: parent
             visible: root.grab !== null
             source: root.grab?.url ?? ""
             fillMode: Image.PreserveAspectCrop
-            // Dims as it grows, so the page coming in reads over it.
-            opacity: 1 - root.k * 0.55
+            // Dims as it grows, so the page coming in reads over it; back to the card
+            // itself as the page shrinks into it.
+            opacity: root.closing ? 1 : 1 - root.k * 0.55
         }
-    }
 
-    // ------------------------------------------------------------------ profile flight
-
-    Connections {
-        target: Morph
-
-        function onProfileFlight(src: var, profile: var): void {
-            const to = Morph.rectOf("navProfile", root);
-            if (!src || !to)
-                return;
-            flyer.profile = profile;
-            flyer.a = src;
-            flyer.b = to;
-            flyer.t = 0;
-            flight.restart();
-        }
-    }
-
-    Item {
-        id: flyer
-
-        property var profile: null
-        property var a: ({ x: 0, y: 0, width: 1, height: 1 })
-        property var b: ({ x: 0, y: 0, width: 1, height: 1 })
-        property real t: 0
-        // Rises a little on the way, like it is being carried.
-        readonly property real lift: Math.sin(t * Math.PI) * 60
-
-        visible: flight.running
-        x: root.lerp(a.x, b.x, t)
-        y: root.lerp(a.y, b.y, t) - lift
-        width: root.lerp(a.width, b.width, t)
-        height: width
-
-        ProfileAvatar {
+        // The closing page, fading into the card as it gets small.
+        Image {
             anchors.fill: parent
-            profile: flyer.profile
-            size: parent.width
+            visible: root.closing && root.pageGrab !== null
+            source: root.pageGrab?.url ?? ""
+            fillMode: Image.Stretch
+            smooth: true
+            mipmap: true
+            opacity: Math.min(1, Math.max(0, (root.k - 0.15) / 0.55))
         }
-    }
-
-    NumberAnimation {
-        id: flight
-
-        target: flyer
-        property: "t"
-        from: 0
-        to: 1
-        duration: 760
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.2, 0, 0, 1, 1, 1]
     }
 }

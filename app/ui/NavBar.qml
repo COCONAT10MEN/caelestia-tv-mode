@@ -52,6 +52,15 @@ Item {
         TvState.setTab(root.tabOrder[(i + d + root.tabOrder.length) % root.tabOrder.length]);
     }
 
+    function hover(id: string): void {
+        const i = root.focusables.findIndex(f => f.id === id);
+        if (i < 0)
+            return;
+        settle.stop();
+        TvState.zone = "header";
+        root.index = i;
+    }
+
     function activate(id: string): void {
         const it = root.focusables.find(i => i.id === id);
         if (!it)
@@ -394,6 +403,8 @@ Item {
                             // The profile picker's chosen picture flies into this spot.
                             Component.onCompleted: if (c.modelData.kind === "profile") Morph.mark("navProfile", avatar)
                             visible: c.modelData.kind === "profile"
+                            // (Hidden while its picture is flying to or from here.)
+                            opacity: Morph.profileFlying ? 0 : 1
                             anchors.centerIn: parent
                             width: 40
                             height: 40
@@ -418,7 +429,13 @@ Item {
                             enabled: !c.divider
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.activate(c.modelData.id)
+                            // Hovering selects, like everywhere else in TV mode (and is where
+                            // a page opened from here grows out of).
+                            onEntered: root.hover(c.modelData.id)
+                            onClicked: {
+                                root.hover(c.modelData.id);
+                                root.activate(c.modelData.id);
+                            }
                         }
                     }
                 }

@@ -29,16 +29,24 @@ TvPage {
     ]
 
     // ------------------------------------------------------------------ the morph
-    // 0: the shape it grew from (the Play button); 1: the card.
+    // It comes out of the Play button: first a strip slides out beneath it (or above it,
+    // when there is no room below), the width of the button, then the strip opens out
+    // into the card. t: 0 nothing, 0.3 the strip, 1 the card.
     property real t: 0
     property string chosen: ""
-    readonly property var start: root.morphFrom ?? ({
-            x: card.endX + card.endW / 2 - 60,
-            y: card.endY + card.endH + 40,
-            width: 120,
-            height: 56,
-            radius: 28
+    readonly property var src: root.morphFrom ?? ({
+            x: (root.width - 200) / 2,
+            y: root.height - 260,
+            width: 200,
+            height: 60,
+            radius: 30
         })
+    readonly property real gap: 14
+    readonly property real stripH: 10
+    readonly property bool below: src.y + src.height + gap + card.endH < root.height - 130
+    readonly property real stripY: below ? src.y + src.height + gap : src.y - gap - stripH
+    readonly property real k1: Math.min(1, root.t / 0.3)
+    readonly property real k2: Math.max(0, (root.t - 0.3) / 0.7)
 
     function lerp(a: real, b: real, k: real): real {
         return a + (b - a) * k;
@@ -50,7 +58,8 @@ TvPage {
     }
 
     onLeave: {
-        // Picked: the card lifts away; cancelled: it shrinks back into the button.
+        // Picked: the card lifts away (the game's card grows out of the account);
+        // cancelled: it folds back into the button.
         if (root.chosen)
             root.liftOff = true;
         else
@@ -60,10 +69,9 @@ TvPage {
 
     Behavior on t {
         NumberAnimation {
-            duration: root.t > 0.5 ? 380 : 520
+            duration: root.leaving ? 360 : 560
             easing.type: Easing.BezierSpline
-            // Material's emphasized curves: decelerate in, accelerate out.
-            easing.bezierCurve: root.leaving ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.05, 0.7, 0.1, 1, 1, 1]
+            easing.bezierCurve: root.leaving ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.2, 0, 0, 1, 1, 1]
         }
     }
 
@@ -109,7 +117,7 @@ TvPage {
     Rectangle {
         anchors.fill: parent
         color: "black"
-        opacity: 0.5 * Math.min(1, root.t * 1.4) * (root.liftOff ? 0 : 1)
+        opacity: 0.35 * Math.min(1, root.t * 1.4) * (root.liftOff ? 0 : 1)
 
         Behavior on opacity {
             enabled: root.liftOff
@@ -127,38 +135,34 @@ TvPage {
     Rectangle {
         id: card
 
-        readonly property int tileW: 196
-        readonly property real endW: Math.max(600, root.accounts.length * tileW + (root.accounts.length - 1) * 20 + 96)
-        readonly property real endH: content.implicitHeight + 88
-        readonly property real endX: (root.width - endW) / 2
-        readonly property real endY: root.height - 200 - endH
+        readonly property int tileW: 168
+        readonly property real endW: Math.max(420, root.accounts.length * tileW + (root.accounts.length - 1) * 12 + 48)
+        readonly property real endH: content.implicitHeight + 48
+        readonly property real endX: Math.max(48, Math.min(root.width - 48 - endW, root.src.x))
+        readonly property real endY: root.below ? root.stripY : root.stripY + root.stripH - endH
+        // The strip under the button.
+        readonly property real sx: root.src.x
+        readonly property real sw: root.src.width
 
-        x: root.lerp(root.start.x, endX, root.t)
-        y: root.lerp(root.start.y, endY, root.t) - (root.liftOff ? 40 : 0)
-        width: root.lerp(root.start.width, endW, root.t)
-        height: root.lerp(root.start.height, endH, root.t)
-        radius: root.lerp(root.start.radius, 36, root.t)
-        // Starts in the button's colour and settles into a surface.
-        color: Qt.tint(Colours.palette.m3surfaceContainerHigh, Qt.alpha(Colours.palette.m3primary, Math.max(0, 1 - root.t * 1.6)))
+        x: root.lerp(sx, endX, root.k2)
+        y: root.below ? root.stripY : root.lerp(root.stripY + root.stripH * (1 - root.k1), endY, root.k2)
+        width: root.lerp(sw * (0.6 + 0.4 * root.k1), endW, root.k2)
+        height: root.lerp(root.stripH * root.k1, endH, root.k2)
+        radius: Math.min(height / 2, root.lerp(root.stripH / 2, 28, root.k2))
+        color: Qt.tint(Colours.palette.m3surfaceContainerHigh, Qt.alpha(Colours.palette.m3primary, Math.max(0, 1 - root.k2 * 1.5)))
         clip: true
-        opacity: root.liftOff ? 0 : 1
-        scale: root.liftOff ? 1.04 : 1
+        opacity: root.liftOff ? 0 : (root.t > 0.02 ? 1 : 0)
+        scale: root.liftOff ? 1.03 : 1
+        transformOrigin: root.below ? Item.Top : Item.Bottom
 
-        Behavior on y {
-            enabled: root.liftOff
-            NumberAnimation {
-                duration: 340
-                easing.type: Easing.OutCubic
-            }
-        }
         Behavior on opacity {
             NumberAnimation {
-                duration: 300
+                duration: 260
             }
         }
         Behavior on scale {
             NumberAnimation {
-                duration: 340
+                duration: 300
                 easing.type: Easing.OutCubic
             }
         }
@@ -172,12 +176,11 @@ TvPage {
         Column {
             id: content
 
-            x: (card.width - card.endW) / 2 + 48
-            y: (card.height - card.endH) / 2 + 44
-            width: card.endW - 96
-            spacing: 26
-            opacity: Math.max(0, (root.t - 0.45) / 0.55)
-            scale: 0.94 + 0.06 * root.t
+            x: 24
+            y: root.below ? 22 : card.height - card.endH + 22
+            width: card.endW - 48
+            spacing: 14
+            opacity: Math.max(0, (root.k2 - 0.35) / 0.65)
 
             Column {
                 width: parent.width
@@ -187,7 +190,7 @@ TvPage {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     text: qsTr("Play as")
-                    font.pixelSize: 18
+                    font.pixelSize: 15
                     font.weight: 600
                     font.letterSpacing: 1.4
                     font.capitalization: Font.AllUppercase
@@ -199,7 +202,7 @@ TvPage {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: root.game?.title ?? ""
-                    font.pixelSize: 34
+                    font.pixelSize: 24
                     font.weight: 700
                     font.letterSpacing: -0.5
                 }
@@ -207,7 +210,7 @@ TvPage {
 
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 20
+                spacing: 12
 
                 Repeater {
                     model: root.accounts
@@ -221,9 +224,9 @@ TvPage {
                         readonly property bool signedIn: modelData.account.toLowerCase() === Profiles.steamCurrent.toLowerCase()
 
                         width: card.tileW
-                        height: 196
+                        height: 160
                         // Each account arrives a beat after the one before it.
-                        opacity: Math.max(0, Math.min(1, (root.t - 0.55 - index * 0.08) / 0.3))
+                        opacity: Math.max(0, Math.min(1, (root.k2 - 0.45 - index * 0.1) / 0.35))
                         transform: Translate {
                             y: 18 * (1 - tile.opacity)
                         }
@@ -244,9 +247,9 @@ TvPage {
                             id: pic
 
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: 20
-                            width: 104
-                            height: 104
+                            y: 16
+                            width: 80
+                            height: 80
                             scale: tile.on ? 1.06 : 1
 
                             Behavior on scale {
@@ -257,7 +260,7 @@ TvPage {
 
                             ProfileAvatar {
                                 anchors.fill: parent
-                                size: 104
+                                size: 80
                                 picture: tile.modelData.avatar ? "file://" + tile.modelData.avatar : ""
                                 name: tile.modelData.persona
                                 colour: Colours.palette.m3tertiaryContainer
@@ -273,8 +276,8 @@ TvPage {
 
                         Column {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: pic.y + pic.height + 14
-                            spacing: 3
+                            y: pic.y + pic.height + 10
+                            spacing: 2
 
                             TText {
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -282,7 +285,7 @@ TvPage {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: tile.modelData.persona
-                                font.pixelSize: 21
+                                font.pixelSize: 18
                                 font.weight: 600
                                 color: tile.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
                             }
@@ -290,7 +293,7 @@ TvPage {
                             TText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: tile.signedIn && Profiles.steamRunning ? qsTr("Signed in") : tile.modelData.remembered ? qsTr("Ready") : qsTr("Needs a sign-in")
-                                font.pixelSize: 15
+                                font.pixelSize: 13
                                 color: tile.signedIn && Profiles.steamRunning ? Colours.palette.m3primary : tile.modelData.remembered ? Qt.alpha(tile.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.6) : Colours.palette.m3error
                             }
                         }
@@ -312,7 +315,7 @@ TvPage {
                 wrapMode: Text.Wrap
                 visible: Profiles.steamRunning && root.focusedAccount && root.focusedAccount.account.toLowerCase() !== Profiles.steamCurrent.toLowerCase()
                 text: qsTr("Steam restarts on this account first.")
-                font.pixelSize: 16
+                font.pixelSize: 14
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
             }
         }

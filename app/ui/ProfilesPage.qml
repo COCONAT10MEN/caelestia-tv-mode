@@ -12,8 +12,55 @@ TvPage {
     property bool atStart: false
     readonly property bool forced: atStart
     property int nudges: 0
-    // The profile whose picture is flying to the bar (hidden here meanwhile).
+    // The profile whose picture is flying to or from the bar (hidden here meanwhile).
     property string flying: ""
+    // Opened from the picture on the navigation bar: it flies up into its place here,
+    // and back down when the picker closes.
+    property bool fromBar: false
+    property bool picked: false
+
+    morphs: false
+    enterSlide: false
+    exitSlide: false
+
+    function picRect(i: int): var {
+        const p = tilesRepeater.itemAt(i)?.picItem;
+        if (!p)
+            return null;
+        const r = p.mapToItem(root, 0, 0, p.width, p.height);
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+    }
+
+    readonly property int currentIndex: Profiles.all.findIndex(p => p.id === Profiles.current)
+
+    Component.onCompleted: {
+        if (!root.fromBar)
+            return;
+        root.flying = Profiles.current;
+        Qt.callLater(() => {
+            Morph.profileFlight(Morph.rectOf("navProfile", root), root.picRect(root.currentIndex), Profiles.active);
+            if (!Morph.profileFlying)
+                root.flying = "";
+        });
+    }
+
+    onDismissing: {
+        if (root.picked || !root.fromBar)
+            return;
+        const src = root.picRect(root.currentIndex);
+        root.flying = Profiles.current;
+        Morph.profileFlight(src, null, Profiles.active);
+    }
+
+    // Shown here again the moment the picture has landed in its place.
+    Connections {
+        target: Morph
+
+        function onProfileFlyingChanged(): void {
+            if (!Morph.profileFlying && !root.picked && !root.leaving)
+                root.flying = "";
+        }
+    }
     // 0..all.length-1 a profile, all.length "Add profile", -1 the "Don't ask again" switch.
     property int index: Math.max(0, Profiles.all.findIndex(p => p.id === Profiles.current))
     readonly property var tiles: Profiles.all.concat([{ id: "add" }])
@@ -45,14 +92,13 @@ TvPage {
             return;
         }
         // The picture flies into the navigation bar's profile spot as the tabs arrive.
-        const src = Morph.source(root);
+        const src = root.picRect(i) ?? Morph.source(root);
         root.flying = t.id;
-        root.morphFrom = null;
-        root.exitSlide = false;
+        root.picked = true;
         Profiles.switchTo(t.id);
         if (root.remember)
             Profiles.setDefault(t.id);
-        Morph.profileFlight(src, t);
+        Morph.profileFlight(src, null, t);
         Morph.arrive();
         root.closed();
     }
@@ -155,6 +201,8 @@ TvPage {
         spacing: 56
 
         Repeater {
+            id: tilesRepeater
+
             model: root.tiles
 
             Item {
@@ -165,6 +213,7 @@ TvPage {
                 readonly property bool on: root.index === index
                 readonly property bool isAdd: modelData.id === "add"
                 readonly property bool isCurrent: modelData.id === Profiles.current
+                readonly property Item picItem: pic
 
                 width: 200
                 height: 300

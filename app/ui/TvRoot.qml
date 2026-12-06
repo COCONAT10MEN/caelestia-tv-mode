@@ -305,7 +305,7 @@ FocusScope {
             page.closed.connect(() => root.closePage());
             if (page.morphing) {
                 morphBox.open(src, srcItem);
-                page.dismissing.connect(() => morphBox.close(page.morphFrom));
+                page.dismissing.connect(() => morphBox.close(page.morphFrom, page));
             }
         }
         return page;
@@ -342,7 +342,11 @@ FocusScope {
                 // The profile's Steam accounts: ask which, a set one, or whatever Steam uses.
                 const choice = Profiles.steamChoice();
                 if (choice.mode === "ask") {
-                    const page = root.openPage(steamAccountPage, { game: card.item, accounts: choice.accounts });
+                    // Out of the Play button on the tab (A on a tile is that Play), or out
+                    // of whatever has the focus on a page (Details' Play).
+                    const playBtn = Morph.marks["play"];
+                    const fromPlay = !root.topPage && playBtn && playBtn.visible ? Morph.rectOf("play", pageStack) : null;
+                    const page = root.openPage(steamAccountPage, Object.assign({ game: card.item, accounts: choice.accounts }, fromPlay ? { morphFrom: fromPlay } : {}));
                     if (page)
                         page.picked.connect(account => Launcher.launchSteamAs(card.item, account));
                 } else if (choice.mode === "account") {
@@ -602,7 +606,7 @@ FocusScope {
                     else if (id === "search")
                         root.openPage(searchPage, {});
                     else if (id === "profile")
-                        root.openPage(profilesPage, {});
+                        root.openPage(profilesPage, { fromBar: true });
                     else if (id === "exit")
                         TvState.exit();
                 }
@@ -627,6 +631,10 @@ FocusScope {
         Item {
             id: pageStack
 
+            anchors.fill: parent
+        }
+
+        ProfileFlight {
             anchors.fill: parent
         }
 

@@ -10,6 +10,7 @@ Item {
 
     property var profile: null
     property real size: 52
+    property bool instant: false
     property string picture: profile?.picture ?? ""
     property string name: profile?.name ?? ""
     property string icon: profile?.icon ?? ""
@@ -39,7 +40,8 @@ Item {
             fillMode: Image.PreserveAspectCrop
             sourceSize.width: Math.ceil(root.size * TvState.pixelScale)
             sourceSize.height: Math.ceil(root.size * TvState.pixelScale)
-            asynchronous: true
+            // Loaded right away where it has to show at once (a picture in flight).
+            asynchronous: !root.instant
             cache: false
         }
     }

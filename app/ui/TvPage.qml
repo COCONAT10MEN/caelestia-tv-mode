@@ -41,7 +41,8 @@ FocusScope {
     readonly property bool morphing: morphs && morphFrom !== null && !selfAnimated && !(root["overlay"] ?? false) && !(root["bare"] ?? false)
     readonly property point morphCentre: morphFrom ? Qt.point(morphFrom.x + morphFrom.width / 2, morphFrom.y + morphFrom.height / 2) : Qt.point(960, 540)
 
-    // Leaving without the sideways slide (just the fade).
+    // Coming in / leaving without the sideways slide (just the fade).
+    property bool enterSlide: true
     property bool exitSlide: true
 
     signal dismissing
@@ -92,10 +93,10 @@ FocusScope {
             root.leave();
             destroyTimer.interval = root.outDuration;
         } else if (root.morphing) {
+            // TvRoot's morph box photographs it and carries the picture back into the
+            // card (it hides the page itself).
             appear.stop();
-            root.opacity = 0;
-            zoom.k = 0.9;
-            destroyTimer.interval = 420;
+            destroyTimer.interval = 560;
         } else {
             root.opacity = 0;
             if (root.exitSlide)
@@ -148,7 +149,7 @@ FocusScope {
         Translate {
             id: shift
 
-            x: root.selfAnimated || root.morphing ? 0 : 60
+            x: root.selfAnimated || root.morphing || !root.enterSlide ? 0 : 60
 
             Behavior on x {
                 Anim {

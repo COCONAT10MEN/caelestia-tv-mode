@@ -99,6 +99,11 @@ Column {
         spacing: root.titleSize > 85 ? 16 : 14
 
         PillButton {
+            id: primaryButton
+
+            // The Play button of the tab on screen: the Steam account card grows out of it.
+            onVisibleChanged: if (visible) Morph.mark("play", primaryButton)
+            Component.onCompleted: if (visible) Morph.mark("play", primaryButton)
             visible: root.primaryText !== ""
             text: root.primaryText
             icon: root.primaryIcon
