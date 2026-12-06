@@ -25,6 +25,9 @@ Singleton {
     property bool leaving: false
     // A game or app TV mode launched is running: the TV UI is hidden until it exits.
     property bool steppedAside: false
+    // TV mode's window is up (false while a game or plain mpv has the screen): endless
+    // animations and background checks pause meanwhile, so they cost a game nothing.
+    property bool onScreen: true
     // Black over the whole UI: the hand-over to and from the video player.
     property bool curtain: false
     // How much of TV mode is on screen (0..1): it fades in over the desktop, out to a

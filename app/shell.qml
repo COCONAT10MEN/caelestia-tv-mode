@@ -120,6 +120,8 @@ ShellRoot {
         // Hidden for a game once it has faded out, and for plain mpv (the fallback player)
         // as soon as it shows (black on black, so nothing flashes).
         visible: shell.target !== null && (!TvState.steppedAside || (!Player.external && TvState.presence > 0.001))
+        onVisibleChanged: TvState.onScreen = visible
+        Component.onCompleted: TvState.onScreen = visible
         // See-through, so TV mode fades in over the desktop and out to it.
         color: "transparent"
 

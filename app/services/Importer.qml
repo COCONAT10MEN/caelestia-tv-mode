@@ -495,8 +495,9 @@ Singleton {
         }
     }
 
+    // (Paused while a game has the screen: no folder scans under it.)
     Timer {
-        running: true
+        running: TvState.onScreen
         repeat: true
         interval: 15 * 60 * 1000
         onTriggered: root.autoScan()

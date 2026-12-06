@@ -1363,55 +1363,23 @@ TvPage {
                         color: Qt.alpha(root.fg, 0.25)
                     }
 
-                    Canvas {
-                        id: wave
-
+                    WaveLine {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.max(1, bar.width * bar.frac)
                         height: 24
-                        renderStrategy: Canvas.Cooperative
-
-                        onWidthChanged: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            const t = bar.thick;
-                            const w = width;
-                            if (w < 1)
-                                return;
-                            const mid = height / 2;
-                            const a = 3.2 * bar.amp;
-                            const wl = 44;
-                            ctx.strokeStyle = Colours.palette.m3primary;
-                            ctx.lineWidth = t;
-                            ctx.lineCap = "round";
-                            ctx.lineJoin = "round";
-                            ctx.beginPath();
-                            const x0 = t / 2;
-                            const x1 = Math.max(x0, w - t / 2);
-                            for (let x = x0; x <= x1 + 0.1; x += 3) {
-                                const xx = Math.min(x, x1);
-                                // Flattens near the ends so the caps sit on the line.
-                                const edge = Math.min(1, (xx - x0) / 20, (x1 - xx) / 20);
-                                const y = mid + Math.sin(xx / wl * 2 * Math.PI - bar.phase) * a * Math.max(0, edge);
-                                if (x === x0)
-                                    ctx.moveTo(xx, y);
-                                else
-                                    ctx.lineTo(xx, y);
-                            }
-                            ctx.stroke();
-                        }
+                        colour: Colours.palette.m3primary
+                        thick: bar.thick
+                        amp: 3.2 * bar.amp
+                        phase: bar.phase
+                        wavelength: 44
+                        // Flattens near the ends so the caps sit on the line.
+                        taper: 20
                     }
 
-                    onAmpChanged: wave.requestPaint()
-                    onThickChanged: wave.requestPaint()
-                    onFracChanged: if (amp === 0) wave.requestPaint()
-
                     FrameAnimation {
-                        running: bar.amp > 0 && chrome.visible
+                        running: bar.amp > 0 && chrome.visible && TvState.onScreen
                         onTriggered: {
                             bar.phase = (bar.phase + frameTime * 5) % (2 * Math.PI);
-                            wave.requestPaint();
                         }
                     }
 

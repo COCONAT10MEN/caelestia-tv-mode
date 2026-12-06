@@ -146,7 +146,9 @@ Item {
         scale: root.logoScale
 
         Loader {
-            active: root.started
+            // Unloaded once the splash has faded away: Caelestia's logo loops forever, and
+            // a loop left running unseen keeps the whole screen redrawing (games too).
+            active: root.started && (TvState.booting || root.opacity > 0)
 
             sourceComponent: AnimatedLogo {}
             onLoaded: {

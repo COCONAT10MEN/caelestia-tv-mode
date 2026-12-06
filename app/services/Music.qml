@@ -260,8 +260,9 @@ Singleton {
     onFolderChanged: if (scanned) rescan()
 
     // New songs in the folder show up on their own (cheap: unchanged files aren't read).
+    // (Paused while a game has the screen.)
     Timer {
-        running: true
+        running: TvState.onScreen
         repeat: true
         interval: 2 * 60 * 1000
         onTriggered: root.rescan()

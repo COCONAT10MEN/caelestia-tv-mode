@@ -23,7 +23,7 @@ Row {
 
             SequentialAnimation on opacity {
                 loops: Animation.Infinite
-                running: root.visible
+                running: root.visible && TvState.onScreen
 
                 PauseAnimation {
                     duration: dot.index * 160

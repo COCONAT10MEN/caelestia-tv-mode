@@ -264,7 +264,7 @@ TvPage {
             color: Colours.palette.m3primary
 
             SequentialAnimation on opacity {
-                running: field.active
+                running: field.active && field.visible && TvState.onScreen
                 loops: Animation.Infinite
                 NumberAnimation {
                     to: 0

@@ -214,10 +214,21 @@ Singleton {
     }
 
     // While Steam is downloading an update, every few seconds, so its progress moves.
+    // (Not while a game has the screen: Steam's files aren't read under it.)
     Timer {
-        running: true
+        running: TvState.onScreen
         repeat: true
         interval: root.anyUpdating ? 5000 : 5 * 60 * 1000
         onTriggered: root.rescan()
+    }
+
+    // Back from a game: catch up at once (play time, last played, updates).
+    Connections {
+        target: TvState
+
+        function onOnScreenChanged(): void {
+            if (TvState.onScreen)
+                root.rescan();
+        }
     }
 }

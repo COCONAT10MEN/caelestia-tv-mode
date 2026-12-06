@@ -240,8 +240,9 @@ Singleton {
     Component.onCompleted: refreshSteam()
 
     // Cheap (two small files): keeps "signed in" right if Steam is switched elsewhere.
+    // (Paused while a game has the screen.)
     Timer {
-        running: true
+        running: TvState.onScreen
         repeat: true
         interval: 60000
         onTriggered: root.refreshSteam()

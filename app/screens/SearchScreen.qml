@@ -177,7 +177,8 @@ Item {
 
             SequentialAnimation on opacity {
                 loops: Animation.Infinite
-                running: root.zone === "keys"
+                // (Only while it shows: a blink that runs unseen redraws the screen forever.)
+                running: root.zone === "keys" && root.visible && TvState.onScreen
 
                 NumberAnimation {
                     to: 0

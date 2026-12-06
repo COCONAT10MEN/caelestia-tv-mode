@@ -36,56 +36,22 @@ Item {
         color: root.trackColour
     }
 
-    Canvas {
-        id: wave
-
+    WaveLine {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(1, root.width * root.frac)
         height: root.thick + root.amplitude * 2 + 4
-        renderStrategy: Canvas.Cooperative
-
-        onWidthChanged: requestPaint()
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.reset();
-            const t = root.thick;
-            const w = width;
-            if (w < t)
-                return;
-            const mid = height / 2;
-            const a = root.amplitude * root.amp;
-            ctx.strokeStyle = root.colour;
-            ctx.lineWidth = t;
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.beginPath();
-            const x0 = t / 2;
-            const x1 = Math.max(x0, w - t / 2);
-            let first = true;
-            for (let x = x0; x <= x1 + 2.9; x += 3) {
-                const xx = Math.min(x, x1);
-                const edge = Math.max(0, Math.min(1, (xx - x0) / 16, (x1 - xx) / 16));
-                const y = mid + Math.sin(xx / root.wavelength * 2 * Math.PI - root.phase) * a * edge;
-                if (first)
-                    ctx.moveTo(xx, y);
-                else
-                    ctx.lineTo(xx, y);
-                first = false;
-            }
-            ctx.stroke();
-        }
+        colour: root.colour
+        thick: root.thick
+        amp: root.amplitude * root.amp
+        phase: root.phase
+        wavelength: root.wavelength
+        taper: 16
     }
 
-    onAmpChanged: wave.requestPaint()
-    onThickChanged: wave.requestPaint()
-    onColourChanged: wave.requestPaint()
-    onFracChanged: if (amp === 0) wave.requestPaint()
-
     FrameAnimation {
-        running: root.amp > 0 && root.visible
+        running: root.amp > 0 && root.visible && TvState.onScreen
         onTriggered: {
             root.phase = (root.phase + frameTime * 5) % (2 * Math.PI);
-            wave.requestPaint();
         }
     }
 }

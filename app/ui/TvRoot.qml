@@ -764,6 +764,8 @@ FocusScope {
                 source: launchLayer.art ? (launchLayer.art.startsWith("/") ? "file://" + launchLayer.art : launchLayer.art) : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                // Decoded at the size it ends up (not the file's full size).
+                sourceSize.width: Math.ceil(Math.max(launchCard.endW, 400) * root.pixelScale)
             }
         }
 
