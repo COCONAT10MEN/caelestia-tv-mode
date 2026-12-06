@@ -4,9 +4,11 @@ import Quickshell.Io
 import qs.services
 import qs.components
 
-// Home / Guide: a panel from the right over whatever is on screen (a video keeps
-// playing behind it). Home, the volume of where TV mode's sound goes, that output,
-// the desktop's notifications, and closing TV mode. Home again closes it.
+// Your picture's menu: the circle round your picture on the bar grows into it (your
+// picture stays where it is). Opened from the picture or with Home / Guide over
+// whatever is on screen (a video keeps playing behind it); Home again closes it.
+// Volume of where TV mode's sound goes, that output, the desktop's notifications,
+// switching profile, Settings, and back to the desktop.
 TvPage {
     id: root
 
@@ -27,31 +29,24 @@ TvPage {
 
     signal openNotifications
     signal goHome
+    signal switchUser
+    signal openSettings
 
     readonly property var rows: [
-        { id: "home", icon: "home", label: qsTr("Home") },
         { id: "volume", icon: root.vol.muted || root.vol.volume === 0 ? "volume_off" : "volume_up", label: qsTr("Volume") },
         { id: "output", icon: "speaker", label: qsTr("Sound") },
         { id: "notifs", icon: "notifications", label: qsTr("Notifications") },
-        { id: "exit", icon: "power_settings_new", label: qsTr("Close TV mode") }
+        { id: "user", icon: "switch_account", label: qsTr("Switch user") },
+        { id: "settings", icon: "settings", label: qsTr("Settings") },
+        { id: "exit", icon: "desktop_windows", label: qsTr("Switch to desktop") }
     ]
     readonly property string current: root.rows[root.index]?.id ?? ""
 
     scrim: "none"
     backLabel: ""
     selfAnimated: true
-    outDuration: 260
-    hints: root.current === "volume" ? [
-        { button: "left", label: "−" },
-        { button: "right", label: "+" },
-        { button: "accept", label: root.vol.muted ? qsTr("Unmute") : qsTr("Mute") }
-    ] : root.current === "output" ? [
-        { button: "left", label: qsTr("Change") },
-        { button: "back", label: qsTr("Close") }
-    ] : [
-        { button: "accept", label: qsTr("Select") },
-        { button: "back", label: qsTr("Close") }
-    ]
+    outDuration: 300
+    hints: []
 
     readonly property string helper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py"
 
@@ -81,8 +76,11 @@ TvPage {
 
     function activate(id: string): void {
         switch (id) {
-        case "home":
-            root.goHome();
+        case "user":
+            root.switchUser();
+            break;
+        case "settings":
+            root.openSettings();
             break;
         case "volume":
             root.volume("mute");
@@ -105,6 +103,9 @@ TvPage {
             root.index = Math.max(0, root.index - 1);
             return true;
         case "down":
+            // Past the last row: back down to your picture, i.e. closed.
+            if (root.index === root.rows.length - 1 && root.growUp)
+                return false;
             root.index = Math.min(root.rows.length - 1, root.index + 1);
             return true;
         case "left":
@@ -130,7 +131,7 @@ TvPage {
 
     Behavior on shown {
         NumberAnimation {
-            duration: root.shown > 0.5 ? 260 : 420
+            duration: root.shown > 0.5 ? 300 : 520
             easing.type: Easing.BezierSpline
             easing.bezierCurve: root.shown > 0.5 ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.05, 0.7, 0.1, 1, 1, 1]
         }
@@ -173,9 +174,42 @@ TvPage {
         }
     }
 
+    // ------------------------------------------------------------------ the panel
+
+    readonly property string side: ["top", "bottom", "left", "right"].indexOf(TvConfig.data.navPosition) >= 0 ? TvConfig.data.navPosition : "bottom"
+    readonly property bool growUp: side === "bottom"
+    readonly property bool besideBar: side === "left" || side === "right"
+    // The ring round your picture on the bar (where the panel grows from).
+    readonly property var src: {
+        const r = root.morphFrom ?? { x: 960 - 48, y: 1080 - 110, width: 96, height: 96 };
+        return { x: r.x - 6, y: r.y - 6, width: r.width + 12, height: r.height + 12 };
+    }
+    readonly property real ringSize: src.height
+    readonly property real panelW: 560
+    readonly property real listH: column.implicitHeight + 32
+    // Bar at the top or bottom: the panel holds your picture at its end; at a side it
+    // opens next to it.
+    readonly property var dest: {
+        const w = root.panelW;
+        if (root.besideBar) {
+            const h = root.listH;
+            const y = Math.max(24, Math.min(1080 - h - 24, root.src.y + root.src.height / 2 - h / 2));
+            return { x: root.side === "left" ? root.src.x + root.src.width + 16 : root.src.x - w - 16, y: y, width: w, height: h };
+        }
+        const h = root.listH + root.ringSize;
+        const x = root.src.x + root.src.width / 2 - w / 2;
+        return { x: x, y: root.growUp ? root.src.y + root.src.height - h : root.src.y, width: w, height: h };
+    }
+
+    function lerp(a: real, b: real, t: real): real {
+        return a + (b - a) * t;
+    }
+
+    readonly property color surface: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
+
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.4 * root.shown)
+        color: Qt.rgba(0, 0, 0, 0.35 * root.shown)
 
         MouseArea {
             anchors.fill: parent
@@ -186,66 +220,88 @@ TvPage {
     Rectangle {
         id: panel
 
-        width: 520
-        height: column.height + 56
-        anchors.verticalCenter: parent.verticalCenter
-        x: parent.width - (width + 24) * root.shown
-        radius: 32
-        color: Colours.palette.m3surfaceContainer
+        // The ring itself, stretched: same colour all the way, the corners stay round.
+        x: root.lerp(root.src.x, root.dest.x, root.shown)
+        y: root.lerp(root.src.y, root.dest.y, root.shown)
+        width: root.lerp(root.src.width, root.dest.width, root.shown)
+        height: root.lerp(root.src.height, root.dest.height, root.shown)
+        radius: Math.min(root.ringSize / 2, width / 2, height / 2)
+        color: root.surface
+        clip: true
 
         MouseArea {
             anchors.fill: parent
+        }
+
+        // Your picture, exactly where it is on the bar.
+        Rectangle {
+            visible: !root.besideBar
+            x: root.src.x + 6 - panel.x
+            y: root.src.y + 6 - panel.y
+            width: root.ringSize - 12
+            height: width
+            radius: width / 2
+            color: Colours.palette.m3primary
+
+            ProfileAvatar {
+                anchors.centerIn: parent
+                width: parent.width - 12
+                height: width
+                size: width
+                profile: Profiles.active
+            }
+        }
+
+        // Controller battery, beside your picture.
+        Row {
+            visible: Input.pads > 0 && !root.besideBar
+            opacity: Math.max(0, root.shown * 2 - 1)
+            x: 28
+            y: root.growUp ? panel.height - root.ringSize / 2 - height / 2 : root.ringSize / 2 - height / 2
+            spacing: 8
+
+            Symbol {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Input.charging ? "battery_charging_full" : "stadia_controller"
+                size: 26
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+            }
+
+            TText {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Input.battery >= 0
+                text: Input.battery + "%"
+                font.pixelSize: 19
+                color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.75)
+            }
+        }
+
+        TText {
+            visible: !root.besideBar
+            opacity: Math.max(0, root.shown * 2 - 1)
+            anchors.right: parent.right
+            anchors.rightMargin: 28
+            y: root.growUp ? panel.height - root.ringSize / 2 - height / 2 : root.ringSize / 2 - height / 2
+            width: Math.min(implicitWidth, root.panelW / 2 - root.ringSize / 2 - 40)
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
+            text: Profiles.active.name
+            font.pixelSize: 20
+            font.weight: 600
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.85)
         }
 
         Column {
             id: column
 
             x: 16
-            y: 28
-            width: parent.width - 32
-            spacing: 6
-
-            // Controller and clock, at a glance.
-            Item {
-                width: parent.width
-                height: 64
-
-                Row {
-                    x: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 10
-                    visible: Input.pads > 0
-
-                    Symbol {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Input.charging ? "battery_charging_full" : "stadia_controller"
-                        size: 28
-                        color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
-                    }
-
-                    TText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: Input.battery >= 0
-                        text: Input.battery + "%"
-                        font.pixelSize: 20
-                        color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.8)
-                    }
-                }
-
-                SystemClock {
-                    id: clock
-
-                    precision: SystemClock.Minutes
-                }
-
-                TText {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: TvState.twelveHour ? ((clock.date.getHours() + 11) % 12 + 1) + Qt.formatTime(clock.date, ":mm") : Qt.formatTime(clock.date, "hh:mm")
-                    font.pixelSize: 28
-                    font.weight: 600
-                }
+            y: root.growUp || root.besideBar ? 16 : root.ringSize + 16
+            width: root.panelW - 32
+            spacing: 4
+            // The rows come in once the panel has mostly grown, and go first.
+            opacity: Math.max(0, root.shown * 1.8 - 0.8)
+            transform: Translate {
+                y: (1 - root.shown) * (root.growUp ? 30 : -30)
             }
 
             Repeater {
@@ -259,9 +315,12 @@ TvPage {
                     readonly property bool on: root.index === index
 
                     width: column.width
-                    height: 76
-                    radius: 22
-                    color: on ? Qt.alpha(Colours.palette.m3onSurface, 0.1) : "transparent"
+                    height: 72
+                    radius: 36
+                    color: on ? Qt.alpha(Colours.palette.m3primary, 0.16) : "transparent"
+
+                    Component.onCompleted: if (modelData.id === "settings")
+                        Morph.mark("menuSettings", row)
 
                     Behavior on color {
                         CAnim {}
@@ -269,7 +328,7 @@ TvPage {
 
                     FocusRing {
                         anchors.fill: parent
-                        radius: 22
+                        radius: 36
                         shown: row.on && Input.mode !== "mouse"
                     }
 
@@ -290,33 +349,53 @@ TvPage {
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.icon
                         fill: row.on ? 1 : 0
-                        size: 30
-                        color: row.modelData.id === "exit" ? Colours.palette.m3error : Colours.palette.m3onSurface
+                        size: 28
+                        color: row.on ? Colours.palette.m3primary : Colours.palette.m3onSurface
                     }
 
                     TText {
-                        x: 72
+                        x: 68
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.label
-                        font.pixelSize: 22
+                        font.pixelSize: 21
                         font.weight: row.on ? 600 : 500
-                        color: row.modelData.id === "exit" ? Colours.palette.m3error : Colours.palette.m3onSurface
+                    }
+
+                    // The button for the focused row, on the row itself.
+                    ButtonGlyph {
+                        visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs"].indexOf(row.modelData.id) >= 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: row.modelData.id === "notifs" && DesktopNotifs.count > 0 ? 64 : 22
+                        anchors.verticalCenter: parent.verticalCenter
+                        button: "accept"
+                        size: 28
                     }
 
                     // Volume: a bar you move with left / right (or click along).
                     Item {
                         visible: row.modelData.id === "volume"
                         anchors.right: parent.right
-                        anchors.rightMargin: 22
+                        anchors.rightMargin: 18
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 230
+                        width: 290
                         height: 40
+
+                        ButtonGlyph {
+                            id: volLeft
+
+                            anchors.verticalCenter: parent.verticalCenter
+                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                            button: "left"
+                            filled: false
+                            size: 26
+                        }
 
                         Rectangle {
                             id: track
 
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 56
+                            x: 38
+                            width: parent.width - 38 - 82
                             height: 12
                             radius: 6
                             color: Qt.alpha(Colours.palette.m3onSurface, 0.15)
@@ -340,11 +419,20 @@ TvPage {
                             }
                         }
 
+                        ButtonGlyph {
+                            x: track.x + track.width + 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                            button: "right"
+                            filled: false
+                            size: 26
+                        }
+
                         TText {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.vol.muted ? "—" : (root.vol.volume ?? 0)
-                            font.pixelSize: 20
+                            font.pixelSize: 19
                             font.weight: 600
                         }
                     }
@@ -355,31 +443,31 @@ TvPage {
                         anchors.right: parent.right
                         anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
+                        spacing: 6
 
-                        Symbol {
+                        ButtonGlyph {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: row.on
-                            text: "chevron_left"
+                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                            button: "left"
+                            filled: false
                             size: 26
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
                         }
 
                         TText {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, 200)
+                            width: Math.min(implicitWidth, 220)
                             elide: Text.ElideRight
                             text: root.outputs[root.outputIndex]?.label ?? ""
                             font.pixelSize: 19
                             color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
                         }
 
-                        Symbol {
+                        ButtonGlyph {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: row.on
-                            text: "chevron_right"
+                            opacity: row.on && Input.mode !== "mouse" ? 1 : 0
+                            button: "right"
+                            filled: false
                             size: 26
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
                         }
                     }
 
@@ -392,7 +480,7 @@ TvPage {
                         width: Math.max(32, n.implicitWidth + 16)
                         height: 32
                         radius: 16
-                        color: Colours.palette.m3primaryContainer
+                        color: Colours.palette.m3primary
 
                         TText {
                             id: n
@@ -401,7 +489,7 @@ TvPage {
                             text: DesktopNotifs.count
                             font.pixelSize: 16
                             font.weight: 600
-                            color: Colours.palette.m3onPrimaryContainer
+                            color: Colours.palette.m3onPrimary
                         }
                     }
                 }

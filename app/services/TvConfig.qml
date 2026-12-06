@@ -51,6 +51,15 @@ Singleton {
             property bool showHints: true
             // Where the navigation bar sits: "bottom", "top", "left" or "right".
             property string navPosition: "bottom"
+            // LB / RB (and Tab) stop on "all" bar items (your picture too) or only "tabs".
+            property string navStops: "all"
+            // The bar shows when the mouse reaches the "edges" (top or bottom) or "bar" side only.
+            property string navMouse: "edges"
+            // Movie and show covers: "portrait" posters or "landscape" backdrops (both online art).
+            property string coverStyle: "portrait"
+            property bool episodeNames: true
+            // Online changes to stored shows/movies: "ask" (review them) or "off".
+            property string libraryUpdates: "ask"
             // Where the sound goes while TV mode is open: "display" (the TV), "default", or a sink.
             property string audioOutput: "display"
             property string profileName: ""

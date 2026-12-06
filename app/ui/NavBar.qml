@@ -2,58 +2,66 @@ import QtQuick
 import qs.services
 import qs.components
 
-// The navigation bar: one pill with everything on it, icons only. Home is the raised
-// circle in the middle; the tabs sit either side of it (Games, Watch | Music, Apps), and
-// the ends hold you and the system (Profile, Search | Settings, Leave). LB / RB tips sit
-// outside the ends. It goes centre bottom (default), top, left or right (Settings).
-//
-// The current tab wears a pill that stretches across to the next tab when it changes
-// (its leading edge leaves first and the trailing edge catches up) and melts into the
-// Home circle when Home is chosen. Icons are outlined, and filled when chosen.
+// The navigation bar: Search, Home, Games | you | Watch, Music, Apps. Every icon is a
+// tab; your picture sits in the middle in its own raised circle, which belongs to you
+// alone and never moves (it opens your menu). The current tab wears a small pill that
+// stretches across to the next one when it changes. LB / RB tips sit outside the ends.
+// It goes centre bottom (default), top, left or right (Settings).
 Item {
     id: root
 
     readonly property string position: ["top", "bottom", "left", "right"].indexOf(TvConfig.data.navPosition) >= 0 ? TvConfig.data.navPosition : "bottom"
     readonly property bool vertical: position === "left" || position === "right"
 
-    readonly property real cell: 56
-    readonly property real thickness: 68
-    readonly property real homeSize: 84
+    readonly property real cell: 68
+    readonly property real thickness: 88
+    readonly property real meSize: 96
 
     readonly property var items: [
+        { id: "search", tab: 5, icon: "search" },
+        { id: "home", tab: 0, icon: "home" },
+        { id: "games", tab: 1, icon: "sports_esports" },
         { id: "profile", kind: "profile" },
-        { id: "search", kind: "action", icon: "search" },
-        { id: "div1", kind: "divider" },
-        { id: "games", kind: "tab", tab: 1, icon: "sports_esports" },
-        { id: "watch", kind: "tab", tab: 2, icon: "smart_display" },
-        { id: "home", kind: "home", tab: 0, icon: "home" },
-        { id: "music", kind: "tab", tab: 3, icon: "music_note" },
-        { id: "apps", kind: "tab", tab: 4, icon: "apps" },
-        { id: "div2", kind: "divider" },
-        { id: "settings", kind: "action", icon: "settings" },
-        { id: "exit", kind: "action", icon: "power_settings_new" }
+        { id: "watch", tab: 2, icon: "smart_display" },
+        { id: "music", tab: 3, icon: "music_note" },
+        { id: "apps", tab: 4, icon: "apps" }
     ]
-    readonly property var focusables: items.filter(i => i.kind !== "divider")
-    // LB / RB walk the tabs in the order they sit on the bar.
-    readonly property var tabOrder: [1, 2, 0, 3, 4]
+    readonly property int meIndex: 3
+    // Where LB / RB stop: every item (you included) or just the tabs.
+    readonly property bool stopOnMe: (TvConfig.data.navStops ?? "all") !== "tabs"
 
-    property int index: focusIndexOfTab(TvState.tab)
+    property int index: indexOfTab(TvState.tab)
     readonly property bool active: TvState.zone === "header"
-    readonly property string focusedId: active ? (focusables[index]?.id ?? "") : ""
+    readonly property string focusedId: active ? (items[index]?.id ?? "") : ""
 
     signal action(string id)
 
-    function focusIndexOfTab(t: int): int {
-        return root.focusables.findIndex(i => i.tab === t);
+    function indexOfTab(t: int): int {
+        return root.items.findIndex(i => i.tab === t);
     }
 
+    // LB / RB: along the bar, wrapping. Landing on you puts the focus on your picture
+    // (A opens your menu); the tab behind stays.
     function stepTab(d: int): void {
-        const i = root.tabOrder.indexOf(TvState.tab);
-        TvState.setTab(root.tabOrder[(i + d + root.tabOrder.length) % root.tabOrder.length]);
+        let i = root.active ? root.index : root.indexOfTab(TvState.tab);
+        for (let n = 0; n < root.items.length; n++) {
+            i = (i + d + root.items.length) % root.items.length;
+            if (i !== root.meIndex || root.stopOnMe)
+                break;
+        }
+        if (i === root.meIndex) {
+            TvState.zone = "header";
+            root.index = i;
+            return;
+        }
+        root.index = i;
+        TvState.setTab(root.items[i].tab);
+        if (root.active && TvState.zone === "header" && Input.mode !== "mouse")
+            TvState.zone = "content";
     }
 
     function hover(id: string): void {
-        const i = root.focusables.findIndex(f => f.id === id);
+        const i = root.items.findIndex(f => f.id === id);
         if (i < 0)
             return;
         settle.stop();
@@ -62,7 +70,7 @@ Item {
     }
 
     function activate(id: string): void {
-        const it = root.focusables.find(i => i.id === id);
+        const it = root.items.find(i => i.id === id);
         if (!it)
             return;
         if (it.tab !== undefined) {
@@ -82,11 +90,11 @@ Item {
         const prev = root.vertical ? "up" : "left";
         const next = root.vertical ? "down" : "right";
         if (a === prev || a === next) {
-            const n = Math.max(0, Math.min(root.focusables.length - 1, root.index + (a === next ? 1 : -1)));
+            const n = Math.max(0, Math.min(root.items.length - 1, root.index + (a === next ? 1 : -1)));
             root.index = n;
-            // A tab opens once the focus rests on it, so passing over tabs on the
-            // way to Search or Settings doesn't flip through them.
-            if (root.focusables[n].tab !== undefined)
+            // A tab opens once the focus rests on it, so passing over tabs doesn't flip
+            // through them.
+            if (root.items[n].tab !== undefined)
                 settle.restart();
             else
                 settle.stop();
@@ -96,7 +104,7 @@ Item {
         case root.awayKey:
             {
                 settle.stop();
-                const t = root.focusables[root.index]?.tab;
+                const t = root.items[root.index]?.tab;
                 if (t !== undefined)
                     TvState.setTab(t);
                 TvState.zone = "content";
@@ -104,12 +112,12 @@ Item {
             }
         case "accept":
             settle.stop();
-            root.activate(root.focusables[root.index].id);
+            root.activate(root.items[root.index].id);
             return true;
         case "back":
             if (TvState.tab !== 0) {
                 TvState.setTab(0);
-                root.index = root.focusIndexOfTab(0);
+                root.index = root.indexOfTab(0);
             } else {
                 TvState.zone = "content";
             }
@@ -123,7 +131,7 @@ Item {
 
         interval: 260
         onTriggered: {
-            const t = root.focusables[root.index]?.tab;
+            const t = root.items[root.index]?.tab;
             if (t !== undefined && root.active)
                 TvState.setTab(t);
         }
@@ -133,20 +141,50 @@ Item {
         target: TvState
 
         function onZoneChanged(): void {
-            if (TvState.zone === "header")
-                root.index = root.focusIndexOfTab(TvState.tab);
+            if (TvState.zone === "header" && root.index !== root.meIndex)
+                root.index = root.indexOfTab(TvState.tab);
         }
 
         function onTabChanged(): void {
-            if (root.focusables[root.index]?.tab !== undefined || !root.active)
-                root.index = root.focusIndexOfTab(TvState.tab);
+            if (root.items[root.index]?.tab !== undefined || !root.active)
+                root.index = root.indexOfTab(TvState.tab);
         }
     }
 
     // ------------------------------------------------------------------ layout
 
-    width: vertical ? homeSize : outer.width
-    height: vertical ? outer.height : homeSize
+    width: vertical ? meSize + 8 : outer.width
+    height: vertical ? outer.height : meSize + 8
+
+    // A profile was picked: the bar rises in from its edge while the picture flies down
+    // into its circle, and the circle's ring closes round it as it lands.
+    property real arrival: 1
+
+    Connections {
+        target: Morph
+
+        function onArrive(): void {
+            arriveAnim.restart();
+        }
+    }
+
+    NumberAnimation {
+        id: arriveAnim
+
+        target: root
+        property: "arrival"
+        from: 0
+        to: 1
+        duration: Morph.arriveMs
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Morph.arriveCurve
+    }
+
+    transform: Translate {
+        readonly property real d: (1 - root.arrival) * 90
+        x: root.position === "left" ? -d : root.position === "right" ? d : 0
+        y: root.position === "bottom" ? d : root.position === "top" ? -d : 0
+    }
 
     Grid {
         id: outer
@@ -159,12 +197,10 @@ Item {
         horizontalItemAlignment: Grid.AlignHCenter
         verticalItemAlignment: Grid.AlignVCenter
 
-        // LB on the left (or above), RB on the right (or below).
+        // LB on the left (or above), RB on the right (or below): outside the bar.
         ButtonGlyph {
             button: "prevTab"
-            filled: false
             size: 30
-            tint: Qt.alpha(Colours.palette.m3onSurface, 0.75)
             opacity: TvConfig.data.showHints ? 1 : 0
 
             MouseArea {
@@ -178,71 +214,58 @@ Item {
         Item {
             id: bar
 
-            width: root.vertical ? root.thickness : cells.width + 20
-            height: root.vertical ? cells.height + 20 : root.thickness
+            width: root.vertical ? root.thickness : cells.width + 24
+            height: root.vertical ? cells.height + 24 : root.thickness
 
-            // The pill.
+            // The pill, tinted with the picture's colour.
             Rectangle {
                 anchors.fill: parent
                 radius: root.thickness / 2
-                color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.92)
+                color: Qt.alpha(Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1)), 0.94)
                 border.width: 1
-                border.color: Qt.alpha(Colours.palette.m3onSurface, 0.06)
+                border.color: Qt.alpha(Colours.palette.m3primary, 0.14)
             }
 
-            // The current tab's pill (not Home: Home's circle fills instead).
+            // The current tab's pill.
             Rectangle {
                 id: ind
 
                 property real a: 0
                 property real b: 0
                 property bool forward: true
-                readonly property bool onHome: TvState.tab === 0
 
                 function retarget(): void {
-                    const c = cellRep.itemAt(root.items.findIndex(i => i.tab === TvState.tab));
+                    const c = cellRep.itemAt(root.indexOfTab(TvState.tab));
                     if (!c)
                         return;
                     const p = c.mapToItem(bar, 0, 0);
                     const s = root.vertical ? p.y : p.x;
                     const e = s + (root.vertical ? c.height : c.width);
-                    if (ind.onHome) {
-                        // Shrinks into the middle of the circle.
-                        const mid = (s + e) / 2;
-                        ind.forward = mid > ind.a;
-                        ind.a = mid;
-                        ind.b = mid;
-                    } else {
-                        ind.forward = s > ind.a;
-                        ind.a = s + 2;
-                        ind.b = e - 2;
-                    }
+                    ind.forward = s > ind.a;
+                    ind.a = s + 2;
+                    ind.b = e - 2;
                 }
 
                 x: root.vertical ? (bar.width - width) / 2 : a
                 y: root.vertical ? a : (bar.height - height) / 2
-                width: root.vertical ? 50 : Math.max(0, b - a)
-                height: root.vertical ? Math.max(0, b - a) : 50
-                radius: 25
-                color: Colours.palette.m3secondaryContainer
-                opacity: onHome ? 0 : 1
+                width: root.vertical ? 64 : Math.max(0, b - a)
+                height: root.vertical ? Math.max(0, b - a) : 64
+                radius: 32
+                color: Colours.palette.m3primary
 
                 // The leading edge goes first, the trailing one follows: a stretch.
                 Behavior on a {
                     NumberAnimation {
-                        duration: ind.forward ? 460 : 260
-                        easing.type: Easing.OutCubic
+                        duration: ind.forward ? 480 : 280
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
                     }
                 }
                 Behavior on b {
                     NumberAnimation {
-                        duration: ind.forward ? 260 : 460
-                        easing.type: Easing.OutCubic
-                    }
-                }
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 300
+                        duration: ind.forward ? 280 : 480
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
                     }
                 }
 
@@ -272,7 +295,7 @@ Item {
                 anchors.centerIn: parent
                 columns: root.vertical ? 1 : root.items.length
                 rows: root.vertical ? root.items.length : 1
-                spacing: 4
+                spacing: 6
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter
 
@@ -285,63 +308,20 @@ Item {
                         id: c
 
                         required property var modelData
-                        readonly property bool divider: modelData.kind === "divider"
-                        readonly property bool home: modelData.kind === "home"
+                        readonly property bool me: modelData.kind === "profile"
                         readonly property bool chosen: modelData.tab !== undefined && TvState.tab === modelData.tab
                         readonly property bool focused: root.focusedId === modelData.id
 
-                        width: divider ? (root.vertical ? 30 : 18) : home ? root.homeSize : root.cell
-                        height: divider ? (root.vertical ? 18 : 30) : home ? root.homeSize : root.cell
-
-                        // A short rule between the groups.
-                        Rectangle {
-                            visible: c.divider
-                            anchors.centerIn: parent
-                            width: root.vertical ? 22 : 2
-                            height: root.vertical ? 2 : 22
-                            radius: 1
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
-                        }
-
-                        // Home: a raised circle, notched into the pill by a ring of the
-                        // pill's colour. It fills when Home is the current tab.
-                        Rectangle {
-                            visible: c.home
-                            anchors.centerIn: parent
-                            width: root.homeSize + 12
-                            height: width
-                            radius: width / 2
-                            color: Colours.palette.m3surfaceContainer
-                        }
-
-                        Rectangle {
-                            id: homeDisc
-
-                            visible: c.home
-                            anchors.centerIn: parent
-                            width: root.homeSize
-                            height: width
-                            radius: width / 2
-                            color: c.chosen ? Colours.palette.m3primary : Colours.palette.m3surfaceContainerHighest
-                            scale: c.chosen ? 1 : 0.9
-
-                            Behavior on color {
-                                CAnim {}
-                            }
-                            Behavior on scale {
-                                Anim {
-                                    type: Anim.FastSpatial
-                                }
-                            }
-                        }
+                        width: me ? root.meSize + 20 : root.cell
+                        height: me ? root.meSize : root.cell
 
                         // Hover.
                         Rectangle {
-                            visible: !c.divider && !c.home && !c.chosen && area.containsMouse
+                            visible: !c.me && !c.chosen && area.containsMouse
                             anchors.centerIn: parent
-                            width: 48
-                            height: 48
-                            radius: 24
+                            width: 52
+                            height: 52
+                            radius: 26
                             color: Qt.alpha(Colours.palette.m3onSurface, 0.08)
                         }
 
@@ -350,14 +330,13 @@ Item {
                         Item {
                             id: icon
 
-                            readonly property real px: c.home ? 36 : 28
+                            readonly property real px: 30
                             readonly property real fill: c.chosen ? 1 : 0
 
-                            visible: !c.divider && c.modelData.kind !== "profile"
+                            visible: !c.me
                             anchors.centerIn: parent
                             width: px
                             height: px
-                            scale: c.home ? homeDisc.scale : 1
                             layer.enabled: true
                             layer.smooth: true
                             layer.mipmap: true
@@ -371,7 +350,7 @@ Item {
                                 fill: 0
                                 renderType: Text.CurveRendering
                                 opacity: 1 - iconFill.v
-                                color: c.home ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
+                                color: Colours.palette.m3onSurfaceVariant
                             }
 
                             Symbol {
@@ -381,7 +360,7 @@ Item {
                                 fill: 1
                                 renderType: Text.CurveRendering
                                 opacity: iconFill.v
-                                color: c.home ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
+                                color: Colours.palette.m3onPrimary
                             }
 
                             QtObject {
@@ -397,26 +376,57 @@ Item {
                             }
                         }
 
-                        ProfileAvatar {
-                            id: avatar
-
-                            // The profile picker's chosen picture flies into this spot.
-                            Component.onCompleted: if (c.modelData.kind === "profile") Morph.mark("navProfile", avatar)
-                            visible: c.modelData.kind === "profile"
-                            // (Hidden while its picture is flying to or from here.)
-                            opacity: Morph.profileFlying ? 0 : 1
+                        // You: a raised circle notched into the pill (a ring of the pill's
+                        // colour), with a ring of the picture's colour round your picture.
+                        Rectangle {
+                            visible: c.me
                             anchors.centerIn: parent
-                            width: 40
-                            height: 40
-                            size: 40
-                            profile: Profiles.active
+                            width: root.meSize + 12
+                            height: width
+                            radius: width / 2
+                            color: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
+                            scale: 0.8 + 0.2 * root.arrival
+                        }
+
+                        Rectangle {
+                            id: meDisc
+
+                            visible: c.me
+                            anchors.centerIn: parent
+                            width: root.meSize
+                            height: width
+                            radius: width / 2
+                            color: Colours.palette.m3primary
+                            scale: c.focused ? 1.04 : 1
+
+                            Behavior on scale {
+                                Anim {
+                                    type: Anim.FastSpatial
+                                }
+                            }
+
+                            ProfileAvatar {
+                                id: avatar
+
+                                // The profile picker's chosen picture flies into this spot.
+                                Component.onCompleted: if (c.me) {
+                                    Morph.mark("navProfile", avatar);
+                                    Morph.mark("me", meDisc);
+                                }
+                                // (Hidden while its picture is flying to or from here.)
+                                opacity: Morph.profileFlying ? 0 : 1
+                                anchors.centerIn: parent
+                                width: root.meSize - 12
+                                height: width
+                                size: width
+                                profile: Profiles.active
+                            }
                         }
 
                         FocusRing {
-                            visible: !c.divider
                             anchors.centerIn: parent
-                            anchors.margins: 0
-                            width: (c.home ? root.homeSize : (c.modelData.kind === "profile" ? 40 : 48)) + 8
+                            // Round the tab's pill (or your circle), not on top of it.
+                            width: (c.me ? root.meSize + 12 : 64) + 12
                             height: width
                             radius: width / 2
                             shown: c.focused
@@ -426,7 +436,6 @@ Item {
                             id: area
 
                             anchors.fill: parent
-                            enabled: !c.divider
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             // Hovering selects, like everywhere else in TV mode (and is where
@@ -444,9 +453,7 @@ Item {
 
         ButtonGlyph {
             button: "nextTab"
-            filled: false
             size: 30
-            tint: Qt.alpha(Colours.palette.m3onSurface, 0.75)
             opacity: TvConfig.data.showHints ? 1 : 0
 
             MouseArea {

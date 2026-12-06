@@ -13,7 +13,7 @@ FocusScope {
 
     readonly property real s: Math.min(width / 1920, height / 1080)
     readonly property real pixelScale: s * (Window.window?.devicePixelRatio ?? 1)
-    readonly property var screens: [home, games, watch, music, apps]
+    readonly property var screens: [home, games, watch, music, apps, search]
     readonly property Item currentScreen: screens[TvState.tab]
     readonly property Item topPage: pageStack.children.length > 0 ? pageStack.children[pageStack.children.length - 1] : null
     // Overlay pages (the link sheet) keep what's behind them, backdrop included. The tabs
@@ -119,11 +119,11 @@ FocusScope {
                 root.topPage.nav("back");
                 return;
             }
-            // Home / Guide: the quick menu over whatever is on screen, or closes it.
+            // Home / Guide: your picture's menu over whatever is on screen, or closes it.
             if (root.topPage?.isQuickMenu ?? false)
                 root.closePage();
             else
-                root.openPage(quickMenu, {});
+                root.openProfileMenu();
             return;
         }
         if (root.topPage) {
@@ -154,7 +154,7 @@ FocusScope {
         if (a === "back") {
             TvState.zone = "header";
         } else if (a === "options") {
-            root.openPage(settingsPage, {});
+            root.openPage(settingsPage, { morphFrom: null });
         }
     }
 
@@ -174,10 +174,11 @@ FocusScope {
             event.accepted = true;
             return;
         }
-        // A text field is open: the keyboard types into it.
-        if (root.topPage?.typing) {
+        // A text field is open: the keyboard types into it (a page's, or the Search tab's).
+        const typer = root.topPage ? root.topPage : root.currentScreen;
+        if (typer?.typing) {
             if (event.key === Qt.Key_Backspace) {
-                root.topPage.typeText("\b");
+                typer.typeText("\b");
                 event.accepted = true;
                 return;
             }
@@ -187,12 +188,12 @@ FocusScope {
                 return;
             }
             if (event.text.length === 1 && event.text.charCodeAt(0) >= 32 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-                root.topPage.typeText(event.text);
+                typer.typeText(event.text);
                 event.accepted = true;
                 return;
             }
             if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
-                root.topPage.typeText(Quickshell.clipboardText.trim());
+                typer.typeText(Quickshell.clipboardText.trim());
                 event.accepted = true;
                 return;
             }
@@ -527,15 +528,15 @@ FocusScope {
 
                     target: screensBox
                     property: "entry"
-                    from: 1.07
+                    from: 1.05
                     to: 1
-                    duration: 900
+                    duration: Morph.arriveMs + 120
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+                    easing.bezierCurve: Morph.arriveCurve
                 }
 
                 Repeater {
-                    model: [homeComp, gamesComp, watchComp, musicComp, appsComp]
+                    model: [homeComp, gamesComp, watchComp, musicComp, appsComp, searchComp]
 
                     Item {
                         id: tabItem
@@ -551,7 +552,7 @@ FocusScope {
 
                         // Each tab waits on the side its icon sits on the bar: moving along
                         // the bar slides the screens with it, with a little depth.
-                        readonly property real side: navBar.tabOrder.indexOf(index) < navBar.tabOrder.indexOf(TvState.tab) ? -1 : 1
+                        readonly property real side: navBar.indexOfTab(index) < navBar.indexOfTab(TvState.tab) ? -1 : 1
 
                         transform: [
                             Translate {
@@ -601,9 +602,6 @@ FocusScope {
             TopCorners {
                 width: parent.width
                 onOpenNotifications: root.openNotifications()
-                tipsShown: root.tipsUp
-                // The tab's tips, or an overlay's (the Steam account card) over it.
-                hints: root.topPage ? (root.topPage.typing && !Input.usingPad ? [] : (root.topPage.hints ?? [])) : (root.currentScreen?.hints ?? [])
             }
 
             NavBar {
@@ -613,25 +611,11 @@ FocusScope {
                 x: position === "left" ? 16 : position === "right" ? parent.width - width - 16 : (parent.width - width) / 2
                 y: position === "top" ? 22 : position === "bottom" ? parent.height - height - 14 : (parent.height - height) / 2
                 onAction: id => {
-                    if (id === "settings")
-                        root.openPage(settingsPage, {});
-                    else if (id === "search")
-                        root.openPage(searchPage, {});
-                    else if (id === "profile")
-                        root.openPage(profilesPage, { fromBar: true });
-                    else if (id === "exit")
-                        TvState.exit();
+                    if (id === "profile")
+                        root.openProfileMenu();
                 }
             }
 
-            Hints {
-                anchors.right: parent.right
-                anchors.rightMargin: 96
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 34
-                visible: root.topPage === null && !root.tipsUp
-                hints: root.currentScreen?.hints ?? []
-            }
         }
 
         MorphBox {
@@ -658,14 +642,10 @@ FocusScope {
             onOpen: root.openNotifications()
         }
 
-        Hints {
-            anchors.right: parent.right
-            anchors.rightMargin: 96
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 34
-            visible: root.topPage !== null && !(root.topPage.bare ?? false) && !root.tipsUp
-            // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
-            hints: root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? [])
+        // Button tips by the focused item (never in a list at the bottom).
+        FocusHints {
+            allowed: !TvState.booting && !Launcher.starting && (root.topPage ? !(root.topPage.bare ?? false) && !root.topPage.leaving : TvState.zone !== "header")
+            hints: root.topPage ? (root.topPage.typing && !Input.usingPad ? [] : (root.topPage.hints ?? [])) : (root.currentScreen?.hints ?? [])
         }
     }
 
@@ -995,7 +975,24 @@ FocusScope {
             pixelScale: root.pixelScale
             active: TvState.tab === 4 && !root.topPage
             Component.onCompleted: root.apps = this
-            onSearch: root.openPage(searchPage, {})
+            onSearch: {
+                TvState.setTab(5);
+                TvState.zone = "content";
+            }
+        }
+    }
+
+    property SearchScreen search
+
+    Component {
+        id: searchComp
+
+        SearchScreen {
+            pixelScale: root.pixelScale
+            active: TvState.tab === 5 && !root.topPage
+            Component.onCompleted: root.search = this
+            onPlay: card => root.play(card)
+            onOpenDetails: card => root.details(card)
         }
     }
 
@@ -1034,10 +1031,28 @@ FocusScope {
         root.openPage(notifsPage, {});
     }
 
+    function openProfileMenu(): void {
+        root.openPage(quickMenu, { morphFrom: Morph.rectOf("me", pageStack) });
+    }
+
+    Timer {
+        id: switchUserLater
+
+        interval: 260
+        onTriggered: root.openPage(profilesPage, { fromBar: true })
+    }
+
     Component {
         id: quickMenu
 
         QuickMenu {
+            onOpenSettings: root.openPage(settingsPage, { morphFrom: Morph.rectOf("menuSettings", pageStack) })
+            // The menu folds back into your picture, then the picture flies up into
+            // "Who's watching?".
+            onSwitchUser: {
+                root.closePage();
+                switchUserLater.restart();
+            }
             onGoHome: root.goHome()
             onOpenNotifications: root.openNotifications()
         }

@@ -6,7 +6,9 @@ import qs.modules.nexus.common
 
 // The wake-up animation: Caelestia's own AnimatedLogo (unchanged) over a soft
 // primary-tinted glow, then "Caelestia" + TV rising in at 2.1 s and the greeting at
-// 2.35 s. About 3 s in all, then `finished` (the caller cross-fades into Home).
+// 2.35 s. About 3 s in all; then the same intro plays backwards (Caelestia's logo
+// intro reversed, as the system boot splash does it) and `finished` comes as the logo
+// shrinks away, so Home fades in under its last moment.
 Item {
     id: root
 
@@ -22,10 +24,23 @@ Item {
 
     property bool started: false
 
+    property bool ended: false
     function skip(): void {
         done.stop();
+        outro.stop();
+        root.end();
+    }
+    function end(): void {
+        if (root.ended)
+            return;
+        root.ended = true;
         root.finished();
     }
+    // The loaded logo (Caelestia's AnimatedLogo) and its spinning inner shape.
+    property Item alogo: null
+    property Item alogoInner: null
+    // The intro backwards, a bit quicker (Caelestia's intro is 2.5 s long).
+    readonly property real rs: 1.4
 
     Rectangle {
         anchors.fill: parent
@@ -138,6 +153,8 @@ Item {
                 // The intro blur is drawn into a texture; give it the on-screen size
                 // so the logo doesn't look soft as the blur clears.
                 const inner = item.children[0];
+                root.alogo = item;
+                root.alogoInner = inner ?? null;
                 if (inner)
                     inner.layer.textureSize = Qt.binding(() => Qt.size(Math.ceil(128 * root.logoScale * TvState.pixelScale), Math.ceil(90.38 * root.logoScale * TvState.pixelScale)));
                 // A TV in the badge instead of the KDE mark.
@@ -288,6 +305,261 @@ Item {
 
         running: root.started
         interval: 3100
-        onTriggered: root.finished()
+        onTriggered: outro.start()
+    }
+
+    // reverse rise: the same curve, mirrored
+    component Sink: ParallelAnimation {
+        id: sink
+        property Item item
+        property Translate shift
+        property int delay
+        SequentialAnimation {
+            PauseAnimation {
+                duration: sink.delay
+            }
+            ParallelAnimation {
+                NumberAnimation {
+                    target: sink.item
+                    property: "opacity"
+                    to: 0
+                    duration: 520
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: [0.8, 0, 0.8, 0.2, 1, 1]
+                }
+                NumberAnimation {
+                    target: sink.shift
+                    property: "y"
+                    to: 24
+                    duration: 520
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: [0.8, 0, 0.8, 0.2, 1, 1]
+                }
+            }
+        }
+    }
+
+    // One of the logo's parts, backwards: a small swell, then gone.
+    component Unpop: ParallelAnimation {
+        id: up
+        property string scaleProp
+        property string opacityProp
+        property real delay
+        property real swell: 1.08
+        property real swellMs: 400
+        property real outMs: 500
+        property real fadeMs: 700
+        SequentialAnimation {
+            PauseAnimation {
+                duration: up.delay / root.rs
+            }
+            NumberAnimation {
+                target: root.alogo
+                property: up.scaleProp
+                to: up.swell
+                duration: up.swellMs / root.rs
+                easing.type: Easing.InOutQuad
+            }
+            NumberAnimation {
+                target: root.alogo
+                property: up.scaleProp
+                to: 0
+                duration: up.outMs / root.rs
+                easing.type: Easing.InQuad
+            }
+        }
+        SequentialAnimation {
+            PauseAnimation {
+                duration: up.delay / root.rs
+            }
+            NumberAnimation {
+                target: root.alogo
+                property: up.opacityProp
+                to: 0
+                duration: up.fadeMs / root.rs
+                easing.type: Easing.InOutQuad
+            }
+        }
+    }
+
+    SequentialAnimation {
+        id: outro
+
+        ParallelAnimation {
+            // The greeting goes first, then the name (they came in the other way round),
+            // and the logo glides back to the middle.
+            Sink {
+                item: greeting
+                shift: greetingShift
+                delay: 0
+            }
+            Sink {
+                item: wordmark
+                shift: wordmarkShift
+                delay: 120
+            }
+            SequentialAnimation {
+                PauseAnimation {
+                    duration: 120
+                }
+                NumberAnimation {
+                    target: root
+                    property: "lift"
+                    to: 0
+                    duration: 700
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: [0.8, 0, 0.8, 0.2, 1, 1]
+                }
+            }
+            // Caelestia's logo intro, played backwards: the badge, then the stars, pop
+            // out; the logo spins back and shrinks into its blur.
+            SequentialAnimation {
+                PauseAnimation {
+                    duration: 380
+                }
+                ParallelAnimation {
+                    Unpop {
+                        scaleProp: "badgeScale"
+                        opacityProp: "badgeOpacity"
+                        delay: 0
+                        swellMs: 200
+                        outMs: 400
+                        fadeMs: 600
+                    }
+                    Unpop {
+                        scaleProp: "star3Scale"
+                        opacityProp: "star3Opacity"
+                        delay: 200
+                    }
+                    Unpop {
+                        scaleProp: "star2Scale"
+                        opacityProp: "star2Opacity"
+                        delay: 350
+                    }
+                    Unpop {
+                        scaleProp: "star1Scale"
+                        opacityProp: "star1Opacity"
+                        delay: 500
+                    }
+                    SequentialAnimation {
+                        PauseAnimation {
+                            duration: 600 / root.rs
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "rotation"
+                            to: 5
+                            duration: 250 / root.rs
+                            easing.type: Easing.InQuad
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "rotation"
+                            to: -10
+                            duration: 350 / root.rs
+                            easing.type: Easing.InOutQuad
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "rotation"
+                            to: 30
+                            duration: 300 / root.rs
+                            easing.type: Easing.InOutQuad
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "rotation"
+                            to: -720
+                            duration: 1000 / root.rs
+                            easing.type: Easing.InCubic
+                        }
+                    }
+                    SequentialAnimation {
+                        PauseAnimation {
+                            duration: 950 / root.rs
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "scale"
+                            to: 0.96
+                            duration: 350 / root.rs
+                            easing.type: Easing.InOutQuad
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "scale"
+                            to: 1.08
+                            duration: 200 / root.rs
+                            easing.type: Easing.InOutQuad
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "scale"
+                            to: 0
+                            duration: 1000 / root.rs
+                            easing.type: Easing.InCubic
+                        }
+                    }
+                    SequentialAnimation {
+                        PauseAnimation {
+                            duration: 1600 / root.rs
+                        }
+                        NumberAnimation {
+                            target: root.alogo
+                            property: "blurAmount"
+                            to: 1
+                            duration: 900 / root.rs
+                            easing.type: Easing.InCubic
+                        }
+                    }
+                    SequentialAnimation {
+                        PauseAnimation {
+                            duration: 1900 / root.rs
+                        }
+                        NumberAnimation {
+                            target: root.alogoInner
+                            property: "opacity"
+                            to: 0
+                            duration: 600 / root.rs
+                            easing.type: Easing.InOutQuad
+                        }
+                    }
+                    // The glow sinks back with it.
+                    SequentialAnimation {
+                        PauseAnimation {
+                            duration: 900 / root.rs
+                        }
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: glow
+                                property: "scale"
+                                to: 0.6
+                                duration: 1600 / root.rs
+                                easing.type: Easing.InCubic
+                            }
+                            NumberAnimation {
+                                target: glow
+                                property: "opacity"
+                                to: 0
+                                duration: 1600 / root.rs
+                                easing.type: Easing.InCubic
+                            }
+                        }
+                    }
+                    // Home starts fading in under the logo's last moment.
+                    SequentialAnimation {
+                        PauseAnimation {
+                            duration: 2150 / root.rs
+                        }
+                        ScriptAction {
+                            script: root.end()
+                        }
+                    }
+                }
+            }
+        }
+        ScriptAction {
+            script: root.end()
+        }
     }
 }

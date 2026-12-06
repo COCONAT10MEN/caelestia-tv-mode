@@ -17,6 +17,10 @@ Singleton {
     property bool profileFlying: false
     // Coming back out to the tabs from a full page: they settle in from a little closer.
     signal arrive
+    // One clock for "a profile was picked": its picture's flight, the bar rising in, and
+    // the tabs settling, so it reads as one motion.
+    readonly property int arriveMs: 720
+    readonly property var arriveCurve: [0.2, 0, 0, 1, 1, 1]
 
     function track(r: Item): void {
         root.ring = r;

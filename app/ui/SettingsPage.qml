@@ -10,6 +10,10 @@ import qs.components
 TvPage {
     id: root
 
+    // A pop-up over what's on screen, grown out of the row (or button) it was opened from.
+    readonly property bool overlay: true
+    property real shown: 0
+
     // Jump to a section on open ("profile" from the avatar in the top bar).
     property string section: ""
     property int index: 0
@@ -77,10 +81,12 @@ TvPage {
         action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
 
         sec("look", qsTr("Look"));
-        r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), sub: qsTr("Where the bar with Home, the tabs, Search, Settings and your profile sits"), value: root.navNames[root.navIndex] });
-        toggle("dynamicColour", qsTr("Colours from the artwork"), qsTr("The accent follows the focused game, movie or video"));
-        toggle("showConnection", qsTr("Show the connection line"), qsTr("Resolution and refresh rate on the boot screen"));
-        toggle("showHints", qsTr("Show button tips"), qsTr("Which button does what, at the bottom of the screen. Holding Esc / Home still shows its progress when they're off"));
+        r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), value: root.navNames[root.navIndex] });
+        r.push({ kind: "choice", id: "navStops", label: qsTr("LB / RB stop on"), value: (cfg.navStops ?? "all") === "tabs" ? qsTr("Tabs only") : qsTr("Everything on the bar") });
+        r.push({ kind: "choice", id: "navMouse", label: qsTr("Bar shows with the mouse at"), value: (cfg.navMouse ?? "edges") === "bar" ? qsTr("The bar's edge") : qsTr("Top or bottom edge") });
+        toggle("dynamicColour", qsTr("Colours from the artwork"));
+        toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
+        toggle("showHints", qsTr("Show buttons on controls"));
 
         sec("games", qsTr("Games"));
         toggle("steam", qsTr("Steam"));
@@ -96,6 +102,9 @@ TvPage {
         action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set. New movies in this folder appear by themselves."), "folder_open", { folderKey: "moviesFolder" });
         if (root.cfg.showsFolder || root.cfg.moviesFolder)
             action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
+        r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: (cfg.coverStyle ?? "portrait") === "landscape" ? qsTr("Landscape") : qsTr("Portrait") });
+        toggle("episodeNames", qsTr("Episode names"));
+        r.push({ kind: "choice", id: "libraryUpdates", label: qsTr("Online changes"), sub: qsTr("New details for stored shows and movies"), value: (cfg.libraryUpdates ?? "ask") === "off" ? qsTr("Off") : qsTr("Let me review them") });
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
         r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
         r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
@@ -117,7 +126,27 @@ TvPage {
     }
     readonly property var current: rows[index] ?? null
 
-    backLabel: qsTr("Back")
+    backLabel: ""
+    scrim: "none"
+    selfAnimated: true
+    outDuration: 320
+    onLeave: shown = 0
+
+    Behavior on shown {
+        NumberAnimation {
+            duration: root.shown > 0.5 ? 320 : 560
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.shown > 0.5 ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.05, 0.7, 0.1, 1, 1, 1]
+        }
+    }
+
+    readonly property var src: root.morphFrom ?? { x: 960 - 200, y: 540 - 40, width: 400, height: 80, radius: 40 }
+    readonly property var dest: ({ x: (1920 - 1200) / 2, y: 90, width: 1200, height: 900 })
+
+    function lerp(a: real, b: real, t: real): real {
+        return a + (b - a) * t;
+    }
+
     hints: root.editing !== "" ? [
         { button: "accept", label: qsTr("Type") },
         { button: "x", label: qsTr("Delete") },
@@ -138,6 +167,7 @@ TvPage {
     Component.onCompleted: {
         const s = root.rows.findIndex(r => r.kind === "section" && r.id === root.section);
         root.index = root.firstFrom(s >= 0 ? s : 0, 1);
+        root.shown = 1;
     }
 
     onRowsChanged: if (index >= rows.length || rows[index]?.kind === "section") index = firstFrom(Math.min(index, rows.length - 1), -1)
@@ -166,7 +196,12 @@ TvPage {
     readonly property int navIndex: Math.max(0, navPositions.indexOf(cfg.navPosition ?? "bottom"))
 
     function cycle(id: string, step: int): void {
-        if (id === "navPosition") {
+        const pairs = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "landscape"], libraryUpdates: ["ask", "off"] };
+        if (pairs[id]) {
+            const v = pairs[id];
+            TvConfig.data[id] = v[(v.indexOf(TvConfig.data[id] ?? v[0]) + 1) % 2];
+            TvConfig.save();
+        } else if (id === "navPosition") {
             TvConfig.data.navPosition = root.navPositions[(root.navIndex + step + 4) % 4];
             TvConfig.save();
         } else if (id === "audioOutput") {
@@ -307,224 +342,269 @@ TvPage {
         return false;
     }
 
-    TText {
-        x: 96
-        y: 150
-        text: qsTr("Settings")
-        font.pixelSize: 56
-        font.weight: 700
+    Rectangle {
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.45 * root.shown)
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.closed()
+        }
     }
 
-    TText {
-        x: 96
-        y: 222
-        width: 1000
-        wrapMode: Text.Wrap
-        text: qsTr("Also in Settings → Display & Sound → TV Mode on the desktop.")
-        font.pixelSize: 19
-        color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
-    }
+    Rectangle {
+        id: panel
 
-    ListView {
-        id: list
-
-        x: 96 - 12
-        y: 280
-        width: 1040 + 24
-        height: 1080 - y - 100
+        x: root.lerp(root.src.x, root.dest.x, root.shown)
+        y: root.lerp(root.src.y, root.dest.y, root.shown)
+        width: root.lerp(root.src.width, root.dest.width, root.shown)
+        height: root.lerp(root.src.height, root.dest.height, root.shown)
+        radius: root.lerp(root.src.radius ?? 36, 44, root.shown)
+        color: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
         clip: true
-        interactive: false
-        leftMargin: 12
-        topMargin: 8
-        bottomMargin: 40
-        model: root.rows
-        currentIndex: root.index
-        // An invisible highlight, so the list scrolls to keep the focused row in view.
-        highlight: Item {}
-        highlightFollowsCurrentItem: true
-        highlightRangeMode: ListView.ApplyRange
-        preferredHighlightBegin: 140
-        preferredHighlightEnd: height - 160
-        highlightMoveDuration: 280
 
-        delegate: Item {
-            id: row
+        MouseArea {
+            anchors.fill: parent
+        }
 
-            required property var modelData
-            required property int index
-            readonly property bool on: root.index === index && root.editing === ""
-            readonly property bool isSection: modelData.kind === "section"
+        Item {
+            width: root.dest.width
+            height: root.dest.height
+            opacity: Math.max(0, root.shown * 1.8 - 0.8)
 
-            width: 1040
-            height: isSection ? (index === 0 ? 50 : 78) : modelData.kind === "tmdb" ? 96 : 84
+            TText {
+                x: 68
+                y: 44
+                text: qsTr("Settings")
+                font.pixelSize: 44
+                font.weight: 700
+            }
 
-            // TMDB's notice and logo, as its terms ask.
+            // Back, on the panel's corner.
             Row {
-                visible: row.modelData.kind === "tmdb"
-                x: 8
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 22
+                anchors.right: parent.right
+                anchors.rightMargin: 52
+                y: 56
+                spacing: 10
+                visible: TvConfig.data.showHints && root.editing === ""
 
-                Image {
+                ButtonGlyph {
                     anchors.verticalCenter: parent.verticalCenter
-                    source: Qt.resolvedUrl("../assets/tmdb.svg")
-                    sourceSize.height: Math.ceil(22 * TvState.pixelScale)
-                    height: 22
-                    fillMode: Image.PreserveAspectFit
+                    button: "back"
+                    filled: false
+                    size: 30
                 }
 
                 TText {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 760
-                    wrapMode: Text.Wrap
-                    text: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                    font.pixelSize: 16
-                    color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
+                    text: qsTr("Close")
+                    font.pixelSize: 19
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
                 }
             }
 
-            TText {
-                visible: row.isSection
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
-                x: 8
-                text: row.modelData.label.toUpperCase()
-                font.pixelSize: 15
-                font.weight: 700
-                font.letterSpacing: 1.6
-                color: Colours.palette.m3primary
-            }
+            ListView {
+                id: list
 
-            Rectangle {
-                visible: !row.isSection && row.modelData.kind !== "tmdb"
-                anchors.fill: parent
-                anchors.topMargin: 3
-                anchors.bottomMargin: 3
-                radius: 24
-                color: row.on ? Colours.palette.m3surfaceContainerHigh : Qt.alpha(Colours.palette.m3surfaceContainer, 0.7)
+                x: 68 - 12
+                y: 124
+                width: 1064 + 24
+                height: root.dest.height - y - 20
+                clip: true
+                interactive: false
+                leftMargin: 12
+                topMargin: 8
+                bottomMargin: 40
+                model: root.rows
+                currentIndex: root.index
+                // An invisible highlight, so the list scrolls to keep the focused row in view.
+                highlight: Item {}
+                highlightFollowsCurrentItem: true
+                highlightRangeMode: ListView.ApplyRange
+                preferredHighlightBegin: 140
+                preferredHighlightEnd: height - 160
+                highlightMoveDuration: 280
 
-                Behavior on color {
-                    CAnim {}
-                }
+                delegate: Item {
+                    id: row
 
-                FocusRing {
-                    anchors.fill: parent
-                    radius: 28
-                    shown: row.on
-                }
+                    required property var modelData
+                    required property int index
+                    readonly property bool on: root.index === index && root.editing === ""
+                    readonly property bool isSection: modelData.kind === "section"
 
-                Column {
-                    x: 26
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - x - 380
-                    spacing: 3
+                    width: 1064
+                    height: isSection ? (index === 0 ? 50 : 78) : modelData.kind === "tmdb" ? 96 : 84
 
-                    TText {
-                        width: parent.width
-                        elide: Text.ElideMiddle
-                        text: row.modelData.label
-                        font.pixelSize: 21
-                        font.weight: 500
-                        color: row.modelData.id === "exit" ? Colours.palette.m3error : Colours.palette.m3onSurface
+                    // TMDB's notice and logo, as its terms ask.
+                    Row {
+                        visible: row.modelData.kind === "tmdb"
+                        x: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 22
+
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: Qt.resolvedUrl("../assets/tmdb.svg")
+                            sourceSize.height: Math.ceil(22 * TvState.pixelScale)
+                            height: 22
+                            fillMode: Image.PreserveAspectFit
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 760
+                            wrapMode: Text.Wrap
+                            text: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                            font.pixelSize: 16
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
+                        }
                     }
 
                     TText {
-                        width: parent.width
-                        visible: text !== ""
-                        elide: Text.ElideRight
-                        text: row.modelData.sub ?? ""
-                        font.pixelSize: 16
-                        color: Qt.alpha(Colours.palette.m3onSurface, 0.62)
-                    }
-                }
-
-                // Toggle
-                Rectangle {
-                    visible: row.modelData.kind === "toggle"
-                    anchors.right: parent.right
-                    anchors.rightMargin: 26
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 64
-                    height: 36
-                    radius: 18
-                    color: row.modelData.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.16)
-
-                    Behavior on color {
-                        CAnim {}
+                        visible: row.isSection
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 12
+                        x: 8
+                        text: row.modelData.label.toUpperCase()
+                        font.pixelSize: 15
+                        font.weight: 700
+                        font.letterSpacing: 1.6
+                        color: Colours.palette.m3primary
                     }
 
                     Rectangle {
-                        x: row.modelData.on ? parent.width - width - 5 : 5
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 26
-                        height: 26
-                        radius: 13
-                        color: row.modelData.on ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.7)
+                        visible: !row.isSection && row.modelData.kind !== "tmdb"
+                        anchors.fill: parent
+                        anchors.topMargin: 3
+                        anchors.bottomMargin: 3
+                        radius: 24
+                        color: row.on ? Qt.alpha(Colours.palette.m3primary, 0.16) : Qt.alpha(Colours.palette.m3surfaceContainerHighest, 0.45)
 
-                        Behavior on x {
-                            Anim {
-                                type: Anim.FastSpatial
+                        Behavior on color {
+                            CAnim {}
+                        }
+
+                        FocusRing {
+                            anchors.fill: parent
+                            radius: 28
+                            shown: row.on
+                        }
+
+                        Column {
+                            x: 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - x - 380
+                            spacing: 3
+
+                            TText {
+                                width: parent.width
+                                elide: Text.ElideMiddle
+                                text: row.modelData.label
+                                font.pixelSize: 21
+                                font.weight: 500
+                                color: row.modelData.id === "exit" ? Colours.palette.m3error : Colours.palette.m3onSurface
+                            }
+
+                            TText {
+                                width: parent.width
+                                visible: text !== ""
+                                elide: Text.ElideRight
+                                text: row.modelData.sub ?? ""
+                                font.pixelSize: 16
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.62)
                             }
                         }
-                    }
-                }
 
-                // Value (choice, text)
-                Row {
-                    visible: row.modelData.kind === "choice" || row.modelData.kind === "text"
-                    anchors.right: parent.right
-                    anchors.rightMargin: 22
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
+                        // Toggle
+                        Rectangle {
+                            visible: row.modelData.kind === "toggle"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 64
+                            height: 36
+                            radius: 18
+                            color: row.modelData.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.16)
 
-                    Symbol {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: row.modelData.kind === "choice"
-                        text: "chevron_left"
-                        size: 26
-                        opacity: row.on ? 0.9 : 0.35
-                    }
+                            Behavior on color {
+                                CAnim {}
+                            }
 
-                    TText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, 320)
-                        elide: Text.ElideRight
-                        text: {
-                            const v = row.modelData.value ?? "";
-                            if (row.modelData.secret)
-                                return v ? "•".repeat(Math.min(12, v.length)) + v.slice(-4) : qsTr("Not set");
-                            return v || qsTr("Not set");
+                            Rectangle {
+                                x: row.modelData.on ? parent.width - width - 5 : 5
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26
+                                height: 26
+                                radius: 13
+                                color: row.modelData.on ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.7)
+
+                                Behavior on x {
+                                    Anim {
+                                        type: Anim.FastSpatial
+                                    }
+                                }
+                            }
                         }
-                        font.pixelSize: 19
-                        color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+
+                        // Value (choice, text)
+                        Row {
+                            visible: row.modelData.kind === "choice" || row.modelData.kind === "text"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 22
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+
+                            Symbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: row.modelData.kind === "choice"
+                                text: "chevron_left"
+                                size: 26
+                                opacity: row.on ? 0.9 : 0.35
+                            }
+
+                            TText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, 320)
+                                elide: Text.ElideRight
+                                text: {
+                                    const v = row.modelData.value ?? "";
+                                    if (row.modelData.secret)
+                                        return v ? "•".repeat(Math.min(12, v.length)) + v.slice(-4) : qsTr("Not set");
+                                    return v || qsTr("Not set");
+                                }
+                                font.pixelSize: 19
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                            }
+
+                            Symbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: row.modelData.kind === "choice" ? "chevron_right" : "edit"
+                                size: 26
+                                opacity: row.on ? 0.9 : 0.35
+                            }
+                        }
+
+                        Symbol {
+                            visible: row.modelData.kind === "action"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.modelData.icon ?? "chevron_right"
+                            size: 28
+                            color: row.modelData.id === "exit" || root.confirm === row.modelData.id ? Colours.palette.m3error : Colours.palette.m3onSurface
+                            opacity: row.on ? 1 : 0.5
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !row.isSection && root.editing === ""
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: if (root.selectable(row.modelData)) root.index = row.index
+                            onClicked: root.run(row.modelData)
+                        }
                     }
-
-                    Symbol {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData.kind === "choice" ? "chevron_right" : "edit"
-                        size: 26
-                        opacity: row.on ? 0.9 : 0.35
-                    }
-                }
-
-                Symbol {
-                    visible: row.modelData.kind === "action"
-                    anchors.right: parent.right
-                    anchors.rightMargin: 26
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.icon ?? "chevron_right"
-                    size: 28
-                    color: row.modelData.id === "exit" || root.confirm === row.modelData.id ? Colours.palette.m3error : Colours.palette.m3onSurface
-                    opacity: row.on ? 1 : 0.5
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: !row.isSection && root.editing === ""
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: if (root.selectable(row.modelData)) root.index = row.index
-                    onClicked: root.run(row.modelData)
                 }
             }
         }

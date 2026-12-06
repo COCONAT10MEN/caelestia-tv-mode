@@ -11,7 +11,15 @@ Item {
     property var a: ({ x: 0, y: 0, width: 1, height: 1 })
     property var b: ({ x: 0, y: 0, width: 1, height: 1 })
     property real t: 0
+    // Landing on the bar: its spot is followed live, since the bar rises in meanwhile.
+    property bool toBar: false
     readonly property bool flying: flight.running
+
+    onTChanged: if (root.toBar) {
+        const r = Morph.rectOf("navProfile", root);
+        if (r)
+            root.b = r;
+    }
 
     onFlyingChanged: Morph.profileFlying = flying
 
@@ -27,6 +35,7 @@ Item {
             if (!src || !to)
                 return;
             root.profile = profile;
+            root.toBar = !dst;
             root.a = src;
             root.b = to;
             flight.restart();
@@ -67,8 +76,9 @@ Item {
         property: "t"
         from: 0
         to: 1
-        duration: 640
+        // The bar and the tabs arrive on this same clock and curve.
+        duration: Morph.arriveMs
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.2, 0, 0, 1, 1, 1]
+        easing.bezierCurve: Morph.arriveCurve
     }
 }
