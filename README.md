@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="80" alt="TV Mode icon" />
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/icon-light.svg" />
+  <img src="assets/icon.svg" width="120" alt="Caelestia TV" />
+</picture>
 
 # caelestia-tv-mode
 
