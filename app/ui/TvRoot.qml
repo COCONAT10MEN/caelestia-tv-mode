@@ -1071,7 +1071,7 @@ FocusScope {
     // it (once ever, answered or not).
     function askOnce(set: string): bool {
         const done = (TvConfig.data.asked ?? "").split(",").filter(x => x);
-        if (done.includes(set) || TvState.booting || Player.running || (root.topPage?.isChoice ?? false))
+        if (done.includes(set) || TvState.booting || Player.running || (root.topPage?.isChoice ?? false) || (root.topPage?.isTour ?? false))
             return false;
         // (It counts as asked once answered or skipped: see ChoicePopup.)
         root.openPage(choicePopup, { set: set, morphFrom: null });
@@ -1087,10 +1087,13 @@ FocusScope {
         onTriggered: {
             if (TvState.booting || !root.present)
                 return;
-            if (!root.topPage) {
+            if (!root.topPage && !TvConfig.data.toured && (TvConfig.data.asked ?? "") === "" && !Player.running) {
+                // New here: the tour, which asks the look questions as it goes.
+                root.startTour();
+            } else if (!root.topPage) {
                 const set = ({ 0: "home", 2: "watch", 3: "music" })[TvState.tab];
-                if (set)
-                    root.askOnce(set);
+                if (set && !root.askOnce(set) && TvState.tab === 0)
+                    root.teaseRecap();
             } else if (root.topPage.objectName === "showPage" && !root.topPage.leaving) {
                 root.askOnce("show");
             }
@@ -1117,6 +1120,65 @@ FocusScope {
         ChoicePopup {}
     }
 
+    // ------------------------------------------------ the tour
+
+    function startTour(): void {
+        root.closeAllPages();
+        root.openPage(tourPage, {});
+    }
+
+    Component {
+        id: tourPage
+
+        TourPage {
+            id: tour
+
+            onAsk: set => {
+                const p = root.openPage(choicePopup, { set: set, morphFrom: null });
+                if (p)
+                    p.closed.connect(() => tour.next());
+                else
+                    tour.next();
+            }
+        }
+    }
+
+    Component {
+        id: statsPage
+
+        StatsPage {
+            onOpenRecap: year => root.openPage(recapPage, { year: year })
+        }
+    }
+
+    Component {
+        id: recapPage
+
+        RecapPage {}
+    }
+
+    Component {
+        id: recapTeaser
+
+        RecapTeaser {
+            onWatch: {
+                root.closePage();
+                root.openPage(recapPage, { year: String(Stats.thisYear) });
+            }
+        }
+    }
+
+    // December: this year's recap is ready. Asked on Home, at most once a day, until
+    // you've seen it (Settings can turn it off).
+    function teaseRecap(): bool {
+        if (!TvConfig.data.recapTeaser || !Stats.recapSeason || Stats.data.recapSeen === Stats.thisYear)
+            return false;
+        if (Stats.data.recapTeased === Qt.formatDate(new Date(), "yyyy-MM-dd") || !Stats.recapReady())
+            return false;
+        root.openPage(recapTeaser, {});
+        return true;
+    }
+
     function openProfileMenu(): void {
         // It grows out of the bar itself (drawn by its own pill when a page hides the bar).
         root.openPage(quickMenu, { morphFrom: Morph.rectOf("navBar", pageStack), barHidden: root.pageCovers });
@@ -1134,6 +1196,7 @@ FocusScope {
 
         QuickMenu {
             onOpenSettings: root.openPage(settingsPage, { morphFrom: Morph.rectOf("menuSettings", pageStack) })
+            onOpenStats: root.openPage(statsPage, { morphFrom: Morph.rectOf("menuStats", pageStack) })
             // The menu folds back into your picture, then the picture flies up into
             // "Who's watching?".
             onSwitchUser: {
@@ -1219,6 +1282,7 @@ FocusScope {
         SettingsPage {
             onBrowseFolder: (done, start) => root.browse("folder", qsTr("Choose a folder"), start || Quickshell.env("HOME"), done, null)
             onOpenProfiles: root.openPage(profilesPage, {})
+            onStartTour: root.startTour()
         }
     }
 

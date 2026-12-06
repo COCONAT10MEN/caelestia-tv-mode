@@ -25,6 +25,7 @@ TvPage {
 
     signal browseFolder(var done, string start)
     signal openProfiles
+    signal startTour
 
     readonly property var cfg: TvConfig.data
 
@@ -81,6 +82,8 @@ TvPage {
         action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
         if (Profiles.steamAccounts.length > 1 || Array.isArray(Profiles.steamAccess(Profiles.active)))
             r.push({ kind: "choice", id: "steamPick", label: qsTr("Steam account on Play"), value: root.steamPickLabel });
+        toggle("recapTeaser", qsTr("Recap in December"), qsTr("Your year in TV mode, offered on Home when it's ready. It's always in Stats too."));
+        action("clearStats", qsTr("Clear %1's stats").arg(Profiles.active.name), root.confirm === "clearStats" ? qsTr("Press again: this can't be undone") : qsTr("Stats are kept on this computer only"), "delete");
 
         sec("look", qsTr("Look"));
         r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), value: root.navNames[root.navIndex] });
@@ -89,6 +92,7 @@ TvPage {
         toggle("dynamicColour", qsTr("Colours from the artwork"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
+        action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Watch, Music and shows ask again next time"), "restart_alt");
 
         sec("games", qsTr("Games"));
@@ -299,6 +303,13 @@ TvPage {
             Importer.autoScan();
         } else if (r.id === "askAgain") {
             root.setKey("asked", "");
+        } else if (r.id === "tour") {
+            root.startTour();
+        } else if (r.id === "clearStats") {
+            if (was === r.id)
+                Stats.clear();
+            else
+                root.confirm = r.id;
         } else if (r.id === "exit") {
             TvState.exit();
         } else if (r.folder !== undefined) {

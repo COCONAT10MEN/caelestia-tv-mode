@@ -1,0 +1,46 @@
+# Controls
+
+
+TV mode follows whatever you used last: touch the controller and the hints show its
+buttons (Xbox or PlayStation style); type or move the mouse and they show keyboard keys.
+With a mouse, click anything, click a hint to do what it says, right-click (or the
+mouse's back button) to go back, and scroll to move up and down.
+
+| Controller | Keyboard | Does |
+| --- | --- | --- |
+| D-pad / left stick | Arrow keys | Move (push toward the navigation bar to get to it) |
+| A / ✕ | Enter, Space | Select |
+| B / ○ | Esc, Backspace | Back (on a tab: to the navigation bar, then Home) |
+| Y / △ | I | Details |
+| Start / Options | O, Menu | Options |
+| LB / RB | Shift+Tab / Tab | Switch tabs |
+| Home / PS (tap) | Home | Go to Home |
+| Home / PS (hold) | Esc (hold) | Leave TV mode |
+| X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
+
+On **Now playing**: **A** the focused control, **left/right/up/down** move (left from the
+controls goes to the queue, lyrics or artist), **LB/RB** switch between Up next, Lyrics
+and Artist, **LT/RT** jump 10 s, **X** like. In the queue, **X** takes a song out. On the
+Music tab, **right** goes into the mini player, **≡** opens More on a song, album or
+artist, **Y** pauses or resumes and **X** shuffles everything.
+
+In the file picker: **A** opens or chooses, **B** goes up (or clears the search), **X**
+uses the folder you're in, **Y** searches, **≡** changes the view (list/grid, sort,
+hidden files, every file type, type a path), **LB/RB** go back/forward and **LT/RT** a page
+up/down. **Left** goes to places and drives, **up** to the path. On a keyboard, typing
+searches, **Ctrl+L** types a path, **Ctrl+H** shows hidden files, **Alt+←/→/↑** and **F5**
+work as in Dolphin.
+
+In the player: **A** pauses or plays (or skips the intro / plays the next episode while
+that button is showing), **left/right** jump 10 s, and any other button brings up the
+controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **≡** opens
+Settings, **LB/RB** go to the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
+closes it. **B** hides the controls, or leaves the video when they're hidden or it's paused.
+
+Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
+and previous episode, **S** skip the intro, **M** mute, **+/−** volume, **C** subtitles,
+**E** episodes, **F** or **Esc** to leave. With a
+mouse: click to pause, scroll to seek, click the bar to jump, right-click to go back.
+
+---
+[← Docs](README.md)

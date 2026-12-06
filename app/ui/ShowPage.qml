@@ -20,7 +20,24 @@ TvPage {
     // Each season's own portrait poster before its episodes (Settings → Season posters),
     // when at least one season has one; the others show the show's poster.
     readonly property bool posterCol: TvConfig.data.seasonPosters && root.seasons.some(s => !!s.poster)
-    readonly property real posterW: 181
+    readonly property real posterW: Math.round(root.thumbH * 2 / 3)
+
+    // How far you are through a season: watched episodes count whole, a started one
+    // by how far in it is.
+    function seasonDone(s: var): var {
+        const _ = History.items;
+        const eps = s?.episodes ?? [];
+        let sum = 0, watched = 0;
+        for (const e of eps) {
+            if (History.get(e.id)?.watched === true) {
+                sum += 1;
+                watched++;
+            } else {
+                sum += History.progress(e.id);
+            }
+        }
+        return { frac: eps.length ? sum / eps.length : 0, watched: watched, total: eps.length };
+    }
 
     function art(p: string): string {
         return p ? (p.startsWith("/") ? "file://" + p : p) : "";
@@ -45,7 +62,10 @@ TvPage {
     readonly property var eps: seasons[season]?.episodes ?? []
     // Settings: one season at a time behind tabs, or every season's row under the last.
     readonly property bool stacked: TvConfig.data.seasonLayout === "stacked" && seasons.length > 1
-    readonly property real rowH: 350
+    // Episode cards; beside season posters they grow to the poster's height.
+    readonly property real thumbW: root.posterCol ? 400 : 340
+    readonly property real thumbH: root.posterCol ? 225 : 191
+    readonly property real rowH: root.posterCol ? 400 : 350
     // Stacked: the page moves up to keep the focused season's row in view.
     // (Never past the last row sitting at the bottom.)
     property real scrollY: root.stacked && root.zone === 2 && root.season > 0 ? Math.max(0, Math.min(616 + root.season * root.rowH - 330, 616 + root.seasons.length * root.rowH - 1010)) : 0
@@ -342,13 +362,37 @@ TvPage {
                 font.weight: 700
             }
 
-            // The season's poster, as tall as an episode with its name.
+            // The season's poster, as tall as an episode's picture: a little stack of
+            // cards (it's the whole season, not one more video) with how far you are.
             Item {
+                id: seasonCard
+
+                readonly property var season: root.seasons[block.si] ?? null
+                readonly property var done: root.posterCol ? root.seasonDone(seasonCard.season) : ({ frac: 0, watched: 0, total: 0 })
+
                 visible: root.posterCol
                 x: 96
-                y: epList.y + epList.topMargin
+                // Level with the episode pictures.
+                y: epList.y + epList.headroom
                 width: root.posterW
-                height: 191 + 80
+                height: root.thumbH
+
+                // (Same top and bottom as the poster: everything in the row lines up.)
+                Rectangle {
+                    x: 16
+                    width: parent.width
+                    height: parent.height
+                    radius: 20
+                    color: Qt.alpha(Colours.palette.m3primary, 0.22)
+                }
+
+                Rectangle {
+                    x: 8
+                    width: parent.width
+                    height: parent.height
+                    radius: 20
+                    color: Qt.alpha(Colours.palette.m3primary, 0.42)
+                }
 
                 RectangularShadow {
                     anchors.fill: parent
@@ -365,7 +409,7 @@ TvPage {
 
                     Image {
                         anchors.fill: parent
-                        source: root.posterCol ? root.art(root.seasons[block.si]?.poster || root.show?.cover || "") : ""
+                        source: root.posterCol ? root.art(seasonCard.season?.poster || root.show?.cover || "") : ""
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: Math.ceil(root.posterW * root.pixelScale)
                         asynchronous: true
@@ -377,6 +421,71 @@ TvPage {
                             }
                         }
                     }
+
+                    // How much of the season you've watched (as on the library's tiles).
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: seasonCard.done.frac > 0
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0.6
+                                color: "transparent"
+                            }
+                            GradientStop {
+                                position: 1
+                                color: Qt.rgba(0, 0, 0, 0.4)
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: seasonCard.done.frac > 0
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 14
+                        anchors.bottomMargin: 12
+                        height: 5
+                        radius: 3
+                        color: Qt.rgba(1, 1, 1, 0.3)
+
+                        Rectangle {
+                            width: Math.max(parent.height, parent.width * Math.min(1, seasonCard.done.frac))
+                            height: parent.height
+                            radius: 3
+                            color: "white"
+                        }
+                    }
+                }
+
+                // A fine edge, so a dark poster still shows where it starts and ends.
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 20
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+                }
+
+                Column {
+                    y: root.thumbH + 14
+                    width: root.posterW + 40
+                    spacing: 4
+
+                    TText {
+                        text: qsTr("SEASON %1").arg(seasonCard.season?.number ?? block.si + 1)
+                        font.pixelSize: 15
+                        font.weight: 600
+                        font.letterSpacing: 1.2
+                        color: Colours.palette.m3primary
+                    }
+
+                    TText {
+                        text: seasonCard.done.watched >= seasonCard.done.total && seasonCard.done.total > 0 ? qsTr("All watched") : seasonCard.done.watched > 0 ? qsTr("%1 of %2 watched").arg(seasonCard.done.watched).arg(seasonCard.done.total) : seasonCard.done.total === 1 ? qsTr("1 episode") : qsTr("%1 episodes").arg(seasonCard.done.total)
+                        font.pixelSize: 17
+                        font.weight: 500
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+                    }
                 }
             }
 
@@ -384,15 +493,16 @@ TvPage {
                 id: epList
 
                 // Beside a poster the row starts after it (and scrolls under its edge).
-                x: root.posterCol ? 96 + root.posterW + 28 - 40 : 0
+                x: root.posterCol ? 96 + root.posterW + 16 + 28 - 40 : 0
                 y: (root.stacked ? 48 : 0) - (root.posterCol ? 20 : 0)
                 width: 1920 - x
-                height: 191 + 80 + 40 + (root.posterCol ? 20 : 0)
+                height: root.thumbH + 80 + 40 + (root.posterCol ? 20 : 0)
                 orientation: ListView.Horizontal
                 spacing: 28
                 leftMargin: root.posterCol ? 40 : 96
                 rightMargin: 96
-                topMargin: root.posterCol ? 34 : 14
+                // Beside a poster the row is clipped: room above for the focused one to grow.
+                readonly property real headroom: root.posterCol ? 20 : 0
                 clip: root.posterCol
                 interactive: false
                 currentIndex: 0
@@ -400,7 +510,7 @@ TvPage {
                 preferredHighlightBegin: leftMargin
                 // Beside a poster the row moves a whole episode at a time, so the one
                 // next to the poster is always whole.
-                preferredHighlightEnd: root.posterCol ? leftMargin + Math.max(1, Math.floor((width - leftMargin - 96 + 28) / 368)) * 368 - 28 : width - 96
+                preferredHighlightEnd: root.posterCol ? leftMargin + Math.max(1, Math.floor((width - leftMargin - 96 + 28) / (root.thumbW + 28))) * (root.thumbW + 28) - 28 : width - 96
                 highlightMoveDuration: 380
                 model: block.list
 
@@ -449,8 +559,8 @@ TvPage {
                         return History.get(modelData.id)?.watched === true;
                     }
 
-                    width: 340
-                    height: 191 + 80
+                    width: root.thumbW
+                    height: root.thumbH + 80 + epList.headroom
                     // Beside a poster: an episode slid partly under its edge fades away
                     // rather than leaving a sliver next to it.
                     opacity: root.posterCol && ep.x - epList.contentX < epList.leftMargin - 8 ? 0 : 1
@@ -465,8 +575,9 @@ TvPage {
                     Item {
                         id: thumbBox
 
-                        width: 340
-                        height: 191
+                        y: epList.headroom
+                        width: root.thumbW
+                        height: root.thumbH
                         scale: ep.on ? 1.06 : 1
                         transformOrigin: Item.Bottom
 
@@ -493,7 +604,7 @@ TvPage {
                                 anchors.fill: parent
                                 source: ep.modelData.thumb ? (ep.modelData.thumb.startsWith("/") ? "file://" + ep.modelData.thumb : ep.modelData.thumb) : ""
                                 fillMode: Image.PreserveAspectCrop
-                                sourceSize.width: Math.ceil(340 * 1.06 * root.pixelScale)
+                                sourceSize.width: Math.ceil(root.thumbW * 1.06 * root.pixelScale)
                                 asynchronous: true
                             }
 
@@ -575,8 +686,8 @@ TvPage {
                     }
 
                     Column {
-                        y: 191 + 14
-                        width: 340
+                        y: epList.headroom + root.thumbH + 14
+                        width: root.thumbW
                         spacing: 4
 
                         TText {

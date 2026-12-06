@@ -595,6 +595,7 @@ Singleton {
                     root.idle = m.idle && !root.playing;
                     root.shuffle = m.shuffle;
                     root.repeat = m.repeat;
+                    Stats.musicState(root.track, root.playing);
                 }
             }
         }

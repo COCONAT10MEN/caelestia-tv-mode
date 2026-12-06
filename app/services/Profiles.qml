@@ -56,6 +56,7 @@ Singleton {
         if (id === root.current || !root.all.some(p => p.id === id))
             return;
         History.flush();
+        Stats.flush();
         root.current = id;
         save.restart();
     }

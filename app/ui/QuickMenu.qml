@@ -31,12 +31,14 @@ TvPage {
     signal goHome
     signal switchUser
     signal openSettings
+    signal openStats
 
     readonly property var rows: [
         { id: "volume", icon: root.vol.muted || root.vol.volume === 0 ? "volume_off" : "volume_up", label: qsTr("Volume") },
         { id: "output", icon: "speaker", label: qsTr("Sound") },
         { id: "notifs", icon: "notifications", label: qsTr("Notifications") },
         { id: "user", icon: "switch_account", label: qsTr("Switch user") },
+        { id: "stats", icon: "insights", label: Stats.recapSeason && Stats.recapReady() ? qsTr("Stats · your %1 recap").arg(Stats.thisYear) : qsTr("Stats") },
         { id: "settings", icon: "settings", label: qsTr("Settings") },
         { id: "exit", icon: "desktop_windows", label: qsTr("Switch to desktop") }
     ]
@@ -81,6 +83,9 @@ TvPage {
             break;
         case "settings":
             root.openSettings();
+            break;
+        case "stats":
+            root.openStats();
             break;
         case "volume":
             root.volume("mute");
@@ -309,8 +314,12 @@ TvPage {
                         radius: 36
                         color: on ? Qt.alpha(Colours.palette.m3primary, 0.16) : "transparent"
 
-                        Component.onCompleted: if (modelData.id === "settings")
-                            Morph.mark("menuSettings", row)
+                        Component.onCompleted: {
+                            if (modelData.id === "settings")
+                                Morph.mark("menuSettings", row);
+                            else if (modelData.id === "stats")
+                                Morph.mark("menuStats", row);
+                        }
 
                         Behavior on color {
                             CAnim {}

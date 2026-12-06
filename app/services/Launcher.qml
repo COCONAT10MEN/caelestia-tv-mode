@@ -30,6 +30,7 @@ Singleton {
             return;
         }
         opts = opts ?? {};
+        Stats.launched(item);
         root.error = "";
         root.current = item;
         root.starting = true;

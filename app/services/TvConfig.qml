@@ -65,6 +65,10 @@ Singleton {
             property bool deckLyrics: true
             // First-visit questions already asked: "home,watch,show,music".
             property string asked: ""
+            // In December, a nudge on Home when your year's recap is ready.
+            property bool recapTeaser: true
+            // The tour ran (or was skipped) once.
+            property bool toured: false
             property bool episodeNames: true
             // Online changes to stored shows/movies: "ask" (review them) or "off".
             property string libraryUpdates: "ask"

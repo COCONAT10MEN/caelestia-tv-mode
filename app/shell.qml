@@ -34,6 +34,7 @@ ShellRoot {
     }
 
     function quit(): void {
+        Stats.flush();
         Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
         Quickshell.execDetached(["python3", "-I", shell.screenHelper, "release"]);
         Qt.quit();

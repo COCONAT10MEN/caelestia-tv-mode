@@ -1,0 +1,89 @@
+# Setting it up
+
+Everything is in *Settings → Display & Sound → TV Mode*:
+
+- **TV:** which screen is your TV. Out of the box it is any HDMI screen.
+- **Sound** (in TV mode's own Settings → TV): where the sound plays while TV mode is open.
+  *Same as display* (the default) uses the TV's own HDMI/DisplayPort sound, *System default*
+  leaves it alone, or pick any output on this PC. Your desktop's output comes back when TV mode closes.
+- **Start when the TV is connected** and **Close when the TV is disconnected**
+- **Open TV mode now** / **Close TV mode**
+- **Shortcut:** Meta+Alt+T by default. You can change it right there. **Meta+T+V** always
+  works too (it runs this same shortcut).
+- **Colours from the artwork**, and your name for the greeting
+- **Games:** Steam, extra Steam library folders, ATLauncher, and downloading missing artwork
+- **Watch:** a **TV shows folder** and a **Movies folder** that TV mode checks for new
+  videos, playing the next episode automatically, and an optional TMDB key for posters,
+  episode names and details ([how to get one](tmdb-key.md)). The key stays on your computer.
+- **Music:** which folder the Music tab plays from (your Music folder unless you pick
+  another), and whether missing details are looked up online.
+- **Apps:** open apps full screen, and bring back apps you hid on the TV
+
+The same settings are inside TV mode too (your picture → **Settings**, or **Start/≡** on
+Home), laid out for the controller. Profiles are in TV mode itself: the picture at the
+top right (or Settings → Profiles).
+
+## Profiles and Steam accounts
+
+Open **Who's watching?** from your picture on the navigation bar. **A** switches profile,
+**Y** edits one (name, picture, colour, Steam account), and **Add profile** makes a new
+one. Your own profile always uses your KDE account's name and picture.
+
+**Who's watching?** comes up every time TV mode opens, and you have to pick someone:
+**B** doesn't skip it (hold **Home/PS** or **Esc** to leave TV mode instead). Turn on **Don't ask again: always
+start as the profile I pick** there, and the profile you pick next becomes the one TV mode
+starts as. To be asked again, open your picture on the navigation bar and turn it off.
+
+**Steam accounts** per profile: *All accounts* (the default; Play asks which when there
+are several), only the accounts you tick (one: always that one; several: Play asks which
+of those), or *Whatever Steam is signed in to*. When you pick an account that isn't the one Steam is on, TV mode closes Steam and
+makes that account the one Steam signs in to, then starts the game. This works for any
+account Steam remembers (signed in once with "Remember me"); the picker marks one that
+would need a password. Steam's own "Ask which account to use on startup" is turned off
+when TV mode switches (otherwise Steam would ask again), and if Steam still needs you
+(a password, Steam Guard), its window comes up on the TV. Steam's account files are
+backed up next to them (`*.tv-mode-backup`) before each switch.
+
+## Adding movies and shows
+
+In **Watch**, choose **New** (or press **X**) and pick **TV show**, **Movie** or
+**Stream link**:
+
+1. Choose the folder (or a single file). For a show, choose the show's own folder;
+   seasons inside it are found by themselves, from folder names like `Season 2` or
+   `Ben 10 Alien Force Season 1` and file names like `S01E02`, `1x02`, `E05` or `- 05`.
+2. TV mode reads the names and, with a TMDB key, looks everything up. You then see what
+   it found: poster, title, year, seasons ("Season 1 · 25 of 25"), and how sure it is,
+   with the reasons.
+3. Fix anything that's off: **Change match** (search TMDB, or keep the file names),
+   **Edit**, or **Skip this**. Nothing is added until you press **≡ Add**.
+
+**Default folders.** Set a TV shows folder and a Movies folder in Settings (on the TV or
+on the desktop). Whenever TV mode is open it checks them. What it is sure about is added
+straight away; anything it isn't sure about waits under **N new to check** in Watch.
+Videos inside a folder called `Movies`, or with a release year and no episode number,
+are treated as movies.
+
+On a show's page, **Add episodes** adds more files to the same show, and **Edit →
+Episodes and seasons** lets you fix the order by hand. Episodes you moved yourself stay
+where you put them, even when the folder is checked again.
+
+## The tour
+
+The first time TV mode opens, it walks you through each tab with the real thing behind
+it, and asks how you'd like things to look as it gets there (where the bar sits, covers,
+seasons, lyrics and so on). **B** skips it. You can take it again any time: Settings →
+Look → **Take the tour**.
+
+## Where the artwork and names come from
+
+- **Games:** Steam's own artwork, plus Steam's store for covers it hasn't cached.
+- **Shows and movies:** [TMDB](https://www.themoviedb.org), with your own free key
+  ([how to get one](tmdb-key.md)). AniList, Jikan and TVmaze fill in season posters,
+  season names and episode names TMDB doesn't have, no key needed. Without any of them,
+  names come from the files and thumbnails from the videos.
+- **Music:** your files' own tags and covers first, then Deezer, iTunes, LRCLIB (lyrics)
+  and Wikipedia (artist info) for what's missing. No key, and you can turn it off.
+
+---
+[← Docs](README.md)
