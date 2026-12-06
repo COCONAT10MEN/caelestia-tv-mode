@@ -419,7 +419,9 @@ TvPage {
             highlightRangeMode: ListView.StrictlyEnforceRange
             preferredHighlightBegin: height * 0.38
             preferredHighlightEnd: height * 0.38 + 60
-            highlightMoveDuration: 420
+            // Glides line to line (no jumps).
+            highlightMoveDuration: 650
+            highlightMoveVelocity: -1
 
             delegate: Item {
                 id: line
@@ -451,15 +453,25 @@ TvPage {
                     x: 16
                     width: parent.width - 32
                     anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignHCenter
                     text: line.modelData[1] || "♪"
                     wrapMode: Text.Wrap
-                    font.pixelSize: line.sung ? 34 : 28
-                    font.weight: line.sung ? 700 : 600
-                    color: line.sung ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, line.index < Music.lyricLine ? 0.32 : 0.5)
+                    // One size, scaled: the line grows smoothly instead of re-wrapping.
+                    font.pixelSize: 34
+                    font.weight: 700
+                    scale: line.sung ? 1 : 0.84
+                    color: line.sung ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, line.index < Music.lyricLine ? 0.3 : 0.5)
 
-                    Behavior on font.pixelSize {
+                    Behavior on scale {
                         NumberAnimation {
-                            duration: 200
+                            duration: 520
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+                        }
+                    }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 420
                         }
                     }
                 }

@@ -142,6 +142,14 @@ Item {
         }
     }
 
+    // A blurred (soft) backdrop is all colour and no shadow: dim it evenly, so light
+    // covers don't wash out the clock and the text on the right.
+    Rectangle {
+        anchors.fill: parent
+        visible: root.soft
+        color: Qt.alpha(root.tint, 0.5)
+    }
+
     component BackdropImage: Image {
         signal ready
 

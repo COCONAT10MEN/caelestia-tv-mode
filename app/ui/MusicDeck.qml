@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import Quickshell.Widgets
 import qs.services
 import qs.components
@@ -26,26 +27,30 @@ Item {
 
     // Compact: open Now playing on a tab ("queue", "lyrics", "artist").
     signal expand(string tab)
+    // Compact: the playlist chip was pressed (the Music tab offers what to play).
+    signal choosePlaylist
 
     readonly property var now: Music.now
     readonly property bool ours: now?.ours ?? false
     readonly property var shown: now ?? preview
     readonly property real coverSize: compact ? 260 : 460
 
+    // The everyday ones always in view: previous, play / pause, next, loop, heart.
     readonly property var controls: [
-        { id: "shuffle", icon: "shuffle", shown: root.ours, on: Music.shuffle, tip: qsTr("Shuffle") },
         { id: "prev", icon: "skip_previous", shown: root.now?.canPrev ?? false, tip: qsTr("Previous") },
-        { id: "toggle", icon: root.now?.playing ? "pause" : "play_arrow", shown: root.now !== null, big: true },
+        { id: "toggle", icon: root.now?.playing ? "pause" : "play_arrow", shown: root.now !== null, big: true, hint: root.compact ? "details" : "" },
         { id: "next", icon: "skip_next", shown: root.now?.canNext ?? false, tip: qsTr("Next") },
-        { id: "repeat", icon: Music.repeat === "one" ? "repeat_one" : "repeat", shown: root.ours, on: Music.repeat !== "off", tip: Music.repeat === "one" ? qsTr("Repeat song") : qsTr("Repeat") }
+        { id: "repeat", icon: Music.repeat === "one" ? "repeat_one" : "repeat", shown: root.ours, on: Music.repeat !== "off", tip: Music.repeat === "one" ? qsTr("Repeat song") : qsTr("Repeat") },
+        { id: "like", icon: "favorite", shown: root.ours, on: Music.isLiked(Music.track), heart: true, hint: "x" }
     ].filter(c => c.shown)
 
     readonly property var extras: [
-        { id: "like", icon: "favorite", on: Music.isLiked(Music.track), caption: Music.isLiked(Music.track) ? qsTr("Liked") : qsTr("Like"), shown: root.ours },
+        { id: "playlist", icon: "queue_music", caption: Music.collectionName, shown: root.compact && Music.tracks.length > 0 },
+        { id: "shuffle", icon: "shuffle", on: Music.shuffle, caption: qsTr("Shuffle"), shown: root.ours },
         { id: "lyrics", icon: "lyrics", caption: qsTr("Lyrics"), shown: root.compact && root.ours, dim: !Music.hasLyrics },
-        { id: "volDown", icon: Music.volume === 0 ? "volume_off" : "volume_down", caption: qsTr("%1%").arg(Music.volume), shown: root.ours, pair: true },
-        { id: "volUp", icon: "volume_up", caption: qsTr("Louder"), shown: root.ours, pair: true },
-        { id: "sleep", icon: "bedtime", on: Music.sleepMode !== 0, caption: Music.sleepMode === 0 ? qsTr("Sleep") : Music.sleepLabel, shown: root.ours },
+        { id: "volDown", icon: Music.volume === 0 ? "volume_off" : "volume_down", caption: qsTr("%1%").arg(Music.volume), shown: root.ours && !root.compact, pair: true },
+        { id: "volUp", icon: "volume_up", caption: qsTr("Louder"), shown: root.ours && !root.compact, pair: true },
+        { id: "sleep", icon: "bedtime", on: Music.sleepMode !== 0, caption: Music.sleepMode === 0 ? qsTr("Sleep") : Music.sleepLabel, shown: root.ours && !root.compact },
         { id: "open", icon: "open_in_full", caption: qsTr("Full screen"), shown: root.compact && root.now !== null }
     ].filter(c => c.shown)
 
@@ -56,12 +61,11 @@ Item {
         const h = [];
         if (root.row === "seek")
             h.push({ button: "left", label: qsTr("−10 s") }, { button: "right", label: qsTr("+10 s") });
-        else
-            h.push({ button: "accept", label: root.focusedId === "toggle" ? (root.now?.playing ? qsTr("Pause") : qsTr("Play")) : qsTr("Select") });
-        if (root.ours)
-            h.push({ button: "x", label: Music.isLiked(Music.track) ? qsTr("Unlike") : qsTr("Like") });
+        // (X likes: its badge is on the heart.)
         return h;
     }
+
+    signal togglePressed
 
     // Comes in on the play button.
     function enter(): void {
@@ -77,6 +81,7 @@ Item {
         switch (id) {
         case "toggle":
             Music.toggle();
+            root.togglePressed();
             break;
         case "prev":
             Music.previous();
@@ -95,6 +100,9 @@ Item {
             break;
         case "lyrics":
             root.expand("lyrics");
+            break;
+        case "playlist":
+            root.choosePlaylist();
             break;
         case "open":
             root.expand("queue");
@@ -191,7 +199,7 @@ Item {
             ClippingRectangle {
                 id: art
 
-                anchors.horizontalCenter: root.compact ? undefined : parent.horizontalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
                 width: root.coverSize
                 height: root.coverSize
                 radius: root.compact ? 28 : 36
@@ -212,6 +220,99 @@ Item {
                     size: root.coverSize / 3.5
                     color: Qt.alpha(Colours.palette.m3onSurface, 0.5)
                 }
+
+                // Mini player: the words over the cover, blurred behind them.
+                Item {
+                    id: sung
+
+                    readonly property var lines: Music.lyrics?.synced ?? []
+                    readonly property int at: Music.lyricLine
+                    readonly property bool on: root.compact && root.ours && lines.length > 0 && at >= 0
+
+                    anchors.fill: parent
+                    opacity: on ? 1 : 0
+                    visible: opacity > 0
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 500
+                            easing.type: Easing.InOutQuad
+                        }
+                    }
+
+                    Image {
+                        id: blurSrc
+
+                        anchors.fill: parent
+                        source: root.shown?.cover ?? ""
+                        sourceSize.width: 128
+                        fillMode: Image.PreserveAspectCrop
+                        visible: false
+                    }
+
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: blurSrc
+                        blurEnabled: true
+                        blur: 1
+                        blurMax: 48
+                        brightness: -0.6
+                        saturation: 0.2
+                    }
+
+                    // The line being sung in the middle, its neighbours faint; each new
+                    // line glides up into place.
+                    Item {
+                        id: glide
+
+                        anchors.fill: parent
+                        anchors.margins: 22
+                        clip: true
+
+                        property real shift: 0
+
+                        Connections {
+                            target: sung
+
+                            function onAtChanged(): void {
+                                glideAnim.restart();
+                            }
+                        }
+
+                        NumberAnimation {
+                            id: glideAnim
+
+                            target: glide
+                            property: "shift"
+                            from: 46
+                            to: 0
+                            duration: 560
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+                        }
+
+                        Repeater {
+                            model: [-1, 0, 1]
+
+                            TText {
+                                required property int modelData
+
+                                width: glide.width
+                                y: glide.height / 2 - height / 2 + modelData * 62 + glide.shift
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                text: sung.lines[sung.at + modelData]?.[1] ?? ""
+                                font.pixelSize: modelData === 0 ? 22 : 17
+                                font.weight: modelData === 0 ? 700 : 500
+                                color: "white"
+                                opacity: modelData === 0 ? 1 - glide.shift / 92 : 0.42
+                                scale: modelData === 0 ? 1 - glide.shift / 600 : 1
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -222,7 +323,7 @@ Item {
 
         TText {
             width: parent.width
-            horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            horizontalAlignment: Text.AlignHCenter
             visible: root.now !== null
             text: (root.now?.playing ? qsTr("NOW PLAYING") : qsTr("PAUSED")) + " · " + (root.now?.source ?? "").toUpperCase()
             font.pixelSize: root.compact ? 14 : 15
@@ -234,7 +335,7 @@ Item {
         TText {
             width: parent.width
             topPadding: 4
-            horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            horizontalAlignment: Text.AlignHCenter
             text: root.shown?.title ?? ""
             elide: Text.ElideRight
             maximumLineCount: root.compact ? 1 : 2
@@ -247,7 +348,7 @@ Item {
         TText {
             width: parent.width
             topPadding: 2
-            horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            horizontalAlignment: Text.AlignHCenter
             text: root.shown?.artist ?? ""
             visible: text !== ""
             elide: Text.ElideRight
@@ -258,24 +359,12 @@ Item {
         TText {
             width: parent.width
             topPadding: 4
-            horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            horizontalAlignment: Text.AlignHCenter
             text: [root.shown?.album ?? "", root.shown?.year ? String(root.shown.year) : "", root.shown?.genre ?? ""].filter(x => x).join(" · ")
             visible: text !== ""
             elide: Text.ElideRight
             font.pixelSize: root.compact ? 16 : 18
             color: Qt.alpha(Colours.palette.m3onSurface, 0.55)
-        }
-
-        // The line being sung (mini player)
-        TText {
-            width: parent.width
-            topPadding: 10
-            visible: root.compact && root.ours && Music.lyricLine >= 0 && (Music.lyrics?.synced?.[Music.lyricLine]?.[1] ?? "") !== ""
-            text: "♪  " + (Music.lyrics?.synced?.[Music.lyricLine]?.[1] ?? "")
-            elide: Text.ElideRight
-            font.pixelSize: 18
-            font.weight: 600
-            color: Colours.palette.m3tertiary
         }
 
         Item {
@@ -301,7 +390,16 @@ Item {
                 width: parent.width
                 height: seek.on || seekArea.containsMouse ? 10 : 6
                 radius: height / 2
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.16)
+                color: "transparent"
+
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width * (1 - (seekArea.pressed ? seekArea.dragFrac : seek.frac))
+                    height: parent.height
+                    radius: height / 2
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.16)
+                }
 
                 Behavior on height {
                     Anim {
@@ -309,11 +407,13 @@ Item {
                     }
                 }
 
-                Rectangle {
-                    width: parent.width * (seekArea.pressed ? seekArea.dragFrac : seek.frac)
-                    height: parent.height
-                    radius: height / 2
-                    color: Colours.palette.m3primary
+                WavyBar {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    frac: seekArea.pressed ? seekArea.dragFrac : seek.frac
+                    thick: parent.height
+                    playing: root.now?.playing ?? false
+                    trackColour: "transparent"
                 }
 
                 Rectangle {
@@ -398,12 +498,45 @@ Item {
                         width: d
                         height: root.compact ? 88 : 112
 
+                        // Play / pause: a circle that squares up when pressed, then springs
+                        // back round (Material 3 Expressive).
+                        property real squareness: 0
+
+                        Connections {
+                            target: root
+                            enabled: ctl.modelData.big
+
+                            function onTogglePressed(): void {
+                                squash.restart();
+                            }
+                        }
+
+                        SequentialAnimation {
+                            id: squash
+
+                            NumberAnimation {
+                                target: ctl
+                                property: "squareness"
+                                to: 1
+                                duration: 140
+                                easing.type: Easing.OutCubic
+                            }
+                            NumberAnimation {
+                                target: ctl
+                                property: "squareness"
+                                to: 0
+                                duration: 520
+                                easing.type: Easing.OutBack
+                                easing.overshoot: 2.2
+                            }
+                        }
+
                         Rectangle {
                             anchors.centerIn: parent
                             width: ctl.d
                             height: width
-                            radius: width / 2
-                            color: ctl.modelData.big ? Colours.palette.m3primary : ctl.modelData.on ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, ctl.on || ctlArea.containsMouse ? 0.16 : 0.08)
+                            radius: Math.max(0, width / 2 - ctl.squareness * width * 0.24)
+                            color: ctl.modelData.big ? Colours.palette.m3primary : ctl.modelData.on && ctl.modelData.heart ? Colours.palette.m3primary : ctl.modelData.on ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, ctl.on || ctlArea.containsMouse ? 0.16 : 0.08)
                             scale: ctl.on ? 1.08 : 1
 
                             Behavior on scale {
@@ -418,9 +551,18 @@ Item {
 
                             FocusRing {
                                 anchors.fill: parent
-                                radius: width / 2
+                                radius: parent.radius + 7
                                 gap: 3
                                 shown: ctl.on
+                            }
+
+                            ButtonGlyph {
+                                visible: (ctl.modelData.hint ?? "") !== "" && TvConfig.data.showHints && Input.mode !== "mouse"
+                                x: parent.width - width * 0.7
+                                y: -height * 0.3
+                                button: ctl.modelData.hint ?? "accept"
+                                size: 22
+                                filled: true
                             }
 
                             Symbol {
@@ -428,7 +570,7 @@ Item {
                                 text: ctl.modelData.icon
                                 fill: 1
                                 size: ctl.modelData.big ? ctl.d * 0.5 : ctl.d * 0.48
-                                color: ctl.modelData.big ? Colours.palette.m3onPrimary : ctl.modelData.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                                color: ctl.modelData.big || (ctl.modelData.on && ctl.modelData.heart) ? Colours.palette.m3onPrimary : ctl.modelData.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
                             }
                         }
 

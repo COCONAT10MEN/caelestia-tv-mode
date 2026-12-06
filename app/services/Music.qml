@@ -291,6 +291,7 @@ Singleton {
     function play(list: var, start: int): void {
         if (!list || !list.length)
             return;
+        root.collection = "";
         root.queue = list;
         root.order = list.map((t, i) => i);
         root.index = Math.max(0, start ?? 0);
@@ -450,6 +451,78 @@ Singleton {
         onLoaded: {
             try {
                 root.likes = JSON.parse(text()) ?? {};
+            } catch (e) {}
+        }
+    }
+
+    // ------------------------------------------------------------------ playlists
+
+    // Your playlists, by file path: ~/.local/share/caelestia-tv-mode/music-playlists.json
+    // [{ id, name, paths }]. Liked songs is the built-in favourites list.
+    property var playlists: []
+    // What the queue was started from: "" (songs, an album ...), "liked" or a playlist id.
+    property string collection: ""
+
+    readonly property var playlistCards: root.playlists.map(p => {
+        const byPath = root.trackIndex;
+        const tracks = p.paths.map(x => byPath[x]).filter(t => t);
+        return { id: p.id, kind: "playlist", title: p.name, tracks: tracks, cover: tracks.find(t => t.cover)?.cover ?? "", artist: tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(tracks.length) };
+    })
+    readonly property var trackIndex: {
+        const m = {};
+        for (const t of root.tracks)
+            m[t.path] = t;
+        return m;
+    }
+    readonly property string collectionName: root.collection === "liked" ? qsTr("Liked") : (root.playlists.find(p => p.id === root.collection)?.name ?? qsTr("All songs"))
+
+    function savePlaylists(list: var): void {
+        root.playlists = list;
+        playlistsFile.setText(JSON.stringify(list));
+    }
+
+    function createPlaylist(songs: var): string {
+        let n = root.playlists.length + 1;
+        while (root.playlists.some(p => p.name === qsTr("Playlist %1").arg(n)))
+            n++;
+        const id = "pl" + Date.now().toString(36);
+        root.savePlaylists(root.playlists.concat([{ id: id, name: qsTr("Playlist %1").arg(n), paths: (songs ?? []).map(t => t.path) }]));
+        return id;
+    }
+
+    function addToPlaylist(id: string, songs: var): void {
+        root.savePlaylists(root.playlists.map(p => p.id !== id ? p : Object.assign({}, p, { paths: p.paths.concat(songs.map(t => t.path).filter(x => !p.paths.includes(x))) })));
+    }
+
+    function removeFromPlaylist(id: string, songs: var): void {
+        const gone = new Set(songs.map(t => t.path));
+        root.savePlaylists(root.playlists.map(p => p.id !== id ? p : Object.assign({}, p, { paths: p.paths.filter(x => !gone.has(x)) })));
+    }
+
+    function deletePlaylist(id: string): void {
+        root.savePlaylists(root.playlists.filter(p => p.id !== id));
+        if (root.collection === id)
+            root.collection = "";
+    }
+
+    // Play everything, your favourites, or a playlist.
+    function playCollection(id: string): void {
+        const list = id === "liked" ? root.liked : id === "" ? root.tracks : (root.playlistCards.find(p => p.id === id)?.tracks ?? []);
+        if (!list.length)
+            return;
+        root.play(list, 0);
+        root.collection = id;
+    }
+
+    FileView {
+        id: playlistsFile
+
+        path: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode/music-playlists.json"
+        printErrors: false
+        atomicWrites: true
+        onLoaded: {
+            try {
+                root.playlists = JSON.parse(text()) ?? [];
             } catch (e) {}
         }
     }

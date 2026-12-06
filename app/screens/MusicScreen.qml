@@ -17,7 +17,7 @@ Item {
     signal openNowPlayingAt(string tab)
     signal openCollection(var collection)
 
-    // songs | liked | albums | artists
+    // songs | liked | playlists | albums | artists
     property string filter: "songs"
     // The mini player on the right has the focus.
     property bool inDeck: false
@@ -31,11 +31,12 @@ Item {
     readonly property var filters: [
         { id: "songs", label: qsTr("Songs"), count: Music.tracks.length },
         { id: "liked", label: qsTr("Liked"), count: Music.liked.length },
+        { id: "playlists", label: qsTr("Playlists"), count: Music.playlists.length },
         { id: "albums", label: qsTr("Albums"), count: Music.albums.length },
         { id: "artists", label: qsTr("Artists"), count: Music.artists.length }
     ]
     readonly property var topRow: filters.map(f => f.id).concat(Music.tracks.length ? ["shuffle"] : []).concat(Music.now ? ["now"] : [])
-    readonly property var items: filter === "songs" ? Music.tracks : filter === "liked" ? Music.liked : filter === "albums" ? Music.albums : Music.artists
+    readonly property var items: filter === "songs" ? Music.tracks : filter === "liked" ? Music.liked : filter === "playlists" ? Music.playlistCards : filter === "albums" ? Music.albums : Music.artists
     readonly property bool listMode: filter === "songs" || filter === "liked"
     readonly property var focused: index >= 0 ? (items[index] ?? null) : null
     readonly property int cols: 5
@@ -47,7 +48,7 @@ Item {
         if (root.menu)
             return [{ button: "accept", label: qsTr("Choose") }, { button: "back", label: qsTr("Close") }];
         if (root.inDeck)
-            return deck.hints.concat([{ button: "left", label: qsTr("Songs") }, { button: "back", label: qsTr("Back") }]);
+            return deck.hints;
         const h = [];
         if (root.index < 0)
             h.push({ button: "accept", label: root.topFocus === "now" ? qsTr("Now playing") : root.topFocus === "shuffle" ? qsTr("Shuffle all") : qsTr("Select") });
@@ -57,11 +58,7 @@ Item {
             h.push({ button: "accept", label: qsTr("Open") });
         if (root.index >= 0)
             h.push({ button: "options", label: qsTr("More") });
-        if (Music.now)
-            h.push({ button: "details", label: Music.now.playing ? qsTr("Pause") : qsTr("Resume") });
-        if (Music.tracks.length)
-            h.push({ button: "x", label: qsTr("Shuffle all") });
-        h.push({ button: "back", label: qsTr("Back") });
+        // (X Shuffle all and Y play / pause sit on those buttons.)
         return h;
     }
 
@@ -120,6 +117,10 @@ Item {
         }
         e.push({ id: "next", label: qsTr("Play next"), icon: "playlist_play" });
         e.push({ id: "queue", label: qsTr("Add to the queue"), icon: "playlist_add" });
+        if (it.kind === "playlist")
+            e.push({ id: "deletePl", label: qsTr("Delete this playlist"), icon: "delete" });
+        else
+            e.push({ id: "addTo", label: qsTr("Add to a playlist"), icon: "queue_music" });
         if (root.listMode)
             e.push({ id: "like", label: Music.isLiked(it) ? qsTr("Unlike") : qsTr("Like"), icon: "favorite" });
         else
@@ -132,17 +133,56 @@ Item {
         root.menuIndex = 0;
     }
 
+    // The mini player's playlist chip: what to play.
+    function choosePlaylist(): void {
+        const e = [{ id: "pick:", label: qsTr("All songs"), icon: "library_music" }];
+        if (Music.liked.length)
+            e.push({ id: "pick:liked", label: qsTr("Liked"), icon: "favorite" });
+        for (const p of Music.playlistCards)
+            if (p.tracks.length)
+                e.push({ id: "pick:" + p.id, label: p.title, icon: "queue_music" });
+        root.menu = { title: qsTr("Play"), songs: [], item: null, entries: e };
+        root.menuIndex = Math.max(0, e.findIndex(x => x.id === "pick:" + Music.collection));
+    }
+
     function runMenu(i: int): void {
         const m = root.menu;
         const e = m?.entries[i];
         root.menu = null;
         if (!e)
             return;
+        if (e.id.startsWith("pick:")) {
+            Music.playCollection(e.id.slice(5));
+            return;
+        }
+        if (e.id.startsWith("to:")) {
+            Music.addToPlaylist(e.id.slice(3), m.songs);
+            return;
+        }
         switch (e.id) {
+        case "addTo":
+            {
+                const list = Music.playlists.map(p => ({ id: "to:" + p.id, label: p.name, icon: "queue_music" }));
+                list.push({ id: "newPl", label: qsTr("New playlist"), icon: "add" });
+                Qt.callLater(() => {
+                    root.menu = { title: qsTr("Add to a playlist"), songs: m.songs, item: m.item, entries: list };
+                    root.menuIndex = 0;
+                });
+                return;
+            }
+        case "newPl":
+            Music.createPlaylist(m.songs);
+            return;
+        case "deletePl":
+            Music.deletePlaylist(m.item.id);
+            return;
         case "play":
             if (Music.shuffle)
                 Music.setShuffle(false);
-            Music.play(m.songs, 0);
+            if (m.item?.kind === "playlist")
+                Music.playCollection(m.item.id);
+            else
+                Music.play(m.songs, 0);
             break;
         case "shuffle":
             Music.shuffleAll(m.songs);
@@ -390,6 +430,16 @@ Item {
                 required property var modelData
 
                 visible: modelData.shown
+
+                ButtonGlyph {
+                    visible: pill.modelData.id === "shuffle" && TvConfig.data.showHints && Input.mode !== "mouse"
+                    x: parent.width - width * 0.75
+                    y: -height * 0.3
+                    z: 2
+                    button: "x"
+                    size: 22
+                    filled: true
+                }
                 width: pillRow.implicitWidth + 40
                 height: 50
                 radius: 25
@@ -758,9 +808,10 @@ Item {
             year: root.focused.year ?? 0,
             genre: root.listMode ? (root.focused.genre ?? "") : "",
             cover: root.focused.cover ? "file://" + root.focused.cover : "",
-            icon: root.filter === "artists" ? "person" : root.filter === "albums" ? "album" : "music_note"
+            icon: root.filter === "artists" ? "person" : root.filter === "albums" ? "album" : root.filter === "playlists" ? "queue_music" : "music_note"
         } : null
         onExpand: tab => root.openNowPlayingAt(tab)
+        onChoosePlaylist: root.choosePlaylist()
     }
 
     onActiveChanged: if (!active) inDeck = false
