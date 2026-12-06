@@ -25,6 +25,14 @@ ShellRoot {
     // (1.7.2 switched the whole PC's output; any switch it left is undone on quit.
     // Sound now goes to the TV per stream: services/Launcher.qml, helpers/windows.py.)
     readonly property string audioHelper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py"
+    readonly property string screenHelper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/tvscreen.py"
+    // The TV's screen is TV mode's while it is open: Caelestia's bar, wallpaper and pop-ups
+    // step off it (helpers/tvscreen.py; given back on quit, or at the desktop's next start).
+    function claimScreen(): void {
+        if (shell.target)
+            Quickshell.execDetached(["python3", "-I", shell.screenHelper, "claim", shell.target.name]);
+    }
+
     function quit(): void {
         Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
         Quickshell.execDetached(["python3", "-I", shell.screenHelper, "release"]);
