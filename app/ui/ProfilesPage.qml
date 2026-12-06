@@ -7,8 +7,11 @@ import qs.components
 TvPage {
     id: root
 
-    // Opened by itself when TV mode starts: B picks nobody new (stays on the current one).
+    // Opened by itself when TV mode starts: a profile has to be picked. B and a Home tap
+    // only remind you; holding Esc / Home still leaves TV mode.
     property bool atStart: false
+    readonly property bool forced: atStart
+    property int nudges: 0
     // 0..all.length-1 a profile, all.length "Add profile", -1 the "Don't ask again" switch.
     property int index: Math.max(0, Profiles.all.findIndex(p => p.id === Profiles.current))
     readonly property var tiles: Profiles.all.concat([{ id: "add" }])
@@ -22,17 +25,14 @@ TvPage {
 
     scrim: "page"
     backLabel: root.atStart ? "" : qsTr("Back")
-    hints: root.index === -1 ? [
-        { button: "accept", label: qsTr("Change") },
-        { button: "back", label: qsTr("Back") }
+    hints: (root.index === -1 ? [
+        { button: "accept", label: qsTr("Change") }
     ] : root.focusedProfile ? [
         { button: "accept", label: qsTr("Choose") },
-        { button: "details", label: qsTr("Edit") },
-        { button: "back", label: qsTr("Back") }
+        { button: "details", label: qsTr("Edit") }
     ] : [
-        { button: "accept", label: qsTr("Add profile") },
-        { button: "back", label: qsTr("Back") }
-    ]
+        { button: "accept", label: qsTr("Add profile") }
+    ]).concat(root.forced ? [] : [{ button: "back", label: qsTr("Back") }])
 
     function choose(i: int): void {
         const t = root.tiles[i];
@@ -63,6 +63,11 @@ TvPage {
                 root.index = -1;
             return true;
         case "back":
+            if (root.forced) {
+                root.nudges++;
+                shake.restart();
+                return true;
+            }
             // Leaving keeps the current profile (and makes it the default if asked to).
             if (root.remember && !Profiles.defaultProfile)
                 Profiles.setDefault(Profiles.current);
@@ -95,12 +100,42 @@ TvPage {
     }
 
     TText {
+        id: title
+
         anchors.horizontalCenter: parent.horizontalCenter
         y: 250
         text: qsTr("Who's watching?")
         font.pixelSize: 64
         font.weight: 700
         font.letterSpacing: -1.4
+        transform: Translate {
+            id: shakeX
+        }
+    }
+
+    // B at start: a little "no" shake, and how to leave instead.
+    SequentialAnimation {
+        id: shake
+
+        NumberAnimation { target: shakeX; property: "x"; to: -14; duration: 60; easing.type: Easing.OutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: 12; duration: 90; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: -7; duration: 80; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: 0; duration: 90; easing.type: Easing.OutQuad }
+    }
+
+    TText {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 338
+        opacity: root.nudges > 0 ? 1 : 0
+        text: qsTr("Pick who's watching. To leave TV mode, %1.").arg(!Input.usingPad ? qsTr("hold Esc") : Input.padType === "ps" ? qsTr("hold the PS button") : qsTr("hold Home"))
+        font.pixelSize: 21
+        color: Colours.palette.m3primary
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+            }
+        }
     }
 
     Row {

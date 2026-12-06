@@ -100,6 +100,11 @@ FocusScope {
             return;
         }
         if (a === "homeTap") {
+            // The start-up profile picker can't be skipped: it explains instead.
+            if (root.topPage?.forced ?? false) {
+                root.topPage.nav("back");
+                return;
+            }
             root.closeAllPages();
             TvState.setTab(0);
             TvState.zone = "content";
