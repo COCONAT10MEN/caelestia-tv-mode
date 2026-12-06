@@ -129,7 +129,7 @@ FocusScope {
         y: 48
         spacing: 12
         z: 10
-        visible: root.backLabel !== ""
+        visible: root.backLabel !== "" && TvConfig.data.showHints
 
         ButtonGlyph {
             anchors.verticalCenter: parent.verticalCenter

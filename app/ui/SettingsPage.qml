@@ -57,6 +57,7 @@ TvPage {
         sec("look", qsTr("Look"));
         toggle("dynamicColour", qsTr("Colours from the artwork"), qsTr("The accent follows the focused game, movie or video"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("Resolution and refresh rate on the boot screen"));
+        toggle("showHints", qsTr("Show button tips"), qsTr("Which button does what, at the bottom of the screen. Holding Esc / Home still shows its progress when they're off"));
 
         sec("games", qsTr("Games"));
         toggle("steam", qsTr("Steam"));

@@ -47,6 +47,10 @@ Singleton {
             property bool exitOnDisconnect: true
             property bool dynamicColour: true
             property bool showConnection: true
+            // The button hints (bottom right, and "B Back" at the top left).
+            property bool showHints: true
+            // Where the navigation bar sits: "bottom", "top", "left" or "right".
+            property string navPosition: "bottom"
             property string profileName: ""
             property bool steam: true
             property bool atlauncher: true

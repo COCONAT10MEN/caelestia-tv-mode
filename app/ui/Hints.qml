@@ -1,9 +1,11 @@
 import QtQuick
+import Quickshell.Widgets
 import qs.services
 import qs.components
 
 // Button hints, bottom right: the screen's own, then Hold Home: Desktop. With the
-// keyboard they show keys (Hold Esc), and each one can be clicked.
+// keyboard they show keys (Hold Esc), and each one can be clicked. Settings can turn
+// them off: then only the hold-to-leave key shows up, while it is being held.
 Row {
     id: root
 
@@ -11,11 +13,12 @@ Row {
     property var hints: []
     // The "Hold Home: Desktop" reminder at the end.
     property bool showHome: true
+    readonly property bool tips: TvConfig.data.showHints
 
     spacing: 30
 
     Repeater {
-        model: root.hints
+        model: root.tips ? root.hints : []
 
         Item {
             id: hint
@@ -58,7 +61,7 @@ Row {
     }
 
     Item {
-        visible: root.showHome
+        visible: root.showHome && (root.tips || Input.homeDown || fill.progress > 0)
         implicitWidth: homeRow.implicitWidth
         implicitHeight: homeRow.implicitHeight
 
@@ -67,31 +70,44 @@ Row {
 
             spacing: 10
 
-            Rectangle {
+            // The key cap. Holding Home (or Esc) fills it from the left, inside its
+            // rounded outline, and the label turns over to the fill's colour as it passes.
+            Item {
                 id: homeBox
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: homeText.implicitWidth + 22
                 height: 28
-                radius: 8
-                color: "transparent"
-                border.width: 2
-                border.color: Qt.alpha(Colours.palette.m3onSurface, 0.92)
-                clip: true
 
-                // Fills while Home (or Esc) is held, so the hold is visible.
-                Rectangle {
-                    height: parent.height
-                    width: Input.homeDown ? parent.width : 0
-                    color: Colours.palette.m3primary
-                    opacity: 0.85
+                ClippingRectangle {
+                    id: fill
 
-                    Behavior on width {
+                    property real progress: Input.homeDown ? 1 : 0
+
+                    anchors.fill: parent
+                    radius: 8
+                    color: "transparent"
+
+                    Behavior on progress {
                         NumberAnimation {
-                            duration: Input.homeDown ? 800 : 150
-                            easing.type: Input.homeDown ? Easing.Linear : Easing.OutQuad
+                            duration: Input.homeDown ? 900 : 220
+                            easing.type: Input.homeDown ? Easing.InOutSine : Easing.OutCubic
                         }
                     }
+
+                    Rectangle {
+                        width: parent.width * fill.progress
+                        height: parent.height
+                        color: Colours.palette.m3primary
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 8
+                    color: "transparent"
+                    border.width: 2
+                    border.color: fill.progress > 0 ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.92)
                 }
 
                 TText {
@@ -102,6 +118,21 @@ Row {
                     font.pixelSize: 13
                     font.weight: 700
                     color: Qt.alpha(Colours.palette.m3onSurface, 0.92)
+                }
+
+                // The same label in the fill's colour, shown only over the filled part.
+                Item {
+                    width: parent.width * fill.progress
+                    height: parent.height
+                    clip: true
+
+                    TText {
+                        x: homeText.x
+                        y: homeText.y
+                        text: homeText.text
+                        font: homeText.font
+                        color: Colours.palette.m3onPrimary
+                    }
                 }
             }
 
