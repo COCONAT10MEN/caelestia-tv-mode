@@ -250,10 +250,16 @@ Item {
                     const p = c.mapToItem(bar, 0, 0);
                     const s = root.vertical ? p.y : p.x;
                     const e = s + (root.vertical ? c.height : c.width);
+                    // Hidden (under "Who's watching?" at start-up): straight to its place,
+                    // a slide begun out of sight can be left half done.
+                    ind.jump = !root.visible || ind.width <= 0;
                     ind.forward = s > ind.a;
                     ind.a = s + 2;
                     ind.b = e - 2;
+                    ind.jump = false;
                 }
+
+                property bool jump: false
 
                 x: root.vertical ? (bar.width - width) / 2 : a
                 y: root.vertical ? a : (bar.height - height) / 2
@@ -264,6 +270,7 @@ Item {
 
                 // The leading edge goes first, the trailing one follows: a stretch.
                 Behavior on a {
+                    enabled: !ind.jump
                     NumberAnimation {
                         duration: ind.forward ? 480 : 280
                         easing.type: Easing.BezierSpline
@@ -271,6 +278,7 @@ Item {
                     }
                 }
                 Behavior on b {
+                    enabled: !ind.jump
                     NumberAnimation {
                         duration: ind.forward ? 280 : 480
                         easing.type: Easing.BezierSpline
@@ -289,6 +297,10 @@ Item {
                     target: root
 
                     function onVerticalChanged(): void {
+                        Qt.callLater(ind.retarget);
+                    }
+
+                    function onVisibleChanged(): void {
                         Qt.callLater(ind.retarget);
                     }
                 }
