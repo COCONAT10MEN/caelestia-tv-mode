@@ -119,9 +119,11 @@ FocusScope {
                 root.topPage.nav("back");
                 return;
             }
-            root.closeAllPages();
-            TvState.setTab(0);
-            TvState.zone = "content";
+            // Home / Guide: the quick menu over whatever is on screen, or closes it.
+            if (root.topPage?.isQuickMenu ?? false)
+                root.closePage();
+            else
+                root.openPage(quickMenu, {});
             return;
         }
         if (root.topPage) {
@@ -336,6 +338,15 @@ FocusScope {
             return;
         }
         if (card.type === "game") {
+            // On a controller, a game Steam lists without controller support asks first
+            // (only once its details are known: `genres` comes with them).
+            const needsKeys = card.item.source === "steam" && card.item.installed !== false && Input.usingPad && card.item.genres !== undefined && !(card.item.controller ?? "");
+            if (needsKeys && !card.keysOk) {
+                const check = root.openPage(controllerCheck, { game: card.item });
+                if (check)
+                    check.confirmed.connect(() => root.play(Object.assign({}, card, { keysOk: true })));
+                return;
+            }
             if (card.item.installed === false && card.item.install && !Launcher.dryRun) {
                 Quickshell.execDetached(card.item.install);
             } else if (card.item.source === "steam") {
@@ -589,6 +600,7 @@ FocusScope {
 
             TopCorners {
                 width: parent.width
+                onOpenNotifications: root.openNotifications()
                 tipsShown: root.tipsUp
                 // The tab's tips, or an overlay's (the Steam account card) over it.
                 hints: root.topPage ? (root.topPage.typing && !Input.usingPad ? [] : (root.topPage.hints ?? [])) : (root.currentScreen?.hints ?? [])
@@ -636,6 +648,14 @@ FocusScope {
 
         ProfileFlight {
             anchors.fill: parent
+        }
+
+        // A desktop notification, under the clock, while you're browsing.
+        NotifToast {
+            x: parent.width - width - 96
+            y: 118
+            allowed: root.present && !Player.running && !TvState.steppedAside && !Launcher.starting && !TvState.booting && !(root.topPage?.forced ?? false)
+            onOpen: root.openNotifications()
         }
 
         Hints {
@@ -998,6 +1018,41 @@ FocusScope {
             onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
         }
+    }
+
+    function goHome(): void {
+        root.closeAllPages();
+        TvState.setTab(0);
+        TvState.zone = "content";
+    }
+
+    function openNotifications(): void {
+        if (root.topPage?.isNotifs ?? false)
+            return;
+        if (root.topPage?.isQuickMenu ?? false)
+            root.closePage();
+        root.openPage(notifsPage, {});
+    }
+
+    Component {
+        id: quickMenu
+
+        QuickMenu {
+            onGoHome: root.goHome()
+            onOpenNotifications: root.openNotifications()
+        }
+    }
+
+    Component {
+        id: controllerCheck
+
+        ControllerCheck {}
+    }
+
+    Component {
+        id: notifsPage
+
+        NotifsPage {}
     }
 
     Component {

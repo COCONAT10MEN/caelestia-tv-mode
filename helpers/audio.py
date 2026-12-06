@@ -3,6 +3,8 @@
 
   audio.py list                     the outputs, as JSON [{name, label}]
   audio.py restore                  undo 1.7.2's whole-PC switch, if one is left over
+  audio.py vol MODE MODEL [+N|-N|=N|mute]   the volume of where TV mode's sound goes
+                                    (changed first if asked), as JSON
 
 Since 1.8.0 the PC's default output is never changed: helpers/windows.py moves only
 TV mode's own sound (and what it started) to the chosen output, using pick() here.
@@ -62,6 +64,40 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "list":
         print(json.dumps([{"name": s["name"], "label": s.get("description") or s["name"]} for s in sinks()]))
+    elif cmd == "vol":
+        mode = sys.argv[2] if len(sys.argv) > 2 else "display"
+        model = sys.argv[3] if len(sys.argv) > 3 else ""
+        arg = sys.argv[4] if len(sys.argv) > 4 else ""
+        all_ = sinks()
+        sink = pick(mode, model, all_) if mode != "default" else None
+        if not sink:
+            default = pactl("get-default-sink").strip()
+            sink = next((x for x in all_ if x["name"] == default), None)
+        if not sink:
+            print("{}")
+            return
+        if arg[:1] in ("+", "-", "=") and arg[1:].isdigit():
+            pactl("set-sink-mute", sink["name"], "0")
+            if arg[0] == "=":
+                pactl("set-sink-volume", sink["name"], arg[1:] + "%")
+            else:
+                cur = [v.get("value_percent", "0%") for v in (sink.get("volume") or {}).values()]
+                try:
+                    now = round(sum(int(v.rstrip("%")) for v in cur) / max(1, len(cur)))
+                except ValueError:
+                    now = 0
+                want = max(0, min(100, now + int(arg)))
+                pactl("set-sink-volume", sink["name"], f"{want}%")
+        elif arg == "mute":
+            pactl("set-sink-mute", sink["name"], "toggle")
+        if arg:
+            sink = next((x for x in sinks() if x["name"] == sink["name"]), sink)
+        vols = [v.get("value_percent", "0%") for v in (sink.get("volume") or {}).values()]
+        try:
+            pct = round(sum(int(v.rstrip("%")) for v in vols) / max(1, len(vols)))
+        except ValueError:
+            pct = 0
+        print(json.dumps({"name": sink["name"], "label": sink.get("description", sink["name"]), "volume": min(pct, 150), "muted": bool(sink.get("mute"))}))
     elif cmd == "restore":
         restore()
 

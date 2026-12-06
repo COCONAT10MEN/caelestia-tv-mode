@@ -507,10 +507,11 @@ def fill_steam(games):
                     g[kind] = capsule
                     changed = True
         key = str(appid)
-        if key not in details:
+        # ("cv": read with Steam's controller categories; older entries are read again.)
+        if key not in details or (details[key] is not None and "cv" not in details[key]):
             try:
                 req = urllib.request.Request(
-                    f"https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic,genres",
+                    f"https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic,genres,categories",
                     headers={"User-Agent": UA})
                 with urllib.request.urlopen(req, timeout=15) as r:
                     j = json.load(r).get(key, {})
@@ -518,7 +519,12 @@ def fill_steam(games):
                 details[key] = {
                     "description": re.sub(r"<[^>]+>", "", d.get("short_description", "") or "").strip(),
                     "genres": [x.get("description", "") for x in d.get("genres", [])][:3],
-                    "controller": d.get("controller_support", ""),
+                    # "full" / "partial" from the store, or from its categories ("Partial
+                    # Controller Support", "DualSense Controller Support" ...), which many
+                    # games list without the field.
+                    "controller": d.get("controller_support") or (
+                        "partial" if any("controller" in (c.get("description") or "").lower() for c in d.get("categories", [])) else ""),
+                    "cv": 1,
                 }
             except Exception:
                 details[key] = None

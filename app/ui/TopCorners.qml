@@ -13,6 +13,9 @@ Item {
     property var hints: []
     property bool tipsShown: false
 
+    // The desktop's notifications (the bell beside the clock).
+    signal openNotifications
+
     height: 140
 
     Row {
@@ -77,6 +80,51 @@ Item {
             height: 26
             radius: 1
             color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+        }
+
+        // The desktop's notifications: a bell with how many are waiting.
+        Item {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: DesktopNotifs.count > 0
+            width: 34
+            height: 34
+
+            Symbol {
+                anchors.centerIn: parent
+                text: "notifications"
+                fill: 1
+                size: 28
+                color: Qt.alpha(Colours.palette.m3onSurface, bellArea.containsMouse ? 1 : 0.8)
+            }
+
+            Rectangle {
+                x: parent.width - width / 2 - 4
+                y: -4
+                width: Math.max(20, badge.implicitWidth + 10)
+                height: 20
+                radius: 10
+                color: Colours.palette.m3primary
+
+                TText {
+                    id: badge
+
+                    anchors.centerIn: parent
+                    text: DesktopNotifs.count > 99 ? "99+" : DesktopNotifs.count
+                    font.pixelSize: 12
+                    font.weight: 700
+                    color: Colours.palette.m3onPrimary
+                }
+            }
+
+            MouseArea {
+                id: bellArea
+
+                anchors.fill: parent
+                anchors.margins: -8
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openNotifications()
+            }
         }
 
         Row {
