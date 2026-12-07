@@ -3,7 +3,7 @@
   "name": "TV Mode",
   "description": "A full-screen, controller-first home for your TV: Steam and other games (with a native Steam account picker and update status), movies and TV shows (with TMDB matching and folders that fill in by themselves), music, profiles and apps, with colours that follow the artwork. Opens when the TV is connected or with Meta+T+V (hold Meta, press T, then V) or Meta+Alt+T, and runs apart from the desktop so it can never take it down.",
   "icon": "icon.svg",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "repository": "https://github.com/COCONAT10MEN/caelestia-tv-mode",
   "caelestiaTested": "2.7.6",
   "type": "quickshell",

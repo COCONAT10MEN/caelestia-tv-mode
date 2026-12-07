@@ -456,7 +456,8 @@ Item {
     // Home-like: the focused one's details above the row.
     Hero {
         x: 96
-        y: Math.min(250, grid.y + 4 - height)
+        // Its buttons end well above the row (a focused cover grows up toward them).
+        y: Math.min(240, grid.y - 28 - height)
         width: 1000
         visible: root.home
         opacity: root.focused !== null && !root.menuOpen ? 1 : 0
