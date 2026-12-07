@@ -303,10 +303,12 @@ FocusScope {
             wheelY += wheel.angleDelta.y;
             wheelX += wheel.angleDelta.x;
             root.wheeling = true;
+            // A single row of covers (the Home-like layouts): the wheel moves along it.
+            const sideways = !root.topPage && TvState.zone === "content" && (root.currentScreen?.wheelSideways ?? false);
             while (Math.abs(wheelY) >= 120) {
                 // Scrolling moves through the tab, not up into the bar.
                 if (TvState.zone !== "header" || root.topPage)
-                    root.dispatch(wheelY > 0 ? "up" : "down", false);
+                    root.dispatch(sideways ? (wheelY > 0 ? "left" : "right") : (wheelY > 0 ? "up" : "down"), false);
                 wheelY -= Math.sign(wheelY) * 120;
             }
             root.wheeling = false;

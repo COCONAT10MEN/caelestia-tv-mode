@@ -112,6 +112,8 @@ Item {
     // Where the covers (and the row of kinds above them) go.
     readonly property real coversX: root.home || !root.detailsLeft ? 96 : 1920 - 96 - 1080
     readonly property real coversW: root.home ? 1920 - 192 : 1080
+    // One row: the mouse wheel moves along it.
+    readonly property bool wheelSideways: root.home && root.index >= 0 && !root.menuOpen
 
     function nav(a: string): bool {
         if (root.menuOpen) {
@@ -457,12 +459,13 @@ Item {
         width: 1000
         visible: root.home
         opacity: root.focused !== null && !root.menuOpen ? 1 : 0
-        titleSize: 72
+        // (No chips: the cover's badge says what it is, and they'd reach the filters.)
+        titleSize: 60
         chipSize: 15
         buttonSize: 20
         descriptionLines: 2
-        kind: root.focused?.kind ?? ""
-        source: root.focused?.sourceLabel ?? ""
+        kind: ""
+        source: ""
         title: root.focused?.title ?? ""
         meta: root.focused?.meta ?? ""
         description: root.focused?.description ?? ""

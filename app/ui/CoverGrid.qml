@@ -300,9 +300,8 @@ GridView {
             }
 
             onClicked: {
-                if (root.index === cell.index)
-                    root.activated(cell.index);
                 root.picked(cell.index);
+                root.activated(cell.index);
             }
             onHovered: root.picked(cell.index)
         }

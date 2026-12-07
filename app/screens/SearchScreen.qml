@@ -29,6 +29,8 @@ Item {
     readonly property bool detailsLeft: TvConfig.data.detailsSide === "left"
     readonly property real panelX: root.detailsLeft ? 96 : 1920 - 96 - 600
     readonly property real coversX: root.home || !root.detailsLeft ? 96 : 1920 - 96 - 1080
+    // One row: the mouse wheel moves along it.
+    readonly property bool wheelSideways: root.home && root.zone === "results"
 
     signal play(var card)
     signal openDetails(var card)

@@ -40,7 +40,9 @@ Item {
     z: focused ? 2 : 0
     // How much a focused tile grows (Watch's mixed covers open out instead).
     property real focusScale: 1.1
-    scale: focused ? focusScale : 1
+    // The pointer over it (with the mouse): a lighter version of the focus.
+    readonly property bool pointed: tileArea.containsMouse && Input.mode === "mouse" && !root.focused
+    scale: focused ? focusScale : pointed ? 1 + (focusScale - 1) / 2 : 1
 
     Behavior on scale {
         Anim {
@@ -240,7 +242,27 @@ Item {
         shown: root.focused
     }
 
+    // Pointed at: the same ring, fainter.
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -4
+        radius: root.radius + 4
+        color: "transparent"
+        border.width: 4
+        border.color: Colours.palette.m3primary
+        opacity: root.pointed ? 0.5 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.FastEffects
+            }
+        }
+    }
+
     MouseArea {
+        id: tileArea
+
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
