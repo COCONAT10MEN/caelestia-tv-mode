@@ -36,14 +36,16 @@ Item {
         return root.source === "" || g.source === root.source;
     }
 
-    // "home": the hero on top, rows of covers below. "grid": every game in one grid beside
-    // the details (on the side picked in Settings).
+    // Cozy ("home"): laid out like Home, the hero on top and one row of covers under it
+    // (up / down go to the next row, which peeks in at the bottom). Compact ("grid"):
+    // every game in one grid beside the details (on the side picked in Settings).
     readonly property bool home: (TvConfig.data.gamesLayout ?? "home") !== "grid"
     readonly property bool detailsLeft: TvConfig.data.detailsSide === "left"
     readonly property string coverStyle: TvConfig.data.gamesCovers ?? "portrait"
     readonly property real coversX: root.home || !root.detailsLeft ? 96 : 1920 - 96 - 1080
-    // Recently played and Steam follow the cover style (the others only have wide art).
-    readonly property string coverSize: root.coverStyle === "landscape" ? "wide" : "small"
+    // Recently played, Steam and the wishlist follow the cover style (the others only
+    // have wide art). The same sizes as Home's row.
+    readonly property string coverSize: root.coverStyle === "landscape" ? "landscape" : "cover"
 
     readonly property var rows: {
         const out = [];
@@ -58,9 +60,9 @@ Item {
             out.push({ key: "wishlist", title: qsTr("Wishlist"), size: root.coverSize, items: Steam.wishlist.map(w => Steam.wishCard(w)) });
         const atl = Library.bySource("atlauncher").filter(keep);
         if (Library.sources.atlauncher?.available && (root.source === "" || root.source === "atlauncher"))
-            out.push({ key: "atlauncher", title: "ATLauncher", size: "wide", items: atl.map(g => root.card(g)) });
+            out.push({ key: "atlauncher", title: "ATLauncher", size: "landscape", items: atl.map(g => root.card(g)) });
         if (root.source === "" || root.source === "shortcut")
-            out.push({ key: "shortcut", title: qsTr("Your shortcuts"), size: "wide", add: qsTr("+ Add a game"), items: Library.bySource("shortcut").filter(keep).map(g => root.card(g)) });
+            out.push({ key: "shortcut", title: qsTr("Your shortcuts"), size: "landscape", add: qsTr("+ Add a game"), items: Library.bySource("shortcut").filter(keep).map(g => root.card(g)) });
         return out;
     }
 
@@ -275,20 +277,24 @@ Item {
         }
     }
 
+    // Clear of the navigation bar when it sits at the bottom (as on Home).
+    readonly property real lift: TvState.bottomInset > 0 ? 44 : 0
+
     Hero {
         visible: root.home
         x: 96
-        y: 190
-        width: 900
-        titleSize: 80
+        // Where Home has it, moved up only if a long description would reach the row.
+        y: Math.min(236, viewport.y + 16 - 38 - height)
+        width: 1000
+        titleSize: 72
         chipSize: 15
         buttonSize: 20
-        descriptionLines: 0
+        descriptionLines: 2
         kind: root.focused ? (root.focused.kind || qsTr("Game")) : ""
         source: root.focused?.sourceLabel ?? ""
         title: root.focused?.title ?? (root.currentRow?.add ? qsTr("Add a game") : qsTr("No games here yet"))
         meta: root.focused?.meta ?? (root.currentRow?.add ? qsTr("Anything with a launch command, with its own cover and backdrop.") : qsTr("Try another filter."))
-        description: ""
+        description: root.focused?.description ?? ""
         primaryText: root.focused?.cta ?? (root.currentRow?.add ? qsTr("Add") : "")
         secondaryText: root.focused?.secondary?.label ?? (root.focused ? qsTr("Details") : "")
         showMore: root.focused !== null
@@ -300,23 +306,35 @@ Item {
                 root.openDetails(root.focused);
         }
         onMore: if (root.focused) root.more(root.focused)
+
+        Behavior on y {
+            Anim {
+                type: Anim.DefaultSpatial
+            }
+        }
     }
 
-    // The rows scroll up so the focused one sits in the lower half. The row above stays
-    // in view, fading out towards the top instead of being cut off there.
+    // The focused row sits where Home's row does; the ones above slide up and fade out,
+    // the next one peeks in under it, fading out towards the bottom.
     Item {
         id: viewport
 
         visible: root.home
-        y: 520
+        // The focused row's bottom, inside the viewport.
+        readonly property real rowEnd: 16 + (root.currentRowItem?.height ?? 0)
+
+        y: 632 - root.lift
         width: parent.width
-        height: parent.height - y - TvState.bottomInset
+        // With the bar at the bottom the row ends just over it (as on Home) and nothing
+        // peeks in under it; otherwise the next row shows below, fading out.
+        height: TvState.bottomInset > 0 ? rowEnd + 12 : parent.height - y
         clip: true
         layer.enabled: root.home
         layer.effect: ShaderEffect {
-            property real fade: Math.min(1, 110 / Math.max(1, viewport.height))
+            property real fadeTop: Math.min(1, 16 / Math.max(1, viewport.height))
+            property real fadeBottom: Math.max(0, Math.min(1, (viewport.height - viewport.rowEnd - 6) / Math.max(1, viewport.height)))
 
-            fragmentShader: Qt.resolvedUrl("../ui/shaders/topfade.frag.qsb")
+            fragmentShader: Qt.resolvedUrl("../ui/shaders/edgefade.frag.qsb")
         }
 
         Column {
@@ -345,14 +363,13 @@ Item {
                     title: modelData.title
                     subtitle: modelData.key === "atlauncher" && modelData.items.length === 0 ? qsTr("no instances yet") : ""
                     size: modelData.size
-                    mixed: root.coverStyle === "mixed" && modelData.size === "small"
+                    mixed: root.coverStyle === "mixed" && modelData.size === "cover"
                     items: modelData.items
                     addLabel: modelData.add ?? ""
                     active: root.active && TvState.zone === "content" && root.rowIndex === index
                     pixelScale: root.pixelScale
-                    // A row scrolled up under the hero stays while most of it shows, then
-                    // fades as it goes (it used to vanish once its top was 40 px under).
-                    opacity: Math.max(0, Math.min(1, ((y + rowsColumn.y + height) / Math.max(1, height) - 0.25) * 2))
+                    // Rows above the focused one fade as they slide up under the hero.
+                    opacity: index < root.rowShown ? 0 : 1
                     onActivated: i => root.activate(i)
                     onFocusRequested: i => {
                         root.rowIndex = index;
@@ -421,10 +438,10 @@ Item {
     }
 
     function rowOffset(i: int): real {
-        // Scroll just enough for the focused row to sit fully above the button hints.
-        let bottom = 16;
-        for (let k = 0; k <= i && k < rowRepeater.count; k++)
-            bottom += (rowRepeater.itemAt(k)?.height ?? 0) + (k > 0 ? rowsColumn.spacing : 0);
-        return Math.max(0, bottom - (viewport.height - (TvState.bottomInset > 0 ? 12 : 70)));
+        // The focused row at the top of the viewport.
+        let top = 0;
+        for (let k = 0; k < i && k < rowRepeater.count; k++)
+            top += (rowRepeater.itemAt(k)?.height ?? 0) + rowsColumn.spacing;
+        return top;
     }
 }

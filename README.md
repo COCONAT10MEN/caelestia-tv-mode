@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.5.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.5.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -40,7 +40,7 @@ so nothing it does can take your desktop down.
   that stays with you.
 - **Search for anything.** Shows, movies, episode and season names, games, songs,
   artists, albums and apps, with chips to narrow it down.
-- **Your layout.** Watch, Games and Search each pick a Home-like layout or a grid, with
+- **Your layout.** Watch, Games and Search each pick Cozy (laid out like Home) or Compact (a grid), with
   the details on the left or the right and covers in portrait, landscape or mixed.
 - **Profiles.** Everyone gets their own history, Continue watching, Steam account and
   stats.

@@ -100,7 +100,6 @@ Singleton {
             // Where the navigation bar sits: "bottom", "top", "left" or "right".
             property string navPosition: "bottom"
             // LB / RB (and Tab) stop on "all" bar items (your picture too) or only "tabs".
-            property string navStops: "all"
             // The bar shows when the mouse reaches the "edges" (top or bottom) or "bar" side only.
             property string navMouse: "edges"
             // Movie and show covers: "portrait" posters, "landscape" backdrops, or "mixed" (posters, the focused one a backdrop).

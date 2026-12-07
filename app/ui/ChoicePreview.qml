@@ -215,7 +215,7 @@ Rectangle {
         }
     }
 
-    // ------------------------------------------------ layouts: like Home, or a grid beside the details
+    // ------------------------------------------------ layouts: Cozy (like Home), or Compact (a grid beside the details
     Item {
         id: lay
 

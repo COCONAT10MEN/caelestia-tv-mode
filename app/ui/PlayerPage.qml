@@ -908,7 +908,6 @@ TvPage {
                 root.nav("details");
             return true;
         case Qt.Key_F:
-        case Qt.Key_Q:
             root.quit();
             return true;
         }

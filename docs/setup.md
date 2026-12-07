@@ -82,9 +82,10 @@ Look → **Take the tour**.
 
 Watch, Games and Search each have two layouts, set apart in Settings:
 
-- **Like Home:** the focused item's details on top, a row of covers along the bottom.
-  On Search the bar sits in the middle with the keyboard under it.
-- **Grid:** a grid of covers beside a details panel. **Details side** (Settings → Look)
+- **Cozy:** laid out like Home, the focused item's details on top and a row of covers
+  along the bottom. On Games, up and down go from row to row (Recently played, Steam,
+  Wishlist ...). On Search the bar sits in the middle with the keyboard under it.
+- **Compact:** a grid of covers beside a details panel. **Details side** (Settings → Look)
   puts that panel on the left or the right for all three; on Search the bar sits on top
   of it.
 

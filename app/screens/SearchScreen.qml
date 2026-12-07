@@ -46,40 +46,48 @@ Item {
         { id: "app", icon: "apps", label: qsTr("Apps") }
     ]
 
-    // Everything that matches, best first: [{ group, ...card }].
+    // Everything that matches, best first: [{ group, ...card }]. Games, movies, shows and
+    // songs come first, then the rest (seasons, episodes, albums, artists, apps); in each,
+    // the closest to what was typed first. A title typed out in full always comes first.
     readonly property var matches: {
         const q = root.query.trim().toLowerCase();
         if (q === "")
             return [];
         const _ = History.items;
         const out = [];
+        // 0 the whole title, 1 its start, 2 the start of a word in it, 3 anywhere in it
+        // (-1 not at all); the fraction is how much of the title is left over.
         const score = t => {
-            const s = (t || "").toLowerCase();
-            if (s.startsWith(q))
+            const s = (t || "").toLowerCase().trim();
+            const rest = s.length ? 0.5 * (1 - Math.min(1, q.length / s.length)) : 0;
+            if (s === q)
                 return 0;
+            if (s.startsWith(q))
+                return 1 + rest;
             if (s.split(/[\s\-_:.]+/).some(w => w.startsWith(q)))
-                return 1;
-            return s.includes(q) ? 2 : -1;
+                return 2 + rest;
+            return s.includes(q) ? 3 + rest : -1;
         };
-        const add = (sc, card) => {
+        // kind: below 1 for the ones that come first; also the order among equally close ones.
+        const add = (sc, card, kind) => {
             if (sc >= 0)
-                out.push([sc, card]);
+                out.push([sc === 0 ? 0 : (kind < 1 ? 1 : 2), sc, kind, card]);
         };
         for (const g of Library.games)
-            add(score(g.title), Object.assign(Shared.gameCard(g), { group: "game" }));
+            add(score(g.title), Object.assign(Shared.gameCard(g), { group: "game" }), 0);
         for (const m of Media.items) {
             const card = Media.card(m);
-            add(score(m.title), Object.assign({}, card, { group: m.kind === "show" ? "show" : "movie" }));
+            add(score(m.title), Object.assign({}, card, { group: m.kind === "show" ? "show" : "movie" }), 0.1);
             for (const s of m.seasons ?? []) {
                 // "Season 2" would match every show: only real names.
                 if (s.name && !/^(season|series|specials?)\s*\d*$/i.test(s.name.trim()))
-                    add(score(s.name) + 0.2, Object.assign({}, card, { group: "season", title: s.name, kind: qsTr("Season"), badge: qsTr("Season"), cover: s.poster || card.cover, meta: m.title }));
+                    add(score(s.name), Object.assign({}, card, { group: "season", title: s.name, kind: qsTr("Season"), badge: qsTr("Season"), cover: s.poster || card.cover, meta: m.title }), 1.2);
                 for (const e of s.episodes ?? []) {
                     if (Sources.generic(e.title))
                         continue;
                     const sc = score(e.title);
                     if (sc >= 0)
-                        add(sc + 0.3, Object.assign({}, card, {
+                        add(sc, Object.assign({}, card, {
                             group: "episode",
                             mediaKind: "episode",
                             title: e.title,
@@ -93,19 +101,19 @@ Item {
                             progress: History.progress(e.id),
                             cta: qsTr("Play"),
                             upNext: e
-                        }));
+                        }), 1.1);
                 }
             }
         }
         for (const t of Music.tracks)
-            add(score(t.title) + 0.4, { type: "song", group: "music", title: t.title, kind: qsTr("Song"), badge: qsTr("Song"), cover: t.cover ?? "", wideCover: t.cover ?? "", meta: [t.artist, t.album].filter(x => x).join(" · "), track: t });
+            add(score(t.title), { type: "song", group: "music", title: t.title, kind: qsTr("Song"), badge: qsTr("Song"), cover: t.cover ?? "", wideCover: t.cover ?? "", meta: [t.artist, t.album].filter(x => x).join(" · "), track: t }, 0.2);
         for (const a of Music.albums)
-            add(score(a.title) + 0.4, { type: "collection", group: "music", title: a.title, kind: qsTr("Album"), badge: qsTr("Album"), cover: a.cover ?? "", wideCover: a.cover ?? "", meta: [a.artist, a.year ? String(a.year) : ""].filter(x => x).join(" · "), collection: a });
+            add(score(a.title), { type: "collection", group: "music", title: a.title, kind: qsTr("Album"), badge: qsTr("Album"), cover: a.cover ?? "", wideCover: a.cover ?? "", meta: [a.artist, a.year ? String(a.year) : ""].filter(x => x).join(" · "), collection: a }, 1.3);
         for (const a of Music.artists)
-            add(score(a.title) + 0.4, { type: "collection", group: "music", title: a.title, kind: qsTr("Artist"), badge: qsTr("Artist"), cover: a.cover ?? "", wideCover: a.cover ?? "", meta: a.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(a.tracks.length), collection: a });
+            add(score(a.title), { type: "collection", group: "music", title: a.title, kind: qsTr("Artist"), badge: qsTr("Artist"), cover: a.cover ?? "", wideCover: a.cover ?? "", meta: a.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(a.tracks.length), collection: a }, 1.0);
         for (const a of Apps.visible)
-            add(score(a.title) + 0.5, Object.assign({}, a, { group: "app", kind: qsTr("App") }));
-        return out.sort((x, y) => x[0] - y[0] || x[1].title.localeCompare(y[1].title)).map(x => x[1]);
+            add(score(a.title), Object.assign({}, a, { group: "app", kind: qsTr("App") }), 1.4);
+        return out.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3].title.localeCompare(y[3].title)).map(x => x[3]);
     }
     readonly property var results: (root.filter === "all" ? root.matches : root.matches.filter(c => c.group === root.filter)).slice(0, 60)
     readonly property var focused: zone === "results" && results.length ? results[Math.min(index, results.length - 1)] : null

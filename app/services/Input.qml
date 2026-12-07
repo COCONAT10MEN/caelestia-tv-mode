@@ -6,7 +6,7 @@ import Quickshell.Io
 
 // One stream of navigation actions for the whole UI, from the controller (through
 // helpers/gamepad.py, SDL3) and the keyboard alike:
-//   up down left right accept back options details x view prevTab nextTab prevPage nextPage
+//   up down left right accept back options details x view quick prevTab nextTab prevPage nextPage
 // plus homeTap / homeHold. The UI routes each action to whatever has focus.
 Singleton {
     id: root
@@ -49,6 +49,7 @@ Singleton {
         case "prevPage": return "PgUp";
         case "nextPage": return "PgDn";
         case "view": return "S";
+        case "quick": return "Q";
         case "homeTap": return "Home";
         default: return button;
         }
@@ -73,7 +74,8 @@ Singleton {
         case "prevPage": return ps ? "L2" : "LT";
         case "nextPage": return ps ? "R2" : "RT";
         // View / Create / Minus.
-        case "view": return sw ? "−" : "⧉";
+        case "view":
+        case "quick": return sw ? "−" : "⧉";
         default: return button;
         }
     }

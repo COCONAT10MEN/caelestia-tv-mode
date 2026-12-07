@@ -77,8 +77,8 @@ TvPage {
 
         const coverName = v => ({ landscape: qsTr("Landscape"), mixed: qsTr("Mixed") })[v] ?? qsTr("Portrait");
         const coverSub = v => v === "mixed" ? qsTr("Portrait, the focused one landscape") : "";
-        const layoutName = v => v === "home" ? qsTr("Like Home") : qsTr("Grid");
-        const layoutSub = v => v === "home" ? qsTr("Details on top, covers in a row at the bottom") : qsTr("Covers in a grid beside the details");
+        const layoutName = v => v === "home" ? qsTr("Cozy") : qsTr("Compact");
+        const layoutSub = v => v === "home" ? qsTr("Like Home: details on top, covers in a row at the bottom") : qsTr("Covers in a grid beside the details");
 
         sec("tv", qsTr("TV"));
         r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
@@ -95,10 +95,9 @@ TvPage {
 
         sec("look", qsTr("Look"));
         r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), value: root.navNames[root.navIndex] });
-        r.push({ kind: "choice", id: "navStops", label: qsTr("LB / RB stop on"), value: (cfg.navStops ?? "all") === "tabs" ? qsTr("Tabs only") : qsTr("Everything on the bar") });
         r.push({ kind: "choice", id: "navMouse", label: qsTr("Bar shows with the mouse at"), value: (cfg.navMouse ?? "edges") === "bar" ? qsTr("The bar's edge") : qsTr("Top or bottom edge") });
         r.push({ kind: "choice", id: "homeCovers", label: qsTr("Home covers"), value: coverName(cfg.homeCovers), sub: coverSub(cfg.homeCovers) });
-        r.push({ kind: "choice", id: "detailsSide", label: qsTr("Details side"), sub: qsTr("Where the details sit in grid layouts; the covers take the other side"), value: (cfg.detailsSide ?? "right") === "left" ? qsTr("Left") : qsTr("Right") });
+        r.push({ kind: "choice", id: "detailsSide", label: qsTr("Details side"), sub: qsTr("Where the details sit in the Compact layout; the covers take the other side"), value: (cfg.detailsSide ?? "right") === "left" ? qsTr("Left") : qsTr("Right") });
         toggle("dynamicColour", qsTr("Colours from the artwork"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
@@ -183,7 +182,9 @@ TvPage {
         root.tab = root.tabs[(i + n) % n].id;
         root.index = root.firstFrom(0, 1);
         root.confirm = "";
-        Qt.callLater(() => list.positionViewAtBeginning());
+        // All the way up, its top margin included (positionViewAtBeginning stops short
+        // of it, leaving the first row under the top fade).
+        Qt.callLater(() => list.contentY = list.originY - list.topMargin);
     }
     readonly property var current: rows[index] ?? null
 
@@ -280,7 +281,7 @@ TvPage {
     }
 
     function cycle(id: string, step: int): void {
-        const lists = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], homeCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
+        const lists = { navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], homeCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
         if (lists[id]) {
             const v = lists[id];
             TvConfig.data[id] = v[(Math.max(0, v.indexOf(TvConfig.data[id] ?? v[0])) + step + v.length) % v.length];
@@ -617,7 +618,7 @@ TvPage {
                 z: 2
                 width: list.width
                 height: 56
-                opacity: list.contentY > -list.topMargin + 2 ? 1 : 0
+                opacity: list.contentY > list.originY - list.topMargin + 4 ? 1 : 0
                 gradient: Gradient {
                     GradientStop {
                         position: 0

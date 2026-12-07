@@ -129,6 +129,19 @@ FocusScope {
                 root.openProfileMenu();
             return;
         }
+        // Q / View: your picture's menu, like Home / Guide (which Steam often keeps for
+        // itself). View still does its own thing where a page has one (the player hides
+        // its controls with it), and the menu closes with the same button.
+        if (a === "quick" || a === "view") {
+            if (root.topPage?.isQuickMenu ?? false) {
+                root.closePage();
+                return;
+            }
+            if (root.topPage && ((root.topPage.forced ?? false) || (a === "view" && root.topPage.nav(a))))
+                return;
+            root.openProfileMenu();
+            return;
+        }
         if (root.topPage) {
             if (!root.topPage.nav(a) && a === "back")
                 root.closePage();
@@ -227,6 +240,7 @@ FocusScope {
         case Qt.Key_Y: a = "details"; break;
         case Qt.Key_X: a = "x"; break;
         case Qt.Key_S: a = "view"; break;
+        case Qt.Key_Q: a = "quick"; break;
         case Qt.Key_Home: a = "homeTap"; break;
         case Qt.Key_PageUp: a = "prevPage"; break;
         case Qt.Key_PageDown: a = "nextPage"; break;
@@ -638,7 +652,7 @@ FocusScope {
                 onOpenNotifications: root.openNotifications()
                 // The tab's tips, by the bell and the clock.
                 tipsShown: !root.topPage
-                hints: root.plainHints(root.currentScreen?.typing && !Input.usingPad ? [] : (root.currentScreen?.hints ?? []))
+                hints: root.currentScreen?.typing && !Input.usingPad ? [] : root.plainHints(root.currentScreen?.hints ?? []).concat([{ button: "quick", label: qsTr("Menu") }])
             }
 
             NavBar {

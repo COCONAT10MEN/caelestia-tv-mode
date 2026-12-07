@@ -14,7 +14,8 @@ mouse's back button) to go back, and scroll to move up and down.
 | Y / △ | I | Details |
 | Start / Options | O, Menu | Options |
 | LB / RB | Shift+Tab / Tab | Switch tabs |
-| Home / PS (tap) | Home | Go to Home |
+| View (⧉ / Select) | Q | Your menu: volume, sound, notifications, switch user, Settings, desktop |
+| Home / PS (tap) | Home | Your menu too (if Steam doesn't keep the button for itself) |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
 | X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
 

@@ -27,7 +27,7 @@ TvPage {
         { tab: 3, icon: "music_note", kicker: qsTr("MUSIC"), title: qsTr("Your music, with lyrics"), text: qsTr("Everything in your Music folder, by album and artist, with synced lyrics when they can be found."), ask: "music" },
         { tab: 5, icon: "search", kicker: qsTr("SEARCH"), title: qsTr("Find anything"), text: qsTr("Shows, movies, episodes and seasons by name, games, songs, artists, albums and apps, all from one search."), ask: "search" },
         { tab: 4, icon: "apps", kicker: qsTr("APPS"), title: qsTr("The rest of your apps"), text: qsTr("Open anything on your computer from here. Press ≡ on one to hide it from the TV.") },
-        { tab: 0, icon: "account_circle", kicker: qsTr("YOUR MENU"), title: qsTr("Press Home any time"), text: qsTr("Volume, where the sound goes, notifications, profiles, your stats and Settings. Hold Home to go back to the desktop.") },
+        { tab: 0, icon: "account_circle", kicker: qsTr("YOUR MENU"), title: qsTr("Press %1 any time").arg(!Input.usingPad ? "Q" : Input.padType === "ps" ? "Create" : Input.padType === "switch" ? "−" : "View"), text: qsTr("Volume, where the sound goes, notifications, profiles, your stats and Settings. Home opens it too, and holding Home goes back to the desktop.") },
         { tab: 0, icon: "insights", kicker: qsTr("STATS"), title: qsTr("Your year, in numbers"), text: qsTr("What you watch, hear and play is counted on this computer only, per profile. Every December there's a recap of your year.") },
         { tab: 0, icon: "check_circle", kicker: qsTr("ALL SET"), title: qsTr("Enjoy"), text: qsTr("Everything you picked can be changed in Settings, and the tour is there too if you want it again.") }
     ]

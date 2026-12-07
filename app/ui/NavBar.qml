@@ -28,7 +28,6 @@ Item {
     ]
     readonly property int meIndex: 3
     // Where LB / RB stop: every item (you included) or just the tabs.
-    readonly property bool stopOnMe: (TvConfig.data.navStops ?? "all") !== "tabs"
 
     property int index: indexOfTab(TvState.tab)
     readonly property bool active: TvState.zone === "header"
@@ -40,20 +39,12 @@ Item {
         return root.items.findIndex(i => i.tab === t);
     }
 
-    // LB / RB: along the bar, wrapping. Landing on you puts the focus on your picture
-    // (A opens your menu); the tab behind stays.
+    // LB / RB go from tab to tab, past your picture (Q / View opens its menu).
     function stepTab(d: int): void {
         let i = root.active ? root.index : root.indexOfTab(TvState.tab);
-        for (let n = 0; n < root.items.length; n++) {
+        do {
             i = (i + d + root.items.length) % root.items.length;
-            if (i !== root.meIndex || root.stopOnMe)
-                break;
-        }
-        if (i === root.meIndex) {
-            TvState.zone = "header";
-            root.index = i;
-            return;
-        }
+        } while (i === root.meIndex);
         root.index = i;
         TvState.setTab(root.items[i].tab);
         if (root.active && TvState.zone === "header" && Input.mode !== "mouse")
