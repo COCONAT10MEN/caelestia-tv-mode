@@ -1031,6 +1031,7 @@ FocusScope {
             Component.onCompleted: root.search = this
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
+            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
         }
     }
 
