@@ -214,7 +214,8 @@ Item {
     // Kinds (never mixed) and Continue watching
     Row {
         x: root.coversX
-        y: 168
+        // Like Home: up where Games has its filters, so the details fit under them.
+        y: root.home ? 118 : 168
         spacing: 12
 
         Repeater {
@@ -299,7 +300,7 @@ Item {
         id: actions
 
         x: root.coversX + root.coversW - width
-        y: 166
+        y: root.home ? 116 : 166
         spacing: 12
         layoutDirection: Qt.RightToLeft
 
@@ -459,13 +460,12 @@ Item {
         width: 1000
         visible: root.home
         opacity: root.focused !== null && !root.menuOpen ? 1 : 0
-        // (No chips: the cover's badge says what it is, and they'd reach the filters.)
-        titleSize: 60
+        titleSize: 72
         chipSize: 15
         buttonSize: 20
         descriptionLines: 2
-        kind: ""
-        source: ""
+        kind: root.focused?.kind ?? ""
+        source: root.focused?.sourceLabel ?? ""
         title: root.focused?.title ?? ""
         meta: root.focused?.meta ?? ""
         description: root.focused?.description ?? ""
