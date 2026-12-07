@@ -117,7 +117,49 @@ Item {
     readonly property real wideW: Math.round(tileH * 16 / 9)
     readonly property real rowW: 1080
     readonly property int openIndex: root.mixedCovers && root.active && TvState.zone === "content" && !root.menuOpen && !!root.cards[root.index]?.wideCover ? root.index : -1
-    readonly property real rowSlide: root.openIndex < 0 ? 0 : Math.max(0, (root.openIndex % root.cols) * (root.posterW + 28) + root.wideW - root.rowW)
+    // Mixed: rows are filled by width, the open one wide. One that only partly fits stays
+    // at the end (fading out, so you can tell there's more); what comes after it starts
+    // the next row, so nothing is ever pushed out of reach. The open one never wraps: if
+    // it's too wide for the end of its row, that row slides left instead.
+    readonly property var flow: {
+        if (!root.mixedCovers)
+            return null;
+        const at = [], slide = {};
+        let row = 0, x = 0;
+        for (let i = 0; i < root.cards.length; i++) {
+            const w = i === root.openIndex ? root.wideW : root.posterW;
+            if (x > 0 && i !== root.openIndex && x + 0.4 * w > root.rowW) {
+                row++;
+                x = 0;
+            }
+            at.push({ row: row, x: x, w: w });
+            if (i === root.openIndex && x + w > root.rowW)
+                slide[row] = x + w - root.rowW;
+            x += w + 28;
+        }
+        return { at: at, slide: slide, rows: row + 1 };
+    }
+
+    function rowOf(i: int): int {
+        return root.flow ? (root.flow.at[i]?.row ?? 0) : Math.floor(i / root.cols);
+    }
+
+    // Mixed, up/down: the one in the next row whose middle is nearest this one's.
+    function nearestIn(row: int): int {
+        const f = root.flow, me = f.at[root.index];
+        const mid = me.x + me.w / 2;
+        let best = -1, d = 1e9;
+        for (let i = 0; i < f.at.length; i++) {
+            if (f.at[i].row !== row)
+                continue;
+            const dd = Math.abs(f.at[i].x + root.posterW / 2 - mid);
+            if (dd < d) {
+                d = dd;
+                best = i;
+            }
+        }
+        return best;
+    }
 
     function nav(a: string): bool {
         const cols = root.cols;
@@ -180,6 +222,29 @@ Item {
                 return false;
             }
             return false;
+        }
+        if (root.flow && root.index >= 0) {
+            const r = root.rowOf(root.index);
+            if (a === "left") {
+                if (root.index > 0 && root.rowOf(root.index - 1) === r)
+                    root.index--;
+                return true;
+            }
+            if (a === "right") {
+                if (root.index + 1 < root.cards.length && root.rowOf(root.index + 1) === r)
+                    root.index++;
+                return true;
+            }
+            if (a === "down") {
+                const n = root.nearestIn(r + 1);
+                if (n >= 0)
+                    root.index = n;
+                return true;
+            }
+            if (a === "up" && r > 0) {
+                root.index = root.nearestIn(r - 1);
+                return true;
+            }
         }
         switch (a) {
         case "left":
@@ -446,6 +511,11 @@ Item {
         highlightFollowsCurrentItem: false
         model: root.cards.length
         cacheBuffer: 800
+        // Room for a row the flow adds at the end (mixed).
+        footer: Item {
+            width: 1
+            height: root.flow && root.flow.rows > Math.ceil(root.cards.length / root.cols) ? grid.cellHeight : 0
+        }
         opacity: root.menuOpen ? 0.35 : 1
 
         Behavior on opacity {
@@ -481,7 +551,7 @@ Item {
 
             interval: 1
             onTriggered: {
-                const rowTop = Math.floor(grid.currentIndex / root.cols) * grid.cellHeight - grid.topMargin;
+                const rowTop = root.rowOf(grid.currentIndex) * grid.cellHeight - grid.topMargin;
                 const target = Math.max(-grid.topMargin, Math.min(rowTop - (rowTop > 0 ? 40 : 0), grid.contentHeight - grid.height + 20));
                 scroll.to = Math.max(-grid.topMargin, target);
                 scroll.restart();
@@ -512,14 +582,24 @@ Item {
             readonly property int col: index % root.cols
             readonly property bool open: root.openIndex === index
             readonly property bool wide: root.wideCovers || (open && !!cell.card?.wideCover)
-            readonly property bool inOpenRow: root.openIndex >= 0 && Math.floor(root.openIndex / root.cols) === Math.floor(index / root.cols)
             // Where the tile starts along its row.
             readonly property real leftAt: {
-                if (!root.mixedCovers)
+                if (!root.flow)
                     return cell.col * grid.cellWidth;
-                if (!cell.inOpenRow)
-                    return cell.col * (root.posterW + 28);
-                return cell.col * (root.posterW + 28) + (root.openIndex < index ? root.wideW - root.posterW : 0) - root.rowSlide;
+                const p = root.flow.at[cell.index];
+                return p ? p.x - (root.flow.slide[p.row] ?? 0) : 0;
+            }
+            // Mixed: moved to another row by the flow.
+            property real shiftY: root.flow ? ((root.flow.at[cell.index]?.row ?? 0) - Math.floor(cell.index / root.cols)) * grid.cellHeight : 0
+
+            Behavior on shiftY {
+                Anim {
+                    type: Anim.DefaultSpatial
+                }
+            }
+
+            transform: Translate {
+                y: cell.shiftY
             }
             readonly property real shift: cell.leftAt - cell.col * grid.cellWidth
             // Pushed (partly) past either end of the row: fades away.
