@@ -228,6 +228,13 @@ Singleton {
     // Steam's own windows showing during a launch.
     property int helpers: 0
 
+    Timer {
+        id: signInWait
+
+        interval: 10000
+        onTriggered: if (root.helpers > 0) TvState.steppedAside = true
+    }
+
     // Steam's window closed and the game isn't up yet: "Starting …" again, unless the
     // game's window arrives in a moment (it usually follows right away).
     Timer {
@@ -272,14 +279,22 @@ Singleton {
                     TvState.steppedAside = true;
                     break;
                 case "helper":
-                    // Steam needs you (signing in, an account, an update): show it.
+                    // Steam needs you (an account, an update): show it. Its sign-in window
+                    // only if it's still there after a while (a password or Steam Guard):
+                    // signing in to an account it remembers is just "Launching …" here.
                     root.helpers = m.helpers;
-                    root.status = m.caption ? qsTr("Steam: %1").arg(m.caption) : "";
                     helperBack.stop();
-                    TvState.steppedAside = true;
+                    if (/sign|log ?in|connecting/i.test(m.caption ?? "")) {
+                        signInWait.restart();
+                    } else {
+                        root.status = m.caption ? qsTr("Steam: %1").arg(m.caption) : "";
+                        TvState.steppedAside = true;
+                    }
                     break;
                 case "helperClosed":
                     root.helpers = m.helpers;
+                    if (m.helpers === 0)
+                        signInWait.stop();
                     if (m.helpers === 0 && root.windows === 0)
                         helperBack.restart();
                     break;

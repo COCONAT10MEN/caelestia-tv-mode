@@ -120,9 +120,13 @@ ShellRoot {
         screen: shell.target
         // Hidden for a game once it has faded out, and for plain mpv (the fallback player)
         // as soon as it shows (black on black, so nothing flashes).
-        visible: shell.target !== null && (!TvState.steppedAside || (!Player.external && TvState.presence > 0.001))
-        onVisibleChanged: TvState.onScreen = visible
-        Component.onCompleted: TvState.onScreen = visible
+        // A game or Steam window TV mode opened goes on top of it (TV mode drops below
+        // windows meanwhile, still on screen and frozen: onScreen is false, so nothing
+        // animates or redraws). Plain mpv (the fallback player) still hides it.
+        visible: shell.target !== null && !(TvState.steppedAside && Player.external)
+        readonly property bool live: visible && !TvState.steppedAside
+        onLiveChanged: TvState.onScreen = live
+        Component.onCompleted: TvState.onScreen = live
         // See-through, so TV mode fades in over the desktop and out to it.
         color: "transparent"
 
@@ -134,9 +138,9 @@ ShellRoot {
         }
 
         exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.layer: TvState.steppedAside ? WlrLayer.Bottom : WlrLayer.Overlay
         WlrLayershell.namespace: "caelestia-tv"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        WlrLayershell.keyboardFocus: TvState.steppedAside ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
         TvRoot {
             anchors.fill: parent

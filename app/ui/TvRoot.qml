@@ -45,7 +45,8 @@ FocusScope {
     readonly property bool present: !TvState.leaving && !(TvState.steppedAside && !Player.running)
     property real presence: 0
     opacity: presence
-    Component.onCompleted: presence = Qt.binding(() => root.present ? 1 : 0)
+    // (Stepped aside for a game it stays as it was, frozen behind it.)
+    Component.onCompleted: presence = Qt.binding(() => root.present || (TvState.steppedAside && !TvState.leaving) ? 1 : 0)
 
     Behavior on presence {
         NumberAnimation {
