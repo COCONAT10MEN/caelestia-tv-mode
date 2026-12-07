@@ -921,7 +921,7 @@ FocusScope {
 
         HomeScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 0 && !root.topPage
+            active: root.showsTab(0)
             Component.onCompleted: root.home = this
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
@@ -945,7 +945,7 @@ FocusScope {
 
         GamesScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 1 && !root.topPage
+            active: root.showsTab(1)
             Component.onCompleted: root.games = this
             onPlay: card => root.play(card)
             onSecondary: card => root.secondary(card)
@@ -959,7 +959,7 @@ FocusScope {
 
         WatchScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 2 && !root.topPage
+            active: root.showsTab(2)
             Component.onCompleted: root.watch = this
             onPlay: card => root.play(card)
             onOpenShow: card => root.openPage(showPage, { card: card })
@@ -976,7 +976,7 @@ FocusScope {
 
         MusicScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 3 && !root.topPage
+            active: root.showsTab(3)
             Component.onCompleted: root.music = this
             onOpenNowPlaying: root.openPage(nowPlayingPage, {})
             onOpenNowPlayingAt: tab => root.openPage(nowPlayingPage, { tab: tab, zone: tab === "queue" ? "deck" : "side" })
@@ -1013,7 +1013,7 @@ FocusScope {
 
         AppsScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 4 && !root.topPage
+            active: root.showsTab(4)
             Component.onCompleted: root.apps = this
             onSearch: {
                 TvState.setTab(5);
@@ -1029,7 +1029,7 @@ FocusScope {
 
         SearchScreen {
             pixelScale: root.pixelScale
-            active: TvState.tab === 5 && !root.topPage
+            active: root.showsTab(5)
             Component.onCompleted: root.search = this
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
@@ -1078,6 +1078,13 @@ FocusScope {
     // The first time you reach a page with a look of your choosing, ask how you'd like
     // it (once ever, answered or not).
     // Questions added after a part was first asked: asked on their own next time.
+    // A tab keeps its selection showing (focus ring, a mixed cover opened out) under a
+    // pop-up that leaves it in view, like the Steam account picker growing out of Play.
+    // (Input goes to the page meanwhile.)
+    function showsTab(tab: int): bool {
+        return TvState.tab === tab && (!root.topPage || (root.topPage.overlay ?? false));
+    }
+
     readonly property var addedQuestions: ({ show: ["seasonPosters"], watch: ["watchLayout", "detailsSide"] })
 
     function askOnce(set: string): bool {
