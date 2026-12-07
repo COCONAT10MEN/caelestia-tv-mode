@@ -15,7 +15,9 @@ Rectangle {
     property color onTint: Colours.palette.m3surface
     property real size: 28
 
-    readonly property string glyph: Input.glyph(root.button)
+    // A key other than the usual one for this button, on a keyboard ("" for the usual).
+    property string keyText: ""
+    readonly property string glyph: root.keyText !== "" && !Input.usingPad ? root.keyText : Input.glyph(root.button)
     readonly property bool keycap: !Input.usingPad
     readonly property string icon: ({
             "✕": "close",

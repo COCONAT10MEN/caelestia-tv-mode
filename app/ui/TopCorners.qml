@@ -31,19 +31,31 @@ Item {
             width: 40
             height: 40
             anchors.verticalCenter: parent.verticalCenter
-            layer.enabled: true
-            layer.smooth: true
-            layer.mipmap: true
-            layer.textureSize: Qt.size(Math.ceil(160 * TvState.pixelScale), Math.ceil(160 * TvState.pixelScale))
 
-            Logo {
-                id: logo
+            // The layer has 12 px of room all round: the wing's tip and the badge reach
+            // past the logo's 40 px box, and a layer cuts at its edges.
+            Item {
+                x: -12
+                y: -12
+                width: 64
+                height: 64
+                layer.enabled: true
+                layer.smooth: true
+                layer.mipmap: true
+                layer.textureSize: Qt.size(Math.ceil(256 * TvState.pixelScale), Math.ceil(256 * TvState.pixelScale))
 
-                anchors.fill: parent
+                Logo {
+                    id: logo
 
-                // A TV in the badge instead of the KDE mark.
-                TvBadge {
-                    logo: logo
+                    x: 12
+                    y: 12
+                    width: 40
+                    height: 40
+
+                    // A TV in the badge instead of the KDE mark.
+                    TvBadge {
+                        logo: logo
+                    }
                 }
             }
         }

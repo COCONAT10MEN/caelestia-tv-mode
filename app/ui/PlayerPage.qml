@@ -366,7 +366,7 @@ TvPage {
         side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
         side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
         side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
-        side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide") + "  " + (Input.usingPad ? Input.glyph("view") : "H"), enabled: true });
+        side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), hint: "view", key: "H", enabled: true });
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true });
         const half = Math.ceil(side.length / 2);
         const out = side.slice(0, half).map(c => Object.assign({ group: "left" }, c));
@@ -1165,10 +1165,11 @@ TvPage {
 
             // The controller button that opens it, on the button itself.
             ButtonGlyph {
-                visible: (sb.modelData.hint ?? "") !== "" && TvConfig.data.showHints && Input.mode !== "mouse"
+                visible: (sb.modelData.hint ?? "") !== "" && TvConfig.data.showHints
                 x: parent.width - width * 0.7
                 y: -height * 0.3
                 button: sb.modelData.hint ?? "accept"
+                keyText: sb.modelData.key ?? ""
                 size: 24
                 filled: true
                 tint: root.fg
@@ -1296,7 +1297,7 @@ TvPage {
                 id: backGlyph
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.paused && TvConfig.data.showHints && Input.mode !== "mouse"
+                visible: root.paused && TvConfig.data.showHints
                 button: "back"
                 size: 28
                 filled: false
@@ -1608,7 +1609,7 @@ TvPage {
                             }
 
                             ButtonGlyph {
-                                visible: (tb.modelData.hint ?? "") !== "" && tb.modelData.enabled && TvConfig.data.showHints && Input.mode !== "mouse"
+                                visible: (tb.modelData.hint ?? "") !== "" && tb.modelData.enabled && TvConfig.data.showHints
                                 x: tb.modelData.after ? parent.width - width * 0.75 : -width * 0.25
                                 y: -height * 0.35
                                 button: tb.modelData.hint ?? "accept"

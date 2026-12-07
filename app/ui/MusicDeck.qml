@@ -594,7 +594,7 @@ Item {
                             }
 
                             ButtonGlyph {
-                                visible: (ctl.modelData.hint ?? "") !== "" && TvConfig.data.showHints && Input.mode !== "mouse"
+                                visible: (ctl.modelData.hint ?? "") !== "" && TvConfig.data.showHints
                                 x: parent.width - width * 0.7
                                 y: -height * 0.3
                                 button: ctl.modelData.hint ?? "accept"

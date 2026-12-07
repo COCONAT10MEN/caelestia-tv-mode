@@ -554,6 +554,62 @@ Singleton {
         }
     }
 
+    // Episode pictures are frames from the episodes. Ones that came from online (TMDB
+    // stills and the like) are swapped for a frame once, in the background. Pictures you
+    // set yourself stay.
+    readonly property var onlineStills: {
+        const out = [];
+        for (const m of root.items)
+            for (const s of m.seasons ?? [])
+                for (const e of s.episodes ?? [])
+                    if (e.path && e.thumb && !Sources.isFrame(e.thumb) && (e.src?.thumb ?? "") !== "you" && !e.noFrame)
+                        out.push({ key: m.id + "|" + e.id, path: e.path });
+        return out;
+    }
+
+    Timer {
+        interval: 8000
+        running: root.loaded && root.onlineStills.length > 0 && !framer.running
+        onTriggered: {
+            framer.jobs = root.onlineStills.slice(0, 40);
+            framer.running = true;
+        }
+    }
+
+    Process {
+        id: framer
+
+        property var jobs: []
+
+        command: ["python3", "-I", root.pluginDir + "/helpers/scan.py", "frames"]
+        stdinEnabled: true
+        onStarted: {
+            write(JSON.stringify(framer.jobs) + "\n");
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let got = {};
+                try {
+                    got = JSON.parse(text) ?? {};
+                } catch (e) {}
+                const tried = new Set(framer.jobs.map(j => j.key));
+                root.items = root.items.map(m => !(m.seasons ?? []).some(s => (s.episodes ?? []).some(e => tried.has(m.id + "|" + e.id))) ? m : Object.assign({}, m, {
+                    seasons: m.seasons.map(s => Object.assign({}, s, {
+                        episodes: (s.episodes ?? []).map(e => {
+                            const k = m.id + "|" + e.id;
+                            if (!tried.has(k))
+                                return e;
+                            // (No frame to be had: keep the picture, but don't try again.)
+                            return got[k] ? Object.assign({}, e, { thumb: got[k], src: Object.assign({}, e.src ?? {}, { thumb: "frame" }) }) : Object.assign({}, e, { noFrame: true });
+                        })
+                    }))
+                }));
+                save.restart();
+            }
+        }
+    }
+
     FileView {
         id: file
 

@@ -109,6 +109,79 @@ def tv_stream(pid):
     return bool(app) and app.decode(errors="ignore") in state["tv_apps"]
 
 
+# Moving a stream makes WirePlumber remember that app's output for good (a game moved
+# to the TV kept playing there on the desktop later). Every app moved is noted here, and
+# its remembered output is cleared when TV mode closes (or, after a crash, next start).
+PINNED = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "caelestia-tv-mode", "moved-streams.json")
+
+
+def stream_key(props):
+    for k in ("application.id", "application.name"):
+        if props.get(k):
+            return [k, props[k]]
+    return None
+
+
+def note_pinned(key):
+    keys = load_pinned()
+    if key and key not in keys:
+        keys.append(key)
+        try:
+            os.makedirs(os.path.dirname(PINNED), exist_ok=True)
+            with open(PINNED, "w") as f:
+                json.dump(keys, f)
+        except OSError:
+            pass
+
+
+def load_pinned():
+    try:
+        with open(PINNED) as f:
+            return [k for k in json.load(f) if isinstance(k, list) and len(k) == 2]
+    except (OSError, ValueError):
+        return []
+
+
+def unpin():
+    """Forget the outputs TV mode gave apps: a short silent stream as each app (or the
+    app's own stream, if it's still playing) has its remembered target removed."""
+    keys = load_pinned()
+    if not keys:
+        return
+    procs = []
+    for k, v in keys:
+        try:
+            procs.append(subprocess.Popen(["pacat", "--playback", "--raw", f"--property={k}={v}", "/dev/zero"],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except OSError:
+            pass
+    wanted = {(k, v) for k, v in keys}
+    done = set()
+    for _ in range(20):
+        time.sleep(0.15)
+        try:
+            inputs = json.loads(audio.pactl("-f", "json", "list", "sink-inputs") or "[]")
+        except ValueError:
+            inputs = []
+        for i in inputs:
+            props = i.get("properties", {})
+            key = stream_key(props)
+            oid = props.get("object.id")
+            if key and tuple(key) in wanted and oid and oid not in done:
+                for m in ("target.object", "target.node"):
+                    subprocess.run(["pw-metadata", "-n", "default", "-d", str(oid), m], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                done.add(oid)
+        if len(done) >= len(procs):
+            break
+    time.sleep(0.6)
+    for p in procs:
+        p.terminate()
+    try:
+        os.unlink(PINNED)
+    except OSError:
+        pass
+
+
 def route():
     _route_pending[0] = False
     mode = state["audio"].get("mode") or "display"
@@ -137,6 +210,7 @@ def route():
         except ValueError:
             pid = 0
         if i.get("sink") != sink.get("index") and tv_stream(pid):
+            note_pinned(stream_key(props))
             audio.pactl("move-sink-input", str(i["index"]), sink["name"])
     return False
 
@@ -352,6 +426,10 @@ def load_script():
 
 
 def cleanup():
+    try:
+        unpin()
+    except Exception:
+        pass
     p = state.get("pactl")
     if p:
         try:
@@ -443,6 +521,11 @@ def main():
     Gio.bus_own_name(Gio.BusType.SESSION, SERVICE, Gio.BusNameOwnerFlags.NONE, on_bus, on_name, None)
     GLib.io_add_watch(GLib.IOChannel.unix_new(sys.stdin.fileno()), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, on_stdin)
     GLib.timeout_add_seconds(2, tick)
+    # Left over from a TV mode that didn't close cleanly.
+    try:
+        unpin()
+    except Exception:
+        pass
     watch_audio()
     def stop(*_):
         cleanup()

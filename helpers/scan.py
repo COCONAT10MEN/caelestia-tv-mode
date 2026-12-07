@@ -1515,13 +1515,10 @@ def cmd_finalize(req):
                      "source": "local", "description": ep.get("description", ""), "subs": ep.get("subs", [])}
                 e["runtime"] = ep.get("runtime") or duration(ep["path"])
                 es = dict(ep.get("src") or {"title": "files"})
-                if ep.get("stillPath"):
-                    e["thumb"] = img(ep["stillPath"], "w300", f"{stem}-{sn}-{ep['number']}.jpg")
-                if not e.get("thumb") and ep.get("thumbUrl"):
-                    e["thumb"] = download(ep["thumbUrl"], f"{stem}-{sn}-{ep['number']}-fb.jpg")
-                if not e.get("thumb"):
-                    e["thumb"] = thumb(ep["path"], 640)
-                    es["thumb"] = "frame"
+                # Episode pictures are always a frame from the episode itself (online
+                # stills were often a season's poster or another episode's).
+                e["thumb"] = thumb(ep["path"], 640)
+                es["thumb"] = "frame"
                 e["src"] = {k: v for k, v in es.items() if v}
                 tick(f"{c['title']} · S{sn} E{ep['number']}")
                 return sn, e
@@ -1561,7 +1558,8 @@ def cmd_seasons(req):
         tid = show.get("tmdb")
         have = {int(n): v for n, v in (show.get("have") or {}).items()}
         # Episodes whose picture is only a frame from the video: those get a real one.
-        frames = {int(n): v for n, v in (show.get("frames") or {}).items()}
+        # (Not any more: episode pictures stay frames from the video.)
+        frames = {}
         stem = f"tv-{tid}" if tid else f"tv-local-{h(show['id'])}"
         found = {}
         need = {}
@@ -1621,8 +1619,21 @@ def cmd_seasons(req):
     out({"shows": result})
 
 
+def frames_cmd():
+    """stdin [{"key", "path"}] -> {key: frame file}: a picture from each episode."""
+    try:
+        jobs = json.loads(sys.stdin.read() or "[]")
+    except ValueError:
+        jobs = []
+    with cf.ThreadPoolExecutor(4) as ex:
+        got = list(ex.map(lambda j: (j.get("key"), thumb(j.get("path") or "", 640)), jobs))
+    out({k: v for k, v in got if k and v})
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "frames":
+        return frames_cmd()
     req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons") else {}
     if cmd == "scan":
         cmd_scan(req)

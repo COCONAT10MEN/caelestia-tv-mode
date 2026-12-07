@@ -432,7 +432,7 @@ Item {
                 visible: modelData.shown
 
                 ButtonGlyph {
-                    visible: pill.modelData.id === "shuffle" && TvConfig.data.showHints && Input.mode !== "mouse"
+                    visible: pill.modelData.id === "shuffle" && TvConfig.data.showHints
                     x: parent.width - width * 0.75
                     y: -height * 0.3
                     z: 2

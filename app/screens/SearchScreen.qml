@@ -85,7 +85,8 @@ Item {
                             title: e.title,
                             kind: qsTr("Episode"),
                             badge: qsTr("Episode"),
-                            cover: s.poster || card.cover,
+                            // A frame from the episode itself, in every cover style.
+                            cover: e.thumb || s.poster || card.cover,
                             wideCover: e.thumb || card.wideCover,
                             meta: m.title + " · " + Media.epLabel(e),
                             description: e.description ?? "",
