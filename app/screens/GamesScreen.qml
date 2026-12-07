@@ -81,10 +81,10 @@ Item {
     readonly property string sourceText: root.source === "" ? qsTr("Source") : Library.sourceLabel(root.source)
     readonly property var chips: [
         { id: "all", type: "chip", label: qsTr("All") + "  " + Library.games.length, selected: root.filter === "all" },
-        { id: "installed", type: "chip", label: qsTr("Installed"), selected: root.filter === "installed" },
-        { id: "favorites", type: "chip", label: qsTr("Favorites"), selected: root.filter === "favorites" },
-        { id: "source", type: "chip", label: root.sourceText + " ▾", selected: root.source !== "" }
-    ].concat(root.home ? [] : [{ id: "add", type: "chip", label: "+ " + qsTr("Add a game"), selected: false }])
+        { id: "installed", type: "chip", icon: "download_done", label: qsTr("Installed"), selected: root.filter === "installed" },
+        { id: "favorites", type: "chip", icon: "favorite", label: qsTr("Favorites"), selected: root.filter === "favorites" },
+        { id: "source", type: "chip", icon: "filter_list", label: root.sourceText + " ▾", selected: root.source !== "" }
+    ].concat(root.home ? [] : [{ id: "add", type: "chip", icon: "add", label: qsTr("Add a game"), selected: false }])
 
     // Home: the hero's own buttons say what A and Y do.
     readonly property var hints: root.home ? [] : root.focused ? [
@@ -213,7 +213,7 @@ Item {
                 required property var modelData
                 required property int index
 
-                width: chipText.implicitWidth + 40
+                width: chipRow.implicitWidth + 40
                 height: 46
 
                 Rectangle {
@@ -232,14 +232,28 @@ Item {
                     shown: root.active && TvState.zone === "content" && root.rowIndex === -1 && root.chipIndex === chip.index
                 }
 
-                TText {
-                    id: chipText
+                Row {
+                    id: chipRow
 
                     anchors.centerIn: parent
-                    text: chip.modelData.label ?? ""
-                    font.pixelSize: 18
-                    font.weight: 500
-                    color: chip.modelData.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    spacing: 8
+
+                    Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: text !== ""
+                        text: chip.modelData.icon ?? ""
+                        size: 22
+                        fill: chip.modelData.selected ? 1 : 0
+                        color: chip.modelData.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    }
+
+                    TText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: chip.modelData.label ?? ""
+                        font.pixelSize: 18
+                        font.weight: 500
+                        color: chip.modelData.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    }
                 }
 
                 MouseArea {

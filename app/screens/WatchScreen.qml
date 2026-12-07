@@ -32,9 +32,9 @@ Item {
 
     readonly property var filters: [
         { id: "all", label: qsTr("All"), count: Media.items.length },
-        { id: "show", label: qsTr("TV shows"), count: Media.shows.length },
-        { id: "movie", label: qsTr("Movies"), count: Media.movies.length },
-        { id: "continue", label: qsTr("Continue watching"), count: Media.continueItems.length }
+        { id: "show", icon: "live_tv", label: qsTr("TV shows"), count: Media.shows.length },
+        { id: "movie", icon: "movie", label: qsTr("Movies"), count: Media.movies.length },
+        { id: "continue", icon: "history", label: qsTr("Continue watching"), count: Media.continueItems.length }
     ]
     readonly property var topRow: filters.map(f => f.id).concat(Media.review.length ? ["review"] : []).concat(["new"])
     readonly property var menu: [
@@ -248,6 +248,15 @@ Item {
 
                     anchors.centerIn: parent
                     spacing: 10
+
+                    Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: text !== ""
+                        text: chip.modelData.icon ?? ""
+                        size: 23
+                        fill: chip.chosen ? 1 : 0
+                        color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    }
 
                     TText {
                         anchors.verticalCenter: parent.verticalCenter

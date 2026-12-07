@@ -67,7 +67,9 @@ TvPage {
 
     readonly property var hiddenApps: Apps.all.filter(a => a.hidden)
 
-    readonly property var rows: {
+    // Every row, each section starting with its header. The page shows one section at
+    // a time, as a tab.
+    readonly property var allRows: {
         const r = [];
         const sec = (id, label) => r.push({ kind: "section", id: id, label: label });
         const toggle = (key, label, sub) => r.push({ kind: "toggle", id: key, key: key, label: label, sub: sub ?? "", on: !!root.cfg[key] });
@@ -152,6 +154,34 @@ TvPage {
         action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
         return r;
     }
+    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", music: "music_note", search: "search", apps: "apps", leave: "logout" })
+    readonly property var tabs: allRows.filter(r => r.kind === "section").map(r => ({ id: r.id, label: r.label, icon: root.sectionIcons[r.id] ?? "settings" }))
+    property string tab: ""
+    readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.id === root.tab))
+    // The focus is on the tabs (up from the first row), not a row.
+    property bool tabsFocused: false
+    // The open tab's rows.
+    readonly property var rows: {
+        const out = [], id = root.tabs[root.tabIndex]?.id;
+        let cur = "";
+        for (const r of root.allRows) {
+            if (r.kind === "section")
+                cur = r.id;
+            else if (cur === id)
+                out.push(r);
+        }
+        return out;
+    }
+
+    function setTab(i: int): void {
+        const n = root.tabs.length;
+        if (n === 0)
+            return;
+        root.tab = root.tabs[(i + n) % n].id;
+        root.index = root.firstFrom(0, 1);
+        root.confirm = "";
+        Qt.callLater(() => list.positionViewAtBeginning());
+    }
     readonly property var current: rows[index] ?? null
 
     backLabel: ""
@@ -169,13 +199,16 @@ TvPage {
     }
 
     readonly property var src: root.morphFrom ?? { x: 960 - 200, y: 540 - 40, width: 400, height: 80, radius: 40 }
-    readonly property var dest: ({ x: (1920 - 1200) / 2, y: 90, width: 1200, height: 900 })
+    readonly property var dest: ({ x: (1920 - 1360) / 2, y: 90, width: 1360, height: 900 })
 
     function lerp(a: real, b: real, t: real): real {
         return a + (b - a) * t;
     }
 
-    hints: root.editing !== "" ? [
+    hints: root.tabsFocused ? [
+        { button: "accept", label: qsTr("Open") },
+        { button: "back", label: qsTr("Back") }
+    ] : root.editing !== "" ? [
         { button: "accept", label: qsTr("Type") },
         { button: "x", label: qsTr("Delete") },
         { button: "options", label: qsTr("Done") },
@@ -193,12 +226,13 @@ TvPage {
     ]
 
     Component.onCompleted: {
-        const s = root.rows.findIndex(r => r.kind === "section" && r.id === root.section);
-        root.index = root.firstFrom(s >= 0 ? s : 0, 1);
+        if (root.section !== "")
+            root.tab = root.section;
+        root.index = root.firstFrom(0, 1);
         root.shown = 1;
     }
 
-    onRowsChanged: if (index >= rows.length || rows[index]?.kind === "section") index = firstFrom(Math.min(index, rows.length - 1), -1)
+    onRowsChanged: if (index >= rows.length || !selectable(rows[index])) index = firstFrom(Math.min(index, rows.length - 1), -1)
 
     function selectable(r: var): bool {
         return r && r.kind !== "section" && r.kind !== "info" && r.kind !== "tmdb";
@@ -363,16 +397,35 @@ TvPage {
             keyboard.nav(a);
             return true;
         }
+        if (root.tabsFocused) {
+            switch (a) {
+            case "left":
+            case "right":
+                root.setTab(root.tabIndex + (a === "right" ? 1 : -1));
+                return true;
+            case "down":
+            case "accept":
+                root.tabsFocused = false;
+                return true;
+            case "up":
+                return true;
+            }
+        }
         switch (a) {
         case "up":
         case "down":
             {
                 const dir = a === "down" ? 1 : -1;
+                let moved = false;
                 for (let k = root.index + dir; k >= 0 && k < root.rows.length; k += dir)
                     if (root.selectable(root.rows[k])) {
                         root.index = k;
+                        moved = true;
                         break;
                     }
+                // Up from the first row: to the tabs.
+                if (!moved && dir < 0)
+                    root.tabsFocused = true;
                 root.confirm = "";
                 return true;
             }
@@ -387,19 +440,9 @@ TvPage {
         case "nextPage":
         case "prevTab":
         case "nextTab":
-            {
-                // Jump between sections.
-                const dir = a === "nextPage" || a === "nextTab" ? 1 : -1;
-                let k = root.index + dir;
-                while (k >= 0 && k < root.rows.length && root.rows[k].kind !== "section")
-                    k += dir;
-                if (dir < 0)
-                    while (k > 0 && root.rows[k - 1]?.kind !== "section")
-                        k--;
-                if (k >= 0 && k < root.rows.length)
-                    root.index = root.firstFrom(k, 1);
-                return true;
-            }
+            // The next or previous tab.
+            root.setTab(root.tabIndex + (a === "nextPage" || a === "nextTab" ? 1 : -1));
+            return true;
         case "accept":
             root.run(root.current);
             return true;
@@ -459,12 +502,117 @@ TvPage {
                 hints: root.hints.filter(h => !(h.button === "accept" && h.label === qsTr("Select"))).map(h => h.button === "back" && root.editing === "" ? { button: "back", label: qsTr("Close") } : h)
             }
 
+            // A tab per section, with LB / RB on either side.
+            Row {
+                id: tabStrip
+
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 128
+                spacing: 14
+
+                ButtonGlyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    button: "prevTab"
+                    size: 28
+                    opacity: TvConfig.data.showHints ? 1 : 0
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -8
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.setTab(root.tabIndex - 1)
+                    }
+                }
+
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+
+                    Repeater {
+                        model: root.tabs
+
+                        Rectangle {
+                            id: tabPill
+
+                            required property var modelData
+                            required property int index
+                            readonly property bool current: root.tabIndex === index
+
+                            width: tabRow.implicitWidth + 36
+                            height: 56
+                            radius: 28
+                            color: current ? Colours.palette.m3primary : tabArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.08) : "transparent"
+
+                            Behavior on color {
+                                CAnim {}
+                            }
+
+                            FocusRing {
+                                anchors.fill: parent
+                                radius: 32
+                                shown: tabPill.current && root.tabsFocused && root.editing === ""
+                            }
+
+                            Row {
+                                id: tabRow
+
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Symbol {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: tabPill.modelData.icon
+                                    size: 24
+                                    fill: tabPill.current ? 1 : 0
+                                    color: tabPill.current ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                                    opacity: tabPill.current ? 1 : 0.75
+                                }
+
+                                TText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: tabPill.modelData.label
+                                    font.pixelSize: 17
+                                    font.weight: tabPill.current ? 600 : 500
+                                    color: tabPill.current ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.75)
+                                }
+                            }
+
+                            MouseArea {
+                                id: tabArea
+
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.tabsFocused = false;
+                                    root.setTab(tabPill.index);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ButtonGlyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    button: "nextTab"
+                    size: 28
+                    opacity: TvConfig.data.showHints ? 1 : 0
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -8
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.setTab(root.tabIndex + 1)
+                    }
+                }
+            }
+
             ListView {
                 id: list
 
                 x: 68 - 12
-                y: 124
-                width: 1064 + 24
+                y: 208
+                width: root.dest.width - 2 * 68 + 24
                 height: root.dest.height - y - 20
                 clip: true
                 interactive: false
@@ -498,10 +646,10 @@ TvPage {
 
                     required property int index
                     readonly property var modelData: root.rows[index] ?? ({})
-                    readonly property bool on: root.index === index && root.editing === ""
+                    readonly property bool on: root.index === index && root.editing === "" && !root.tabsFocused
                     readonly property bool isSection: modelData.kind === "section"
 
-                    width: 1064
+                    width: list.width - 24
                     height: isSection ? (index === 0 ? 50 : 78) : modelData.kind === "tmdb" ? 96 : 84
 
                     // TMDB's notice and logo, as its terms ask.
@@ -669,8 +817,12 @@ TvPage {
                             enabled: !row.isSection && root.editing === ""
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: if (TvConfig.data.hoverFocus) if (root.selectable(row.modelData)) root.index = row.index
+                            onEntered: if (TvConfig.data.hoverFocus && root.selectable(row.modelData)) {
+                                root.tabsFocused = false;
+                                root.index = row.index;
+                            }
                             onClicked: {
+                                root.tabsFocused = false;
                                 // A click selects the row too (hover doesn't, by default).
                                 if (root.selectable(row.modelData))
                                     root.index = row.index;

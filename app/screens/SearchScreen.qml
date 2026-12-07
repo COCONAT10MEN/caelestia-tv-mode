@@ -38,12 +38,12 @@ Item {
 
     readonly property var filters: [
         { id: "all", label: qsTr("All") },
-        { id: "show", label: qsTr("Shows") },
-        { id: "movie", label: qsTr("Movies") },
-        { id: "episode", label: qsTr("Episodes") },
-        { id: "game", label: qsTr("Games") },
-        { id: "music", label: qsTr("Music") },
-        { id: "app", label: qsTr("Apps") }
+        { id: "show", icon: "live_tv", label: qsTr("Shows") },
+        { id: "movie", icon: "movie", label: qsTr("Movies") },
+        { id: "episode", icon: "video_library", label: qsTr("Episodes") },
+        { id: "game", icon: "sports_esports", label: qsTr("Games") },
+        { id: "music", icon: "music_note", label: qsTr("Music") },
+        { id: "app", icon: "apps", label: qsTr("Apps") }
     ]
 
     // Everything that matches, best first: [{ group, ...card }].
@@ -337,7 +337,7 @@ Item {
                 readonly property bool chosen: root.filter === modelData.id
                 readonly property int count: modelData.id === "all" ? root.matches.length : root.matches.filter(c => c.group === modelData.id).length
 
-                width: chipText.implicitWidth + 36
+                width: chipRow.implicitWidth + 36
                 height: 46
                 radius: 23
                 opacity: count > 0 || chosen ? 1 : 0.45
@@ -353,14 +353,28 @@ Item {
                     shown: root.active && TvState.zone === "content" && root.zone === "chips" && chip.chosen
                 }
 
-                TText {
-                    id: chipText
+                Row {
+                    id: chipRow
 
                     anchors.centerIn: parent
-                    text: chip.modelData.label + (chip.count ? "  " + chip.count : "")
-                    font.pixelSize: 18
-                    font.weight: chip.chosen ? 600 : 500
-                    color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    spacing: 8
+
+                    Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: text !== ""
+                        text: chip.modelData.icon ?? ""
+                        size: 22
+                        fill: chip.chosen ? 1 : 0
+                        color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    }
+
+                    TText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: chip.modelData.label + (chip.count ? "  " + chip.count : "")
+                        font.pixelSize: 18
+                        font.weight: chip.chosen ? 600 : 500
+                        color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    }
                 }
 
                 MouseArea {

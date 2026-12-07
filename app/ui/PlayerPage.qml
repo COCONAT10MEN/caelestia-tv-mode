@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -353,6 +354,8 @@ TvPage {
     // An open list: "", "episodes", "subs", "audio", "speed"
     property string menu: ""
     property int menuIndex: 0
+    // Where the open menu's button is (in the page), for its pop-out to grow from.
+    property rect menuFrom: Qt.rect(1920 - 200, 1080 - 200, 60, 60)
 
     // Three groups along the bottom, balanced: the round buttons split evenly between
     // the left and the right, playback in the middle (the main thing). Focus runs left
@@ -1127,6 +1130,15 @@ TvPage {
         height: 104
         opacity: modelData.enabled ? 1 : 0.4
 
+        // Its menu pops out of it.
+        function place(): void {
+            const p = disc.mapToItem(root, 0, 0);
+            root.menuFrom = Qt.rect(p.x, p.y, disc.width, disc.height);
+        }
+
+        onOpenChanged: if (open) place()
+        Component.onCompleted: if (open) place()
+
         Rectangle {
             id: disc
 
@@ -1135,7 +1147,8 @@ TvPage {
             width: 60
             height: 60
             radius: 30
-            color: sb.open ? Colours.palette.m3secondaryContainer : Qt.alpha(root.fg, sb.on || sbArea.containsMouse ? 0.24 : 0.12)
+            // Open: the same colour as its pop-out, which grows out of it.
+            color: sb.open ? Colours.palette.m3surfaceContainer : Qt.alpha(root.fg, sb.on || sbArea.containsMouse ? 0.24 : 0.12)
             scale: sb.on && !sb.open ? 1.08 : 1
 
             Behavior on color {
@@ -1160,7 +1173,7 @@ TvPage {
                 text: sb.modelData.icon
                 fill: 1
                 size: 30
-                color: sb.open ? Colours.palette.m3onSecondaryContainer : root.fg
+                color: sb.open ? Colours.palette.m3primary : root.fg
             }
 
             // The controller button that opens it, on the button itself.
@@ -1904,8 +1917,110 @@ TvPage {
     // ------------------------------------------------------------------ lists
 
     Item {
+        id: popout
+
         anchors.fill: parent
-        visible: panel.x < 1920
+        visible: popout.shown > 0.001
+
+        // 0 closed .. 1 open: the menu grows up out of its button.
+        property real shown: root.menu !== "" ? 1 : 0
+        // Kept while it closes, so it shrinks back into the same button.
+        property rect from: root.menuFrom
+        property bool wide: false
+        property real fullH: 600
+        // The open menu's button icon, drawn again over the stem.
+        property string icon: ""
+        // What's in it, kept while it closes (so it never empties as it shrinks).
+        property string kind: ""
+        property string title: ""
+        property var entries: []
+        // The contents come in once it has grown, and go before it shrinks.
+        property real contentShown: root.menu !== "" && popout.shown > 0.97 ? 1 : 0
+
+        Behavior on contentShown {
+            NumberAnimation {
+                duration: 170
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Binding {
+            target: popout
+            property: "kind"
+            value: root.menu
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        Binding {
+            target: popout
+            property: "title"
+            value: root.menuTitle
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        Binding {
+            target: popout
+            property: "entries"
+            value: root.menuEntries
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+        readonly property real cx: from.x + from.width / 2
+        // The gap between the button and the pop-out, bridged by the stem.
+        readonly property real gap: 26
+        readonly property real fullW: wide ? 820 : 600
+        // Centred over the button, kept on screen, with room for the stem's curves.
+        readonly property real fullX: Math.max(48, Math.min(1920 - 24 - fullW, cx - fullW / 2))
+        // The whole thing comes out of the button's middle: the stem lengthens as the
+        // pop-out grows.
+        readonly property real bottomY: from.y + from.height / 2 - (gap + from.height / 2) * shown
+
+        Behavior on shown {
+            NumberAnimation {
+                duration: popout.shown < 0.5 ? 520 : 320
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: popout.shown < 0.5 ? [0.05, 0.7, 0.1, 1, 1, 1] : [0.3, 0, 0.8, 0.15, 1, 1]
+            }
+        }
+
+        Binding {
+            target: popout
+            property: "icon"
+            value: root.controls.find(c => c.id === root.menu)?.icon ?? ""
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        Binding {
+            target: popout
+            property: "from"
+            value: root.menuFrom
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        Binding {
+            target: popout
+            property: "wide"
+            value: root.menu === "episodes" || root.menu === "settings"
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        // As tall as what's in it, up to the top of the screen.
+        Binding {
+            target: popout
+            property: "fullH"
+            value: Math.min(popout.from.y - popout.gap - 48, list.y + list.contentHeight + 12 + 96)
+            when: root.menu !== "" && list.count > 0
+            restoreMode: Binding.RestoreNone
+        }
+
+        function lerp(a: real, b: real): real {
+            return a + (b - a) * popout.shown;
+        }
 
         // Click outside to close; nothing behind reacts to the mouse meanwhile.
         MouseArea {
@@ -1916,24 +2031,91 @@ TvPage {
             onClicked: root.menu = ""
         }
 
+        // The stem from the button up into the pop-out, curving out where it meets it.
+        Shape {
+            id: stem
+
+            // The curves where it meets the pop-out grow in with it.
+            readonly property real r: Math.max(0.5, 20 * popout.shown)
+            readonly property real half: popout.from.width / 2
+
+            x: popout.cx - half - r
+            y: panel.y + panel.height - 1
+            width: half * 2 + 2 * r
+            height: Math.max(0, popout.from.y + popout.from.height / 2 - y)
+            visible: popout.shown > 0.02
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: panel.color
+
+                startX: 0
+                startY: 0
+                PathArc {
+                    x: stem.r
+                    y: Math.min(stem.r, stem.height)
+                    radiusX: stem.r
+                    radiusY: Math.min(stem.r, stem.height)
+                }
+                PathLine {
+                    x: stem.r
+                    y: stem.height
+                }
+                PathLine {
+                    x: stem.r + 2 * stem.half
+                    y: stem.height
+                }
+                PathLine {
+                    x: stem.r + 2 * stem.half
+                    y: Math.min(stem.r, stem.height)
+                }
+                PathArc {
+                    x: stem.width
+                    y: 0
+                    radiusX: stem.r
+                    radiusY: Math.min(stem.r, stem.height)
+                }
+                PathLine {
+                    x: 0
+                    y: 0
+                }
+            }
+        }
+
+        // The button, drawn again over the stem so its icon stays whole.
+        Rectangle {
+            x: popout.from.x
+            y: popout.from.y
+            width: popout.from.width
+            height: popout.from.height
+            radius: width / 2
+            color: panel.color
+            opacity: Math.min(1, popout.shown * 3)
+
+            Symbol {
+                anchors.centerIn: parent
+                text: popout.icon
+                fill: 1
+                size: 30
+                color: Colours.palette.m3primary
+            }
+        }
+
         Rectangle {
             id: panel
 
-            readonly property bool wide: root.menu === "episodes" || root.menu === "settings"
-            property string shownMenu: ""
+            readonly property bool wide: popout.wide
 
-            x: root.menu !== "" ? 1920 - width - 48 : 1920 + 20
-            y: 48
-            width: wide ? 820 : 600
-            height: 1080 - 96
-            radius: 32
+            x: popout.lerp(popout.cx - popout.from.width / 2, popout.fullX)
+            width: popout.lerp(popout.from.width, popout.fullW)
+            height: popout.lerp(0, popout.fullH)
+            y: popout.bottomY - height
+            radius: Math.min(32, width / 2, height / 2)
             color: Colours.palette.m3surfaceContainer
-
-            Behavior on x {
-                Anim {
-                    type: Anim.DefaultSpatial
-                }
-            }
+            clip: true
+            visible: height > 0.5
 
             MouseArea {
                 anchors.fill: parent
@@ -1945,220 +2127,284 @@ TvPage {
                 onWheel: wheel => list.flick(0, wheel.angleDelta.y * 8)
             }
 
-            TText {
-                x: 40
-                y: 36
-                text: root.menuTitle
-                font.pixelSize: 32
-                font.weight: 700
-            }
+            // At its full size, still on screen while the pop-out grows round it.
+            Item {
+                id: menuContent
 
-            TText {
-                x: 40
-                y: 84
-                visible: root.menu === "episodes"
-                text: root.item?.show ?? ""
-                font.pixelSize: 18
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
-            }
+                x: popout.fullX - panel.x
+                y: panel.height - popout.fullH
+                width: popout.fullW
+                height: popout.fullH
+                opacity: popout.contentShown
 
-            ListView {
-                id: list
+                TText {
+                    x: 40
+                    y: 36
+                    text: popout.title
+                    font.pixelSize: 32
+                    font.weight: 700
+                }
 
-                x: 20
-                y: root.menu === "episodes" ? 130 : 110
-                width: parent.width - 40
-                height: parent.height - y - 90
-                clip: true
-                spacing: 6
-                model: root.menuEntries
-                currentIndex: root.menuIndex
-                highlight: Item {}
-                highlightFollowsCurrentItem: true
-                highlightRangeMode: ListView.ApplyRange
-                preferredHighlightBegin: 80
-                preferredHighlightEnd: height - 120
-                highlightMoveDuration: 220
-                boundsBehavior: Flickable.StopAtBounds
+                TText {
+                    x: 40
+                    y: 84
+                    visible: popout.kind === "episodes"
+                    text: root.item?.show ?? ""
+                    font.pixelSize: 18
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
+                }
 
-                delegate: Item {
-                    id: entry
+                ListView {
+                    id: list
 
-                    required property var modelData
-                    required property int index
-                    readonly property bool on: root.menuIndex === index
-                    readonly property bool ep: root.menu === "episodes"
-                    readonly property var hist: ep ? History.get(modelData.item.id) : null
-                    readonly property real progress: hist && !hist.watched && (hist.duration ?? 0) > 0 ? Math.min(1, (hist.position ?? 0) / hist.duration) : 0
+                    x: 20
+                    y: popout.kind === "episodes" ? 130 : 110
+                    width: parent.width - 40
+                    height: parent.height - y - 90
+                    clip: true
+                    // Room for the focus ring inside the clip.
+                    topMargin: 6
+                    bottomMargin: 6
+                    spacing: 6
+                    model: popout.entries
+                    currentIndex: root.menuIndex
+                    highlight: Item {}
+                    highlightFollowsCurrentItem: true
+                    highlightRangeMode: ListView.ApplyRange
+                    preferredHighlightBegin: 80
+                    preferredHighlightEnd: height - 120
+                    highlightMoveDuration: 220
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    width: list.width
-                    height: ep ? 120 : (modelData.detail ? 80 : 64)
+                    delegate: Item {
+                        id: entry
 
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        radius: 18
-                        color: entry.on ? Colours.palette.m3surfaceContainerHighest : "transparent"
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: root.menuIndex === index
+                        readonly property bool ep: popout.kind === "episodes"
+                        readonly property var hist: ep ? History.get(modelData.item.id) : null
+                        readonly property real progress: hist && !hist.watched && (hist.duration ?? 0) > 0 ? Math.min(1, (hist.position ?? 0) / hist.duration) : 0
 
-                        Behavior on color {
-                            CAnim {}
-                        }
-                    }
-
-                    FocusRing {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        radius: 22
-                        shown: entry.on
-                    }
-
-                    // Episodes: picture, "S1 E3", title, how far you got
-                    ClippingRectangle {
-                        id: thumb
-
-                        x: 22
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: entry.ep
-                        width: 160
-                        height: 90
-                        radius: 12
-                        color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
-
-                        Image {
-                            anchors.fill: parent
-                            source: entry.ep ? (entry.modelData.item.thumb ?? "") : ""
-                            sourceSize.width: Math.ceil(160 * root.pixelScale)
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                        }
+                        width: list.width
+                        height: ep ? 120 : (modelData.detail ? 80 : 64)
 
                         Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width * entry.progress
-                            height: 5
-                            visible: entry.progress > 0
-                            color: Colours.palette.m3primary
-                        }
-                    }
+                            anchors.fill: parent
+                            anchors.margins: 6
+                            radius: 18
+                            color: entry.on ? Colours.palette.m3surfaceContainerHighest : "transparent"
 
-                    Symbol {
-                        x: 26
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !entry.ep && root.menu !== "settings" || (entry.modelData.icon ?? "") !== ""
-                        text: entry.modelData.icon ?? "check"
-                        size: 28
-                        fill: 1
-                        color: Colours.palette.m3primary
-                        opacity: entry.modelData.on || (entry.modelData.icon ?? "") !== "" ? 1 : 0
-                    }
-
-                    // Settings: the value, with ◀ ▶ to change it
-                    Row {
-                        id: valueRow
-
-                        anchors.right: parent.right
-                        anchors.rightMargin: 24
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: entry.modelData.value !== undefined
-                        spacing: 4
-
-                        Symbol {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !!entry.modelData.adjust
-                            text: "chevron_left"
-                            size: 26
-                            color: Qt.alpha(Colours.palette.m3onSurface, entry.on ? 0.9 : 0.4)
-
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -6
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.adjust(entry.modelData.key, -1)
+                            Behavior on color {
+                                CAnim {}
                             }
                         }
 
-                        TText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: entry.modelData.value ?? ""
-                            font.pixelSize: 19
-                            font.weight: 600
-                            color: Colours.palette.m3primary
+                        FocusRing {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            radius: 22
+                            shown: entry.on
                         }
 
-                        Symbol {
+                        // Episodes: picture, "S1 E3", title, how far you got
+                        ClippingRectangle {
+                            id: thumb
+
+                            x: 22
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !!entry.modelData.adjust
-                            text: "chevron_right"
-                            size: 26
-                            color: Qt.alpha(Colours.palette.m3onSurface, entry.on ? 0.9 : 0.4)
-
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -6
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.adjust(entry.modelData.key, 1)
-                            }
-                        }
-                    }
-
-                    Column {
-                        x: entry.ep ? thumb.x + thumb.width + 22 : (root.menu === "settings" && (entry.modelData.icon ?? "") === "" ? 30 : 74)
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - x - 40 - (valueRow.visible ? valueRow.width + 16 : 0)
-                        spacing: 4
-
-                        TText {
                             visible: entry.ep
-                            text: entry.modelData.on ? qsTr("%1 · NOW PLAYING").arg(entry.modelData.detail) : entry.hist?.watched ? qsTr("%1 · WATCHED").arg(entry.modelData.detail) : entry.modelData.detail
-                            font.pixelSize: 14
-                            font.weight: 700
-                            font.letterSpacing: 1.2
-                            color: entry.modelData.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                            width: 160
+                            height: 90
+                            radius: 12
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+
+                            Image {
+                                anchors.fill: parent
+                                source: entry.ep ? (entry.modelData.item.thumb ?? "") : ""
+                                sourceSize.width: Math.ceil(160 * root.pixelScale)
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width * entry.progress
+                                height: 5
+                                visible: entry.progress > 0
+                                color: Colours.palette.m3primary
+                            }
                         }
 
-                        TText {
-                            width: parent.width
-                            elide: Text.ElideRight
-                            text: entry.modelData.label
-                            font.pixelSize: entry.ep ? 21 : 22
-                            font.weight: entry.modelData.on ? 700 : 500
-                            color: entry.modelData.on && !entry.ep ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                        Symbol {
+                            x: 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !entry.ep && popout.kind !== "settings" || (entry.modelData.icon ?? "") !== ""
+                            text: entry.modelData.icon ?? "check"
+                            size: 28
+                            fill: 1
+                            color: Colours.palette.m3primary
+                            opacity: entry.modelData.on || (entry.modelData.icon ?? "") !== "" ? 1 : 0
                         }
 
-                        TText {
-                            width: parent.width
-                            elide: Text.ElideRight
-                            visible: !entry.ep && text !== ""
-                            text: entry.modelData.detail
-                            font.pixelSize: 15
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
-                        }
-                    }
+                        // Settings: the value, with ◀ ▶ to change it
+                        Row {
+                            id: valueRow
 
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = entry.index
-                        onClicked: root.pick(entry.index)
+                            anchors.right: parent.right
+                            anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: entry.modelData.value !== undefined
+                            spacing: 4
+
+                            Symbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !!entry.modelData.adjust
+                                text: "chevron_left"
+                                size: 26
+                                color: Qt.alpha(Colours.palette.m3onSurface, entry.on ? 0.9 : 0.4)
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -6
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.adjust(entry.modelData.key, -1)
+                                }
+                            }
+
+                            TText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: entry.modelData.value ?? ""
+                                font.pixelSize: 19
+                                font.weight: 600
+                                color: Colours.palette.m3primary
+                            }
+
+                            Symbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !!entry.modelData.adjust
+                                text: "chevron_right"
+                                size: 26
+                                color: Qt.alpha(Colours.palette.m3onSurface, entry.on ? 0.9 : 0.4)
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -6
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.adjust(entry.modelData.key, 1)
+                                }
+                            }
+                        }
+
+                        Column {
+                            x: entry.ep ? thumb.x + thumb.width + 22 : (popout.kind === "settings" && (entry.modelData.icon ?? "") === "" ? 30 : 74)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - x - 40 - (valueRow.visible ? valueRow.width + 16 : 0)
+                            spacing: 4
+
+                            TText {
+                                visible: entry.ep
+                                text: entry.modelData.on ? qsTr("%1 · NOW PLAYING").arg(entry.modelData.detail) : entry.hist?.watched ? qsTr("%1 · WATCHED").arg(entry.modelData.detail) : entry.modelData.detail
+                                font.pixelSize: 14
+                                font.weight: 700
+                                font.letterSpacing: 1.2
+                                color: entry.modelData.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                            }
+
+                            TText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: entry.modelData.label
+                                font.pixelSize: entry.ep ? 21 : 22
+                                font.weight: entry.modelData.on ? 700 : 500
+                                color: entry.modelData.on && !entry.ep ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                            }
+
+                            TText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                visible: !entry.ep && text !== ""
+                                text: entry.modelData.detail
+                                font.pixelSize: 15
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = entry.index
+                            onClicked: root.pick(entry.index)
+                        }
                     }
                 }
-            }
 
-            Hints {
-                anchors.right: parent.right
-                anchors.rightMargin: 40
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 32
-                showHome: false
-                hints: root.menu === "settings" && root.menuEntries[root.menuIndex]?.adjust ? [
-                    { button: "left", label: qsTr("Less") },
-                    { button: "right", label: qsTr("More") },
-                    { button: "back", label: qsTr("Close") }
-                ] : [
-                    { button: "accept", label: qsTr("Choose") },
-                    { button: "back", label: qsTr("Close") }
-                ]
+                // More above or below: the list fades out at that edge instead of
+                // cutting a row off.
+                Rectangle {
+                    x: list.x
+                    y: list.y
+                    width: list.width
+                    height: 40
+                    opacity: list.contentY > -list.topMargin + 2 ? 1 : 0
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: panel.color
+                        }
+                        GradientStop {
+                            position: 1
+                            color: Qt.alpha(panel.color, 0)
+                        }
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 160
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: list.x
+                    y: list.y + list.height - height
+                    width: list.width
+                    height: 56
+                    opacity: list.contentY + list.height < list.contentHeight + list.bottomMargin - 2 ? 1 : 0
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Qt.alpha(panel.color, 0)
+                        }
+                        GradientStop {
+                            position: 1
+                            color: panel.color
+                        }
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 160
+                        }
+                    }
+                }
+
+                Hints {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 40
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 32
+                    showHome: false
+                    hints: popout.kind === "settings" && popout.entries[root.menuIndex]?.adjust ? [
+                        { button: "left", label: qsTr("Less") },
+                        { button: "right", label: qsTr("More") },
+                        { button: "back", label: qsTr("Close") }
+                    ] : [
+                        { button: "accept", label: qsTr("Choose") },
+                        { button: "back", label: qsTr("Close") }
+                    ]
+                }
             }
         }
     }
