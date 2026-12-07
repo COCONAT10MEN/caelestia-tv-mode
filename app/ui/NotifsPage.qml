@@ -191,10 +191,15 @@ TvPage {
         ListView {
             id: list
 
-            x: 16
-            y: 100
-            width: parent.width - 32
-            height: parent.height - y - 16
+            // 6 px around the cards inside the clip, for the focus ring.
+            x: 10
+            y: 94
+            width: parent.width - 20
+            height: parent.height - y - 10
+            leftMargin: 6
+            rightMargin: 6
+            topMargin: 6
+            bottomMargin: 6
             clip: true
             spacing: 10
             model: root.items
@@ -234,7 +239,7 @@ TvPage {
                 required property int index
                 readonly property bool on: root.index === index
 
-                width: list.width
+                width: list.width - 12
                 height: Math.max(96, body.y + body.height + 18)
                 radius: 22
                 color: on ? Qt.alpha(Colours.palette.m3onSurface, 0.1) : Qt.alpha(Colours.palette.m3onSurface, 0.04)

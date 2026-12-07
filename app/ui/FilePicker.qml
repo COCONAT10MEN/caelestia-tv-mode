@@ -1209,9 +1209,15 @@ TvPage {
         ListView {
             id: list
 
-            y: heads.height
-            width: parent.width
-            height: parent.height - y
+            // 6 px around the rows inside the clip: the focus ring sits outside a row.
+            x: -6
+            y: heads.height - 6
+            width: parent.width + 12
+            height: parent.height - y + 6
+            leftMargin: 6
+            rightMargin: 6
+            topMargin: 6
+            bottomMargin: 6
             visible: !root.grid
             clip: true
             spacing: 4
@@ -1234,7 +1240,7 @@ TvPage {
                 readonly property bool sel: root.index === index
                 readonly property bool usable: modelData.dir || root.mode === "folder" || root.allTypes || root.modeExt.includes(modelData.ext)
 
-                width: list.width
+                width: list.width - 12
                 height: 58
                 radius: 16
                 color: row.on ? Colours.palette.m3secondaryContainer : row.sel ? Qt.alpha(Colours.palette.m3onSurface, 0.1) : rowArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.06) : "transparent"

@@ -105,6 +105,16 @@ Singleton {
             property string navMouse: "edges"
             // Movie and show covers: "portrait" posters, "landscape" backdrops, or "mixed" (posters, the focused one a backdrop).
             property string coverStyle: "portrait"
+            // Games and Search covers, same choices as coverStyle.
+            property string gamesCovers: "portrait"
+            property string searchCovers: "portrait"
+            // Each tab's layout: "home" (details on top, a row of covers at the bottom)
+            // or "grid" (a grid of covers beside a details panel).
+            property string watchLayout: "grid"
+            property string gamesLayout: "home"
+            property string searchLayout: "grid"
+            // Which side the details panel sits on in the grid layouts: "right" or "left".
+            property string detailsSide: "right"
             // Show page: "tabs" (one season at a time) or "stacked" (each season's row under the last).
             property string seasonLayout: "tabs"
             // Show page: each season's own portrait poster at the start of its episodes.

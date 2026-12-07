@@ -406,9 +406,13 @@ TvPage {
         ListView {
             id: lyricList
 
+            // 6 px each side inside the clip, for the focus ring.
+            x: -6
             y: tabRow.height + 24
-            width: parent.width
+            width: parent.width + 12
             height: parent.height - y
+            leftMargin: 6
+            rightMargin: 6
             visible: root.tab === "lyrics" && root.synced !== null
             clip: true
             spacing: 4
@@ -431,7 +435,7 @@ TvPage {
                 readonly property bool sung: index === Music.lyricLine
                 readonly property bool on: root.zone === "side" && root.sideIndex === index
 
-                width: lyricList.width
+                width: lyricList.width - 12
                 height: Math.max(40, lineText.implicitHeight + 16)
 
                 Rectangle {

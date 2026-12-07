@@ -73,6 +73,11 @@ TvPage {
         const toggle = (key, label, sub) => r.push({ kind: "toggle", id: key, key: key, label: label, sub: sub ?? "", on: !!root.cfg[key] });
         const action = (id, label, sub, icon, extra) => r.push(Object.assign({ kind: "action", id: id, label: label, sub: sub ?? "", icon: icon ?? "chevron_right" }, extra ?? {}));
 
+        const coverName = v => ({ landscape: qsTr("Landscape"), mixed: qsTr("Mixed") })[v] ?? qsTr("Portrait");
+        const coverSub = v => v === "mixed" ? qsTr("Portrait, the focused one landscape") : "";
+        const layoutName = v => v === "home" ? qsTr("Like Home") : qsTr("Grid");
+        const layoutSub = v => v === "home" ? qsTr("Details on top, covers in a row at the bottom") : qsTr("Covers in a grid beside the details");
+
         sec("tv", qsTr("TV"));
         r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
         r.push({ kind: "choice", id: "audioOutput", label: qsTr("Sound"), sub: qsTr("Where the sound plays while TV mode is open"), value: root.audioChoices[root.audioIndex]?.label ?? "" });
@@ -90,6 +95,7 @@ TvPage {
         r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), value: root.navNames[root.navIndex] });
         r.push({ kind: "choice", id: "navStops", label: qsTr("LB / RB stop on"), value: (cfg.navStops ?? "all") === "tabs" ? qsTr("Tabs only") : qsTr("Everything on the bar") });
         r.push({ kind: "choice", id: "navMouse", label: qsTr("Bar shows with the mouse at"), value: (cfg.navMouse ?? "edges") === "bar" ? qsTr("The bar's edge") : qsTr("Top or bottom edge") });
+        r.push({ kind: "choice", id: "detailsSide", label: qsTr("Details side"), sub: qsTr("Where the details sit in grid layouts; the covers take the other side"), value: (cfg.detailsSide ?? "right") === "left" ? qsTr("Left") : qsTr("Right") });
         toggle("dynamicColour", qsTr("Colours from the artwork"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
@@ -100,6 +106,8 @@ TvPage {
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Watch, Music and shows ask again next time"), "restart_alt");
 
         sec("games", qsTr("Games"));
+        r.push({ kind: "choice", id: "gamesLayout", label: qsTr("Layout"), value: layoutName(cfg.gamesLayout), sub: layoutSub(cfg.gamesLayout) });
+        r.push({ kind: "choice", id: "gamesCovers", label: qsTr("Covers"), value: coverName(cfg.gamesCovers), sub: coverSub(cfg.gamesCovers) });
         toggle("steam", qsTr("Steam"));
         toggle("atlauncher", qsTr("ATLauncher"), qsTr("Minecraft instances"));
         toggle("fetchArtwork", qsTr("Download missing artwork"), qsTr("Covers Steam hasn't cached yet"));
@@ -113,7 +121,8 @@ TvPage {
         action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set. New movies in this folder appear by themselves."), "folder_open", { folderKey: "moviesFolder" });
         if (root.cfg.showsFolder || root.cfg.moviesFolder)
             action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
-        r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: ({ landscape: qsTr("Landscape"), mixed: qsTr("Mixed") })[cfg.coverStyle] ?? qsTr("Portrait"), sub: cfg.coverStyle === "mixed" ? qsTr("Portrait, the focused one landscape") : "" });
+        r.push({ kind: "choice", id: "watchLayout", label: qsTr("Layout"), value: layoutName(cfg.watchLayout), sub: layoutSub(cfg.watchLayout) });
+        r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: coverName(cfg.coverStyle), sub: coverSub(cfg.coverStyle) });
         r.push({ kind: "choice", id: "seasonLayout", label: qsTr("Seasons"), value: cfg.seasonLayout === "stacked" ? qsTr("One under another") : qsTr("Tabs") });
         toggle("seasonPosters", qsTr("Season posters"), qsTr("Each season's own poster beside its episodes, when there is one"));
         toggle("episodeNames", qsTr("Episode names"));
@@ -126,6 +135,10 @@ TvPage {
         action("musicFolder", qsTr("Music folder"), (root.cfg.musicFolder ? root.cfg.musicFolder : qsTr("Your Music folder: %1").arg(Music.folder)) + " · " + (Music.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(Music.tracks.length)), "folder_open", { folderKey: "musicFolder" });
         toggle("deckLyrics", qsTr("Lyrics over the mini player's cover"), qsTr("Pressing the cover switches this too"));
         toggle("musicOnline", qsTr("Look up missing details online"), qsTr("Covers, albums, lyrics and artist info the files don't have. Free services, no account: Deezer, iTunes, LRCLIB, Wikipedia"));
+
+        sec("search", qsTr("Search"));
+        r.push({ kind: "choice", id: "searchLayout", label: qsTr("Layout"), value: layoutName(cfg.searchLayout), sub: cfg.searchLayout === "home" ? qsTr("The search bar in the middle, results in a row at the bottom") : qsTr("Results in a grid, the search bar above the details") });
+        r.push({ kind: "choice", id: "searchCovers", label: qsTr("Covers"), value: coverName(cfg.searchCovers), sub: coverSub(cfg.searchCovers) });
 
         sec("apps", qsTr("Apps"));
         toggle("appsFullscreen", qsTr("Open apps full screen"));
@@ -229,7 +242,7 @@ TvPage {
     }
 
     function cycle(id: string, step: int): void {
-        const lists = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
+        const lists = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
         if (lists[id]) {
             const v = lists[id];
             TvConfig.data[id] = v[(Math.max(0, v.indexOf(TvConfig.data[id] ?? v[0])) + step + v.length) % v.length];
