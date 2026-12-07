@@ -1288,6 +1288,7 @@ FocusScope {
             onBrowseFolder: (done, start) => root.browse("folder", qsTr("Choose a folder"), start || Quickshell.env("HOME"), done, null)
             onOpenProfiles: root.openPage(profilesPage, {})
             onStartTour: root.startTour()
+            onBrowseSettings: done => root.browse("settings", qsTr("Choose a settings file"), Quickshell.env("HOME"), done, null)
         }
     }
 

@@ -21,6 +21,54 @@ Singleton {
         file.writeAdapter();
     }
 
+    // Settings → Export / Import: everything but what belongs to this PC (the TMDB key,
+    // which screen is the TV, the sound output).
+    readonly property var personal: ["metadataKey", "outputName", "outputEdid", "audioOutput"]
+    property string transfer: ""
+
+    function exportTo(folder: string): void {
+        const o = JSON.parse(file.text() || "{}");
+        for (const k of root.personal)
+            delete o[k];
+        out.path = folder.replace(/\/$/, "") + "/tv-mode-settings.json";
+        out.setText(JSON.stringify(o, null, 2) + "\n");
+        root.transfer = qsTr("Saved to %1").arg(out.path);
+    }
+
+    function importFrom(path: string): void {
+        reader.path = "";
+        reader.path = path;
+    }
+
+    FileView {
+        id: out
+
+        printErrors: false
+    }
+
+    FileView {
+        id: reader
+
+        printErrors: false
+        onLoaded: {
+            let o = null;
+            try {
+                o = JSON.parse(text());
+            } catch (e) {}
+            let n = 0;
+            for (const k in o ?? {}) {
+                if (k in adapter && !root.personal.includes(k) && typeof adapter[k] === typeof o[k] && typeof o[k] !== "object") {
+                    adapter[k] = o[k];
+                    n++;
+                }
+            }
+            if (n)
+                root.save();
+            root.transfer = n ? qsTr("Loaded %1 settings").arg(n) : qsTr("That file has no TV mode settings");
+        }
+        onLoadFailed: root.transfer = qsTr("Couldn't read that file")
+    }
+
     FileView {
         id: file
 

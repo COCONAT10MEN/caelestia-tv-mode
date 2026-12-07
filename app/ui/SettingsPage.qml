@@ -26,6 +26,7 @@ TvPage {
     signal browseFolder(var done, string start)
     signal openProfiles
     signal startTour
+    signal browseSettings(var done)
 
     readonly property var cfg: TvConfig.data
 
@@ -93,6 +94,8 @@ TvPage {
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
         toggle("hoverFocus", qsTr("Pointer moves the selection"), qsTr("Pointing at something selects it and scrolls to it. Handy with an air mouse; off, the mouse only clicks"));
+        action("exportSettings", qsTr("Export settings"), TvConfig.transfer || qsTr("To a file you pick a folder for (without your TMDB key)"), "upload");
+        action("importSettings", qsTr("Import settings"), qsTr("From a tv-mode-settings.json"), "download");
         action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Watch, Music and shows ask again next time"), "restart_alt");
 
@@ -304,6 +307,16 @@ TvPage {
             Importer.autoScan();
         } else if (r.id === "askAgain") {
             root.setKey("asked", "");
+        } else if (r.id === "exportSettings") {
+            root.browseFolder(path => {
+                if (path)
+                    TvConfig.exportTo(path);
+            }, "");
+        } else if (r.id === "importSettings") {
+            root.browseSettings(path => {
+                if (path)
+                    TvConfig.importFrom(path);
+            });
         } else if (r.id === "tour") {
             root.startTour();
         } else if (r.id === "clearStats") {
