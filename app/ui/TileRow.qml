@@ -17,6 +17,8 @@ Item {
     property bool active
     property real pixelScale: 1
     property real titleGap: size === "cover" ? 22 : 16
+    // Posters, the focused one opening out into its landscape picture.
+    property bool mixed: false
 
     readonly property int count: items.length + (addLabel ? 1 : 0)
     readonly property var currentItem: current < items.length ? items[current] : null
@@ -91,16 +93,30 @@ Item {
         model: root.count
 
         delegate: Tile {
+            id: tile
+
             required property int index
             readonly property bool isAdd: index >= root.items.length
             readonly property var item: isAdd ? null : root.items[index]
+            readonly property bool open: root.mixed && focused && !isAdd && !!item.wideCover
 
             y: 10
-            width: root.tileSize.width
+            width: open ? Math.round(root.tileSize.height * 16 / 9) : root.tileSize.width
             height: root.tileSize.height
+            focusScale: root.mixed ? 1 : 1.1
+            sourceWidth: root.mixed ? Math.round(root.tileSize.height * 16 / 9) : width
+
+            Behavior on width {
+                enabled: root.mixed
+                NumberAnimation {
+                    duration: 420
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+                }
+            }
             dashed: isAdd
             title: isAdd ? root.addLabel : (item.title || "")
-            cover: isAdd ? "" : (root.size === "wide" ? (item.wideCover || item.hero || item.cover || "") : (item.cover || ""))
+            cover: isAdd ? "" : (root.size === "wide" || tile.open ? (item.wideCover || item.hero || item.cover || "") : (item.cover || ""))
             icon: isAdd ? "" : (item.icon || "")
             badge: isAdd ? "" : (item.badge || "")
             tag: isAdd ? "" : (item.tag || "")

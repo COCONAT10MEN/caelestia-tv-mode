@@ -36,14 +36,23 @@ Item {
         return root.source === "" || g.source === root.source;
     }
 
+    // "home": the hero on top, rows of covers below. "grid": every game in one grid beside
+    // the details (on the side picked in Settings).
+    readonly property bool home: (TvConfig.data.gamesLayout ?? "home") !== "grid"
+    readonly property bool detailsLeft: TvConfig.data.detailsSide === "left"
+    readonly property string coverStyle: TvConfig.data.gamesCovers ?? "portrait"
+    readonly property real coversX: root.home || !root.detailsLeft ? 96 : 1920 - 96 - 1080
+    // Recently played and Steam follow the cover style (the others only have wide art).
+    readonly property string coverSize: root.coverStyle === "landscape" ? "wide" : "small"
+
     readonly property var rows: {
         const out = [];
         const recent = Library.recentGames.filter(keep).slice(0, 20);
         if (recent.length)
-            out.push({ key: "recent", title: qsTr("Recently played"), size: "small", items: recent.map(g => root.card(g)) });
+            out.push({ key: "recent", title: qsTr("Recently played"), size: root.coverSize, items: recent.map(g => root.card(g)) });
         const steam = Library.bySource("steam").filter(keep);
         if (Library.sources.steam?.available && (root.source === "" || root.source === "steam") && steam.length)
-            out.push({ key: "steam", title: "Steam", size: "small", items: steam.map(g => root.card(g)) });
+            out.push({ key: "steam", title: "Steam", size: root.coverSize, items: steam.map(g => root.card(g)) });
         const atl = Library.bySource("atlauncher").filter(keep);
         if (Library.sources.atlauncher?.available && (root.source === "" || root.source === "atlauncher"))
             out.push({ key: "atlauncher", title: "ATLauncher", size: "wide", items: atl.map(g => root.card(g)) });
@@ -52,13 +61,19 @@ Item {
         return out;
     }
 
+    // Grid: every game the filters keep, the last played first.
+    readonly property var gridCards: root.home ? [] : Library.games.filter(keep).slice().sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || (a.title ?? "").localeCompare(b.title ?? "")).map(g => root.card(g))
+    property int gridIndex: 0
+
+    onGridCardsChanged: if (gridIndex >= gridCards.length) gridIndex = Math.max(0, gridCards.length - 1)
+
     // -1: the filter chips at the top.
     property int rowIndex: 0
     property int chipIndex: 0
     readonly property int rowShown: Math.max(0, Math.min(rowIndex, rows.length - 1))
     readonly property var currentRow: rows[rowShown] ?? null
     readonly property Item currentRowItem: rowRepeater.count > 0 ? rowRepeater.itemAt(rowShown) : null
-    readonly property var focused: currentRowItem?.currentItem ?? null
+    readonly property var focused: root.home ? (currentRowItem?.currentItem ?? null) : (root.rowIndex >= 0 ? root.gridCards[root.gridIndex] ?? null : null)
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
     onRowsChanged: if (rowIndex >= rows.length) rowIndex = Math.max(0, rows.length - 1)
@@ -69,12 +84,20 @@ Item {
         { id: "installed", type: "chip", label: qsTr("Installed"), selected: root.filter === "installed" },
         { id: "favorites", type: "chip", label: qsTr("Favorites"), selected: root.filter === "favorites" },
         { id: "source", type: "chip", label: root.sourceText + " ▾", selected: root.source !== "" }
-    ]
+    ].concat(root.home ? [] : [{ id: "add", type: "chip", label: "+ " + qsTr("Add a game"), selected: false }])
 
-    // The hero's own buttons say what A and Y do.
-    readonly property var hints: []
+    // Home: the hero's own buttons say what A and Y do.
+    readonly property var hints: root.home ? [] : root.focused ? [
+        { button: "accept", label: root.focused.cta },
+        { button: "details", label: root.focused.secondary?.label ?? qsTr("Details") },
+        { button: "options", label: qsTr("More") }
+    ] : []
 
     function headerAction(id: string): void {
+        if (id === "add") {
+            root.addGame();
+            return;
+        }
         if (id === "source") {
             const order = [""].concat(["steam", "atlauncher", "shortcut"].filter(s => s === "shortcut" || Library.sources[s]?.available));
             root.source = order[(order.indexOf(root.source) + 1) % order.length];
@@ -98,11 +121,35 @@ Item {
                 root.rowIndex = -1;
                 return true;
             case "down":
-                if (root.rows.length)
+                if (root.home ? root.rows.length : root.gridCards.length)
                     root.rowIndex = 0;
                 return true;
             }
             return false;
+        }
+        if (!root.home) {
+            if (a === "up" && !grid.nav("up")) {
+                root.rowIndex = -1;
+                return true;
+            }
+            if (["left", "right", "down", "up"].includes(a)) {
+                grid.nav(a);
+                return true;
+            }
+            if (a === "accept") {
+                if (root.focused)
+                    root.play(root.focused);
+                return true;
+            }
+        }
+        if (!root.home && ["details", "options", "x"].includes(a) && root.focused) {
+            if (a === "options")
+                root.more(root.focused);
+            else if (a === "details" && root.focused.secondary)
+                root.secondary(root.focused);
+            else
+                root.openDetails(root.focused);
+            return true;
         }
         const row = root.currentRowItem;
         if (!row)
@@ -153,8 +200,8 @@ Item {
 
     // Filters.
     Row {
-        x: 96
-        y: 118
+        x: root.coversX
+        y: root.home ? 118 : 168
         spacing: 12
 
         Repeater {
@@ -212,6 +259,7 @@ Item {
     }
 
     Hero {
+        visible: root.home
         x: 96
         y: 190
         width: 900
@@ -241,6 +289,7 @@ Item {
     Item {
         id: viewport
 
+        visible: root.home
         y: 520
         width: parent.width
         height: parent.height - y - TvState.bottomInset
@@ -272,6 +321,7 @@ Item {
                     title: modelData.title
                     subtitle: modelData.key === "atlauncher" && modelData.items.length === 0 ? qsTr("no instances yet") : ""
                     size: modelData.size
+                    mixed: root.coverStyle === "mixed" && modelData.size === "small"
                     items: modelData.items
                     addLabel: modelData.add ?? ""
                     active: root.active && TvState.zone === "content" && root.rowIndex === index
@@ -294,6 +344,56 @@ Item {
                 }
             }
         }
+    }
+
+    CoverGrid {
+        id: grid
+
+        visible: !root.home
+        x: root.coversX - pad
+        y: 244
+        width: 1080 + 2 * pad + 28
+        height: 1080 - y - Math.max(96, TvState.bottomInset)
+        cards: root.gridCards
+        index: root.gridIndex
+        style: root.coverStyle
+        shown: root.active && TvState.zone === "content" && root.rowIndex >= 0
+        badges: false
+        pixelScale: root.pixelScale
+        iconFor: c => "sports_esports"
+        subtitle: c => c?.sourceLabel ?? ""
+        onActivated: i => root.play(root.gridCards[i])
+        onPicked: i => {
+            root.gridIndex = i;
+            root.rowIndex = 0;
+            TvState.zone = "content";
+        }
+    }
+
+    Details {
+        visible: !root.home && opacity > 0
+        x: root.detailsLeft ? 96 : 1920 - 96 - 600
+        width: 600
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 130
+        opacity: root.focused !== null ? 1 : 0
+        card: root.focused
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.DefaultEffects
+            }
+        }
+    }
+
+    // Grid, nothing kept by the filters.
+    TText {
+        visible: !root.home && root.gridCards.length === 0
+        x: root.coversX
+        y: 300
+        text: qsTr("No games here yet")
+        font.pixelSize: 48
+        font.weight: 700
     }
 
     function rowOffset(i: int): real {
