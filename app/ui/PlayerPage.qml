@@ -366,7 +366,7 @@ TvPage {
         side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
         side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
         side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
-        side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), enabled: true });
+        side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide") + "  " + (Input.usingPad ? Input.glyph("view") : "H"), enabled: true });
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true });
         const half = Math.ceil(side.length / 2);
         const out = side.slice(0, half).map(c => Object.assign({ group: "left" }, c));
@@ -788,8 +788,9 @@ TvPage {
             root.seekBy(10);
             return true;
         case "view":
-            if (root.loaded)
-                root.openMenu("speed");
+            // Hide or show the controls (shown again by poke() above when hidden).
+            if (!wasHidden)
+                root.press("hide");
             return true;
         }
         if (wasHidden) {
@@ -876,6 +877,9 @@ TvPage {
             return true;
         case Qt.Key_C:
             root.nav("x");
+            return true;
+        case Qt.Key_H:
+            root.nav("view");
             return true;
         case Qt.Key_S:
             root.press("skipN");

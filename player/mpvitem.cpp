@@ -26,6 +26,9 @@ MpvItem::MpvItem(QQuickItem *parent)
     setProperty(QStringLiteral("cache"), QStringLiteral("yes"));
     setProperty(QStringLiteral("demuxer-max-bytes"), QStringLiteral("256MiB"));
     setProperty(QStringLiteral("audio-client-name"), QStringLiteral("Caelestia TV"));
+    // Don't let libmpv hold Qt's render thread until each frame's display time (up to
+    // 50 ms a frame by default): that made every animation over a playing video stutter.
+    setProperty(QStringLiteral("video-timing-offset"), 0);
 
     connect(mpvController(), &MpvController::propertyChanged, this, &MpvItem::mpvChanged, Qt::QueuedConnection);
     connect(mpvController(), &MpvController::fileLoaded, this, &MpvItem::fileLoaded, Qt::QueuedConnection);

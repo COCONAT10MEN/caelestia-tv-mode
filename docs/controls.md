@@ -35,11 +35,12 @@ In the player: **A** pauses or plays (or skips the intro / plays the next episod
 that button is showing), **left/right** jump 10 s, and any other button brings up the
 controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **≡** opens
 Settings, **LB/RB** go to the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
-closes it. **B** hides the controls, or leaves the video when they're hidden or it's paused.
+closes it. **View** (⧉ / Select) hides or shows the controls. **B** hides them too, or leaves the
+video when they're hidden or it's paused.
 
 Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
 and previous episode, **S** skip the intro, **M** mute, **+/−** volume, **C** subtitles,
-**E** episodes, **F** or **Esc** to leave. With a
+**E** episodes, **H** hide/show the controls, **F** or **Esc** to leave. With a
 mouse: click to pause, scroll to seek, click the bar to jump, right-click to go back.
 
 ---
