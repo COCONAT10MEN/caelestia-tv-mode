@@ -43,6 +43,9 @@ PageBase {
             atlauncherDir: "",
             libraryFolders: [],
             metadataKey: "",
+            steamKey: "",
+            steamFriends: true,
+            steamWishlist: true,
             fetchArtwork: true,
             hiddenApps: [],
             appsFullscreen: true,
@@ -364,11 +367,21 @@ PageBase {
 
         ToggleRow {
             Layout.fillWidth: true
-            last: true
             text: qsTr("Download missing artwork")
             subtext: qsTr("Covers and backdrops from Steam's store when a game has none on disk")
             checked: root.get("fetchArtwork")
             onToggled: root.set("fetchArtwork", checked)
+        }
+
+        TextFieldRow {
+            Layout.fillWidth: true
+            last: true
+            label: qsTr("Steam Web API key")
+            subtext: qsTr("Optional: friends playing on Home, every game you own in Games, and every achievement. Free from steamcommunity.com/dev/apikey. Stays on this computer.")
+            value: root.get("steamKey")
+            placeholderText: qsTr("Not set")
+            field.echoMode: TextInput.Password
+            onEditingFinished: v => root.set("steamKey", v.trim())
         }
 
         SectionHeader {

@@ -1,4 +1,6 @@
 import QtQuick
+import Quickshell
+import Quickshell.Widgets
 import qs.services
 import qs.components
 
@@ -39,6 +41,9 @@ TvPage {
 
     readonly property var actions: {
         const a = [{ id: "play", label: card?.cta ?? qsTr("Play"), primary: true, button: "accept" }];
+        // On your wishlist: just its store page (its trailers and news are below).
+        if (card?.type === "wish")
+            return a;
         if (root.isMedia) {
             if ((card?.progress ?? 0) > 0)
                 a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
@@ -68,7 +73,41 @@ TvPage {
     }
     property int index: 0
 
-    hints: [
+    // Steam games: below the buttons, their achievements, trailers, screenshots, news.
+    readonly property int appid: (!root.isMedia && !root.isApp && root.game?.source === "steam") ? (root.game.appid ?? root.card?.appid ?? 0) : (root.card?.type === "wish" ? root.card.appid : 0)
+    readonly property var steam: extras.info
+    // "actions" (the buttons) or "extras" (the Steam rows below).
+    property string zone: "actions"
+    // Screenshots shown full screen, and a news post being read.
+    property var images: []
+    property int imageIndex: 0
+    property var news: null
+    // Where the Steam rows start (unscrolled): under the details, their first title
+    // peeking in at the bottom.
+    readonly property real extrasTop: Math.max(236 + top.height + 70, 1080 - 210)
+    readonly property real scroll: root.zone === "extras" ? -(root.extrasTop + extras.focusY - 150) : 0
+
+    readonly property var deckNames: ["", qsTr("Deck: unsupported"), qsTr("Deck: playable"), qsTr("Deck: verified")]
+    readonly property string facts: {
+        const s = root.steam, bits = [];
+        if (!s)
+            return "";
+        if (s.store?.release)
+            bits.push(qsTr("Released %1").arg(s.store.release));
+        if ((s.store?.developers ?? []).length)
+            bits.push(s.store.developers.join(", "));
+        if (s.proton)
+            bits.push(qsTr("Runs with %1").arg(s.proton.replace(/_/g, " ").replace(/^proton/i, "Proton")));
+        return bits.join(" · ");
+    }
+
+    hints: root.images.length ? [
+        { button: "left", label: qsTr("Previous") },
+        { button: "right", label: qsTr("Next") },
+        { button: "back", label: qsTr("Close") }
+    ] : root.news ? [
+        { button: "back", label: qsTr("Close") }
+    ] : [
         { button: "accept", label: qsTr("Select") },
         { button: "back", label: qsTr("Back") }
     ]
@@ -115,6 +154,27 @@ TvPage {
     }
 
     function nav(a: string): bool {
+        // Full-screen screenshots: left / right, B closes.
+        if (root.images.length) {
+            if (a === "left" || a === "right")
+                root.imageIndex = (root.imageIndex + (a === "right" ? 1 : -1) + root.images.length) % root.images.length;
+            else if (a === "back" || a === "accept")
+                root.images = [];
+            return true;
+        }
+        // A news post: up / down scroll it, B closes.
+        if (root.news) {
+            if (a === "up" || a === "down")
+                reader.scrollBy(a === "down" ? 160 : -160);
+            else if (a === "back")
+                root.news = null;
+            return true;
+        }
+        if (root.zone === "extras") {
+            if (a === "back" || (!extras.nav(a) && a === "up"))
+                root.zone = "actions";
+            return true;
+        }
         switch (a) {
         case "left":
             root.confirmRemove = false;
@@ -131,17 +191,39 @@ TvPage {
             if (root.card?.secondary)
                 root.secondary(root.card);
             return true;
-        case "up":
         case "down":
+            if (extras.sections.length)
+                root.zone = "extras";
+            return true;
+        case "up":
             return true;
         }
         return false;
     }
 
+    // The page moves up to show the Steam row you're on.
+    property real scrolled: scroll
+
+    Behavior on scrolled {
+        Anim {
+            type: Anim.DefaultSpatial
+        }
+    }
+
     Row {
+        id: top
+
         x: 96
-        y: 236
+        y: 236 + root.scrolled
         spacing: 64
+        // Scrolled up for the Steam rows: it goes, rather than being cut at the top.
+        opacity: root.zone === "extras" ? 0 : 1
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+            }
+        }
 
         Tile {
             width: 300
@@ -174,6 +256,21 @@ TvPage {
                     visible: root.favorite
                     text: qsTr("Favorite")
                 }
+
+                Chip {
+                    visible: (root.steam?.deck ?? 0) > 0
+                    text: root.deckNames[root.steam?.deck ?? 0] ?? ""
+                }
+
+                Chip {
+                    visible: (root.steam?.protondb ?? "") !== ""
+                    text: qsTr("ProtonDB %1").arg(root.steam?.protondb ?? "")
+                }
+
+                Chip {
+                    visible: (root.steam?.store?.metacritic ?? 0) > 0
+                    text: qsTr("Metacritic %1").arg(root.steam?.store?.metacritic ?? 0)
+                }
             }
 
             TText {
@@ -192,6 +289,15 @@ TvPage {
                 text: root.c?.meta ?? ""
                 font.pixelSize: 22
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
+            }
+
+            TText {
+                width: parent.width
+                visible: text !== ""
+                text: root.facts
+                font.pixelSize: 19
+                elide: Text.ElideRight
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.62)
             }
 
             TText {
@@ -230,6 +336,234 @@ TvPage {
                             root.run(modelData.id);
                         }
                     }
+                }
+            }
+        }
+    }
+
+    SteamExtras {
+        id: extras
+
+        y: root.extrasTop + root.scrolled
+        width: parent.width
+        appid: root.appid
+        game: root.game
+        fallbackArt: root.c?.hero || root.c?.cover || ""
+        active: root.zone === "extras" && !root.images.length && !root.news
+        pixelScale: root.pixelScale
+        opacity: root.zone === "extras" ? 1 : 0.55
+        onOpenAchievements: if (root.card?.secondary) root.secondary(root.card)
+        onPlayTrailers: (list, i) => Player.play({
+                trailer: true,
+                items: list.map((m, k) => ({ id: "trailer:" + root.appid + ":" + k, title: m.title, subtitle: root.c?.title ?? "", source: m.url, subs: [], start: 0 })),
+                index: i,
+                art: root.c?.hero || ""
+            })
+        onViewImages: (list, i) => {
+            root.images = list;
+            root.imageIndex = i;
+        }
+        onReadNews: item => {
+            root.news = item;
+            reader.contentY = 0;
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
+    }
+
+    // A screenshot, full screen.
+    Rectangle {
+        anchors.fill: parent
+        z: 20
+        color: "#000000"
+        opacity: root.images.length ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton)
+                    root.images = [];
+                else
+                    root.nav(mouse.x < width / 2 ? "left" : "right");
+            }
+        }
+
+        Image {
+            anchors.fill: parent
+            source: {
+                const p = root.images[root.imageIndex] ?? "";
+                return p.startsWith("/") ? "file://" + p : p;
+            }
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            sourceSize.width: Math.ceil(1920 * root.pixelScale)
+        }
+
+        TText {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 40
+            text: root.images.length > 1 ? (root.imageIndex + 1) + " / " + root.images.length : ""
+            font.pixelSize: 20
+            color: Qt.alpha("white", 0.8)
+        }
+    }
+
+    // A news post or patch notes, to read.
+    Rectangle {
+        anchors.fill: parent
+        z: 20
+        color: Qt.alpha(Colours.palette.m3surface, 0.92)
+        opacity: root.news ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            onClicked: root.news = null
+        }
+
+        Flickable {
+            id: reader
+
+            function scrollBy(d: real): void {
+                readerAnim.to = Math.max(0, Math.min(reader.contentHeight - reader.height, reader.contentY + d));
+                readerAnim.restart();
+            }
+
+            x: (1920 - 1100) / 2 - 20
+            y: 90
+            width: 1100 + 40
+            height: 1080 - 90 - 110
+            clip: true
+            contentHeight: readerCol.implicitHeight + 60
+            boundsBehavior: Flickable.StopAtBounds
+
+            NumberAnimation {
+                id: readerAnim
+
+                target: reader
+                property: "contentY"
+                duration: 260
+                easing.type: Easing.OutCubic
+            }
+
+            Column {
+                id: readerCol
+
+                x: 20
+                y: 20
+                width: 1100
+                spacing: 18
+
+                ClippingRectangle {
+                    visible: (root.news?.image ?? "") !== "" && newsImg.status === Image.Ready
+                    width: parent.width
+                    height: Math.min(460, width * (newsImg.implicitHeight / Math.max(1, newsImg.implicitWidth)))
+                    radius: 28
+                    color: "transparent"
+
+                    Image {
+                        id: newsImg
+
+                        anchors.fill: parent
+                        source: root.news?.image ?? ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize.width: Math.ceil(1100 * root.pixelScale)
+                    }
+                }
+
+                TText {
+                    text: [root.news?.label ?? "", root.news ? extras.date(root.news.date) : ""].filter(x => x).join(" · ").toUpperCase()
+                    font.pixelSize: 15
+                    font.weight: 700
+                    font.letterSpacing: 1.4
+                    color: Colours.palette.m3primary
+                }
+
+                TText {
+                    width: parent.width
+                    text: root.news?.title ?? ""
+                    font.pixelSize: 44
+                    font.weight: 700
+                    wrapMode: Text.Wrap
+                }
+
+                TText {
+                    width: parent.width
+                    text: root.news?.text ?? ""
+                    font.pixelSize: 22
+                    lineHeight: 1.45
+                    wrapMode: Text.Wrap
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.88)
+                }
+            }
+        }
+
+        // More above or below: the text fades out at that edge instead of being cut.
+        Rectangle {
+            x: reader.x
+            y: reader.y
+            width: reader.width
+            height: 70
+            opacity: reader.contentY > 4 ? 1 : 0
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(Colours.palette.m3surface, 0.92)
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.alpha(Colours.palette.m3surface, 0)
+                }
+            }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 160
+                }
+            }
+        }
+
+        Rectangle {
+            x: reader.x
+            y: reader.y + reader.height - height
+            width: reader.width
+            height: 90
+            opacity: reader.contentY + reader.height < reader.contentHeight - 4 ? 1 : 0
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(Colours.palette.m3surface, 0)
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.alpha(Colours.palette.m3surface, 0.92)
+                }
+            }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 160
                 }
             }
         }

@@ -20,7 +20,11 @@ Sources
   ATLauncher  every instances/*/instance.json: loader, Minecraft version, mods.
 
 Usage: library.py [--no-fetch] [--atlauncher-dir DIR] [--no-steam] [--no-atlauncher]
-                  [--steam-library DIR]...
+                  [--steam-library DIR]... [--account STEAMID64]...
+
+With the Steam Web API key in STEAM_API_KEY (and --account), every game the accounts
+own is listed, not only the ones played or installed here. Non-Steam games added to
+Steam (shortcuts.vdf) are listed too.
 """
 
 import json
@@ -264,7 +268,46 @@ def update_state(flags, st):
         state = "required"
     return {"state": state, "progress": progress}
 
-def steam_games(extra=()):
+def shortcut_games(ud, accounts):
+    """Non-Steam games added to Steam (shortcuts.vdf), started through Steam so its
+    overlay and controller layout come along. Art from Steam's grid folder."""
+    out, seen = [], set()
+    for acc in accounts:
+        cfg = os.path.join(ud, acc, "config")
+        try:
+            with open(os.path.join(cfg, "shortcuts.vdf"), "rb") as f:
+                sc = _bin_kv(f.read(), 0, None).get("shortcuts", {})
+        except Exception:
+            continue
+        grid = os.path.join(cfg, "grid")
+
+        def art(aid, suffix):
+            for ext in (".png", ".jpg", ".jpeg", ".webp"):
+                p = os.path.join(grid, f"{aid}{suffix}{ext}")
+                if os.path.isfile(p):
+                    return p
+            return ""
+        for v in sc.values():
+            if not isinstance(v, dict):
+                continue
+            aid = (v.get("appid", 0) or 0) & 0xFFFFFFFF
+            title = (v.get("appname") or "").strip()
+            if not aid or not title or aid in seen:
+                continue
+            seen.add(aid)
+            gameid = (aid << 32) | 0x02000000
+            out.append({
+                "id": f"steam:shortcut:{aid}", "source": "steam", "appid": 0, "nonSteam": True, "title": title,
+                "installed": True, "lastPlayed": int(v.get("lastplaytime", 0) or 0), "playtime": 0,
+                "cover": art(aid, "p"), "hero": art(aid, "_hero"), "logo": art(aid, "_logo"),
+                "header": art(aid, ""), "capsule": "",
+                "launch": ["xdg-open", f"steam://rungameid/{gameid}"], "install": None, "update": None,
+                "secondary": None, "description": "", "meta": "Non-Steam game in Steam",
+            })
+    return out
+
+
+def steam_games(extra=(), owned=()):
     root = steam_root()
     if not root:
         return [], {"available": False}
@@ -335,6 +378,12 @@ def steam_games(extra=()):
             g["lastPlayed"] = max(g["lastPlayed"], last)
             g["playtime"] += play
 
+    # With the Web API key: every game the accounts own, installed or not.
+    for o in owned:
+        if o["appid"] not in games:
+            games[o["appid"]] = {"appid": o["appid"], "title": o["title"], "installed": False,
+                                 "lastPlayed": o["lastPlayed"], "playtime": o["playtime"], "size": 0, "owned": True}
+
     info = appinfo(os.path.join(root, "appcache", "appinfo.vdf"), set(games))
     cache_dir = os.path.join(root, "appcache", "librarycache")
     out = []
@@ -354,8 +403,9 @@ def steam_games(extra=()):
             "install": None if g["installed"] else ["xdg-open", f"steam://install/{appid}"],
             "update": g.get("update"),
             "secondary": {"label": "Achievements", "launch": ["xdg-open", f"steam://url/SteamIDAchievementsPage/{appid}"]},
-            "description": "",
+            "description": "", "owned": bool(g.get("owned")),
         })
+    out += shortcut_games(ud, accounts)
     return out, {"available": True, "path": root, "count": len(out)}
 
 
@@ -477,7 +527,7 @@ def fill_steam(games):
         details = {}
     cdn = "https://shared.steamstatic.com/store_item_assets/steam/apps/{}/{}"
     for g in games:
-        if g["source"] != "steam":
+        if g["source"] != "steam" or not g.get("appid"):
             continue
         appid = g["appid"]
         for kind, name in (("cover", "library_600x900.jpg"), ("hero", "library_hero.jpg"), ("logo", "logo.png")):
@@ -507,6 +557,10 @@ def fill_steam(games):
                     g[kind] = capsule
                     changed = True
         key = str(appid)
+        # Owned but never on this PC: the art is enough (the store's details come with
+        # its page; hundreds of them at once would hit Steam's limits).
+        if g.get("owned") and key not in details:
+            continue
         # ("cv": read with Steam's controller categories; older entries are read again.)
         if key not in details or (details[key] is not None and "cv" not in details[key]):
             try:
@@ -558,7 +612,7 @@ def apply_details(games):
             g["genres"] = d.get("genres", [])
             g["controller"] = d.get("controller", "")
         for kind in ("cover", "hero", "logo"):
-            if g["source"] == "steam" and not g.get(kind):
+            if g["source"] == "steam" and g.get("appid") and not g.get(kind):
                 p = downloaded_art(g["appid"], kind, g.get("capsule", ""))
                 if p:
                     g[kind] = p
@@ -575,8 +629,14 @@ def main():
         atl_dir = args[i + 1] if i + 1 < len(args) else ""
     games, sources = [], {}
     extra = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--steam-library"]
+    ids = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--account"]
     if "--no-steam" not in args:
-        g, s = steam_games(extra)
+        owned = []
+        if fetch_ok and ids and os.environ.get("STEAM_API_KEY"):
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import steam  # beside this file; only with the key
+            owned = steam.owned(ids)
+        g, s = steam_games(extra, owned)
         games += g
         sources["steam"] = s
     if "--no-atlauncher" not in args:

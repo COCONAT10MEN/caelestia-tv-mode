@@ -1,6 +1,6 @@
 # Getting a TMDB key
 
-TMDB is the only thing TV mode uses that needs a key, and it's optional. Without it you
+TMDB's key is optional, like the [Steam one](steam-key.md). Without it you
 still get your shows, matched on AniList and TVmaze, and your movies, named from the
 files. With it, movies get proper posters and backdrops too, and shows get TMDB's artwork
 and episode details, which are usually the most complete.

@@ -103,7 +103,7 @@ TvPage {
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
         toggle("hoverFocus", qsTr("Pointer moves the selection"), qsTr("Pointing at something selects it and scrolls to it. Handy with an air mouse; off, the mouse only clicks"));
-        action("exportSettings", qsTr("Export settings"), TvConfig.transfer || qsTr("To a file you pick a folder for (without your TMDB key)"), "upload");
+        action("exportSettings", qsTr("Export settings"), TvConfig.transfer || qsTr("To a file you pick a folder for (without your TMDB and Steam keys)"), "upload");
         action("importSettings", qsTr("Import settings"), qsTr("From a tv-mode-settings.json"), "download");
         action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Games, Watch, Search, Music and shows ask again next time"), "restart_alt");
@@ -118,6 +118,9 @@ TvPage {
             action("folder:" + f, f, root.confirm === "folder:" + f ? qsTr("Press again to remove this folder") : qsTr("Extra Steam library"), "delete", { folder: f });
         action("addFolder", qsTr("Add a Steam library folder"), qsTr("Only if a library is missing"), "create_new_folder");
         action("rescan", Library.scanning ? qsTr("Looking for games…") : qsTr("Look for new games now"), "", "refresh");
+        r.push({ kind: "text", id: "steamKey", key: "steamKey", secret: true, label: qsTr("Steam Web API key"), sub: qsTr("Optional, free: friends, every game you own, all achievements. Get one at steamcommunity.com/dev/apikey"), value: root.cfg.steamKey });
+        toggle("steamFriends", qsTr("Friends playing, on Home"), !Steam.hasKey ? qsTr("Needs the Steam Web API key") : Steam.friendsError === "private" ? qsTr("Your friends list is private: make it public in Steam to see them here") : qsTr("Who's online and what they're playing"));
+        toggle("steamWishlist", qsTr("Wishlist, in Games"), qsTr("With sale prices. Your Steam wishlist needs to be public"));
 
         sec("watch", qsTr("Watch"));
         action("showsFolder", qsTr("TV shows folder"), root.cfg.showsFolder ? root.cfg.showsFolder : qsTr("Not set. New shows in this folder appear by themselves."), "folder_open", { folderKey: "showsFolder" });
@@ -607,6 +610,57 @@ TvPage {
                 }
             }
 
+            // More above or below: the rows fade out at that edge instead of being cut.
+            Rectangle {
+                x: list.x
+                y: list.y
+                z: 2
+                width: list.width
+                height: 56
+                opacity: list.contentY > -list.topMargin + 2 ? 1 : 0
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: panel.color
+                    }
+                    GradientStop {
+                        position: 1
+                        color: Qt.alpha(panel.color, 0)
+                    }
+                }
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 160
+                    }
+                }
+            }
+
+            Rectangle {
+                x: list.x
+                y: list.y + list.height - height
+                z: 2
+                width: list.width
+                height: 72
+                opacity: list.contentY + list.height < list.contentHeight + list.bottomMargin - 2 ? 1 : 0
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: Qt.alpha(panel.color, 0)
+                    }
+                    GradientStop {
+                        position: 1
+                        color: panel.color
+                    }
+                }
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 160
+                    }
+                }
+            }
+
             ListView {
                 id: list
 
@@ -896,7 +950,7 @@ TvPage {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 48
                     elide: Text.ElideLeft
-                    text: root.draft !== "" ? (root.editing === "metadataKey" && root.draft.length > 8 ? root.draft.slice(0, 4) + "…" + root.draft.slice(-4) : root.draft) : qsTr("Type, or paste with the Paste key")
+                    text: root.draft !== "" ? ((root.rows.find(r => r.key === root.editing)?.secret ?? false) && root.draft.length > 8 ? root.draft.slice(0, 4) + "…" + root.draft.slice(-4) : root.draft) : qsTr("Type, or paste with the Paste key")
                     font.pixelSize: 22
                     color: root.draft !== "" ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, 0.5)
                 }

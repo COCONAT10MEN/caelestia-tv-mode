@@ -357,6 +357,11 @@ FocusScope {
     function play(card: var): void {
         if (!card)
             return;
+        // On your wishlist: its store page.
+        if (card.type === "wish") {
+            Launcher.openSteamUrl("wish:" + card.appid, "steam://store/" + card.appid);
+            return;
+        }
         if (card.type === "media") {
             const m = Media.find(card.id) ?? card.item;
             if (m)

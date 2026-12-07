@@ -141,6 +141,17 @@ Singleton {
         }, { cls: "steam", maximize: true, existing: true, noHistory: true });
     }
 
+    // A steam:// link that opens something in the Steam client (the store, a game's
+    // controller layout, verifying its files ...): TV mode steps aside for Steam.
+    function openSteamUrl(id: string, url: string): void {
+        root.launch({
+            id: id + ":steam",
+            title: "Steam",
+            source: "steam-client",
+            launch: ["xdg-open", url]
+        }, { cls: "steam", maximize: true, existing: true, noHistory: true });
+    }
+
     // Steps aside again for the game that is still running.
     function resume(): void {
         if (root.current && root.windows > 0)

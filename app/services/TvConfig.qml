@@ -23,7 +23,7 @@ Singleton {
 
     // Settings → Export / Import: everything but what belongs to this PC (the TMDB key,
     // which screen is the TV, the sound output).
-    readonly property var personal: ["metadataKey", "outputName", "outputEdid", "audioOutput"]
+    readonly property var personal: ["metadataKey", "steamKey", "outputName", "outputEdid", "audioOutput"]
     property string transfer: ""
 
     function exportTo(folder: string): void {
@@ -141,6 +141,10 @@ Singleton {
             property string atlauncherDir: ""
             property list<string> libraryFolders: []
             property string metadataKey: ""
+            // Steam Web API key (optional): friends, every game you own, all achievements.
+            property string steamKey: ""
+            property bool steamFriends: true
+            property bool steamWishlist: true
             // Default folders: anything new in them is picked up by itself.
             property string moviesFolder: ""
             property string showsFolder: ""

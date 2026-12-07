@@ -54,7 +54,8 @@ Singleton {
         if (!playlist?.items?.length || root.running)
             return;
         root.current = playlist.items[playlist.index ?? 0];
-        Stats.videoStart(playlist);
+        if (!playlist.trailer)
+            Stats.videoStart(playlist);
         playlist.autoplayNext = TvConfig.data.autoplayNext;
         if (root.embedded) {
             root.open = true;
@@ -68,23 +69,37 @@ Singleton {
         root.waiting = true;
         TvState.curtain = true;
         listFile.setText(JSON.stringify(playlist));
-        History.played(root.current.id);
-        Stats.videoPlayed(root.current.id);
+        // (A trailer isn't something you watched.)
+        if (!playlist.trailer) {
+            History.played(root.current.id);
+            Stats.videoPlayed(root.current.id);
+        }
     }
 
     // From the player page.
+    // Steam trailers ("trailer:…") play like anything else but aren't kept as watched.
+    function kept(id: string): bool {
+        return !String(id).startsWith("trailer:");
+    }
+
     function started(id: string): void {
+        if (!root.kept(id))
+            return;
         History.played(id);
         Stats.videoPlayed(id);
     }
 
     function position(id: string, t: real, d: real): void {
+        if (!root.kept(id))
+            return;
         if (d > 0)
             History.update(id, { position: t, duration: d, lastPlayed: Math.floor(Date.now() / 1000), watched: t / d > 0.95 });
         Stats.videoAt(id, t);
     }
 
     function finished(id: string, d: real): void {
+        if (!root.kept(id))
+            return;
         History.update(id, { watched: true, position: 0, duration: d ?? 0, lastPlayed: Math.floor(Date.now() / 1000) });
         Stats.videoFinished(id);
     }
@@ -127,7 +142,7 @@ Singleton {
                 } catch (e) {
                     return;
                 }
-                if (m.e === "item") {
+                if (m.e === "item" && root.kept(m.id)) {
                     History.played(m.id);
                     Stats.videoPlayed(m.id);
                 }

@@ -146,7 +146,11 @@ Singleton {
         for (const f of TvConfig.data.libraryFolders)
             if (f)
                 args.push("--steam-library", f);
+        // With the Steam Web API key: every game these accounts own.
+        for (const i of Steam.allIds)
+            args.push("--account", i);
         scan.command = args;
+        scan.environment = Steam.env();
         root.scanning = true;
         scan.running = true;
     }

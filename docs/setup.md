@@ -11,7 +11,9 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **Shortcut:** Meta+Alt+T by default. You can change it right there. **Meta+T+V** always
   works too (it runs this same shortcut).
 - **Colours from the artwork**, and your name for the greeting
-- **Games:** Steam, extra Steam library folders, ATLauncher, and downloading missing artwork
+- **Games:** Steam, extra Steam library folders, ATLauncher, downloading missing artwork,
+  and an optional Steam Web API key for friends, every game you own and every achievement
+  ([how to get one](steam-key.md))
 - **Watch:** a **TV shows folder** and a **Movies folder** that TV mode checks for new
   videos, playing the next episode automatically, and an optional TMDB key for posters,
   episode names and details ([how to get one](tmdb-key.md)). The key stays on your computer.
@@ -20,8 +22,9 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **Apps:** open apps full screen, and bring back apps you hid on the TV
 
 The same settings are inside TV mode too (your picture → **Settings**, or **Start/≡** on
-Home), laid out for the controller. Profiles are in TV mode itself: the picture at the
-top right (or Settings → Profiles).
+Home), laid out for the controller in tabs: **LB / RB** switch tab, or go up from the
+first setting to the tabs. Profiles are in TV mode itself: the picture at the top right
+(or Settings → Profiles).
 
 ## Profiles and Steam accounts
 
@@ -119,7 +122,7 @@ of this while just browsing your library.
 
 A profile can have a 4-digit PIN (*edit the profile → PIN*). It's typed on TV mode's own number pad with the D-pad or number keys, and kept as a salted hash in your KDE Wallet (in a file only you can read if the wallet isn't open), so no wallet window ever pops up.
 
-*Settings → Export settings* saves your choices to `tv-mode-settings.json` in a folder you pick, and *Import settings* loads one back. Your TMDB key and this PC's screen and sound output are left out.
+*Settings → Export settings* saves your choices to `tv-mode-settings.json` in a folder you pick, and *Import settings* loads one back. Your TMDB and Steam keys and this PC's screen and sound output are left out.
 
 ---
 [← Docs](README.md)

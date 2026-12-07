@@ -12,7 +12,12 @@
   Caelestia's logo and animation files as they are, and reads the theme from Caelestia's
   colour scheme.
 - Helpers in `helpers/`:
-  - `library.py` reads Steam and ATLauncher.
+  - `library.py` reads Steam (and non-Steam games added to it) and ATLauncher; with the
+    Steam Web API key, every game your accounts own.
+  - `steam.py` fills a Steam game's page (achievements, screenshots, the Proton version,
+    the store's trailers and screenshots, news, the Deck rating), your friends who are
+    online and your wishlist. Store and news need no key; the key reaches it in its
+    environment, never on a command line.
   - `scan.py` reads folders into shows, seasons, episodes and movies, matches them with
     TMDB, and builds the entries you confirmed (ffprobe, ffmpegthumbnailer).
   - `media.py` turns stream links into entries (yt-dlp).

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Widgets
 import qs.services
 import qs.components
 import qs.ui
@@ -102,6 +103,116 @@ Item {
         onFocusRequested: i => {
             row.current = i;
             TvState.zone = "content";
+        }
+    }
+
+    // Steam friends who are online (with the Steam Web API key), the ones playing first.
+    // Just to see: nothing here takes focus.
+    Rectangle {
+        id: friendsCard
+
+        readonly property var list: Steam.friends.slice(0, 4)
+
+        anchors.right: parent.right
+        anchors.rightMargin: 96
+        y: 150
+        width: 380
+        height: friendsCol.implicitHeight + 44
+        radius: 28
+        color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.82)
+        opacity: TvConfig.data.steamFriends && list.length > 0 ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 300
+            }
+        }
+
+        Column {
+            id: friendsCol
+
+            x: 24
+            y: 22
+            width: parent.width - 48
+            spacing: 14
+
+            Row {
+                spacing: 10
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "group"
+                    size: 22
+                    fill: 1
+                    color: Colours.palette.m3primary
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Steam.playing.length ? qsTr("Friends playing") : qsTr("Friends online")
+                    font.pixelSize: 18
+                    font.weight: 600
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: String(Steam.friends.length)
+                    font.pixelSize: 16
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                }
+            }
+
+            Repeater {
+                model: friendsCard.list
+
+                Row {
+                    id: friend
+
+                    required property var modelData
+
+                    width: friendsCol.width
+                    spacing: 14
+
+                    ClippingRectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 44
+                        height: 44
+                        radius: 22
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.12)
+
+                        Image {
+                            anchors.fill: parent
+                            source: friend.modelData.avatar ?? ""
+                            sourceSize.width: Math.ceil(44 * root.pixelScale)
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+                    }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 58
+                        spacing: 1
+
+                        TText {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: friend.modelData.name ?? ""
+                            font.pixelSize: 17
+                            font.weight: 500
+                        }
+
+                        TText {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: friend.modelData.game || (friend.modelData.state === 1 ? qsTr("Online") : qsTr("Away"))
+                            font.pixelSize: 14
+                            color: friend.modelData.game ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                        }
+                    }
+                }
+            }
         }
     }
 }

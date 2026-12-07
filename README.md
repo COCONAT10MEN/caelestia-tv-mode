@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.7.6_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.4.5-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.5.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -26,6 +26,12 @@ so nothing it does can take your desktop down.
 
 - **Everything in one place.** Steam (any of your accounts), ATLauncher, your own
   shortcuts, your shows and movies, your music and your apps.
+- **Steam, properly.** Each game's page has your achievements, trailers that play right
+  there, your screenshots, the store's, news and patch notes, the Steam Deck rating and
+  the Proton version, plus controller layout, verify and uninstall. Your wishlist shows
+  in Games with sale prices, and non-Steam games you added to Steam come along. With a
+  free [Steam Web API key](docs/steam-key.md) you also get friends playing on Home and
+  every game you own.
 - **A proper home for your videos.** Point it at a folder and new episodes show up by
   themselves, with posters, a poster for each season, episode names, and where you left
   off. If it isn't sure what something is, it shows you every match it found with a
@@ -78,7 +84,7 @@ is in [the docs](docs/install.md#uninstalling).
 
 ## Docs
 
-[Setting it up](docs/setup.md) · [TMDB key](docs/tmdb-key.md) · [Controls](docs/controls.md) ·
+[Setting it up](docs/setup.md) · [TMDB key](docs/tmdb-key.md) · [Steam key](docs/steam-key.md) · [Controls](docs/controls.md) ·
 [Stats and recap](docs/stats.md) · [Troubleshooting](docs/troubleshooting.md) ·
 [How it works](docs/how-it-works.md)
 

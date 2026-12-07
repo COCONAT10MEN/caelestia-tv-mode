@@ -53,6 +53,9 @@ Item {
         const steam = Library.bySource("steam").filter(keep);
         if (Library.sources.steam?.available && (root.source === "" || root.source === "steam") && steam.length)
             out.push({ key: "steam", title: "Steam", size: root.coverSize, items: steam.map(g => root.card(g)) });
+        // Your Steam wishlist, sales marked.
+        if (root.filter === "all" && (root.source === "" || root.source === "steam") && Steam.wishlist.length)
+            out.push({ key: "wishlist", title: qsTr("Wishlist"), size: root.coverSize, items: Steam.wishlist.map(w => Steam.wishCard(w)) });
         const atl = Library.bySource("atlauncher").filter(keep);
         if (Library.sources.atlauncher?.available && (root.source === "" || root.source === "atlauncher"))
             out.push({ key: "atlauncher", title: "ATLauncher", size: "wide", items: atl.map(g => root.card(g)) });
@@ -281,7 +284,7 @@ Item {
         chipSize: 15
         buttonSize: 20
         descriptionLines: 0
-        kind: root.focused ? qsTr("Game") : ""
+        kind: root.focused ? (root.focused.kind || qsTr("Game")) : ""
         source: root.focused?.sourceLabel ?? ""
         title: root.focused?.title ?? (root.currentRow?.add ? qsTr("Add a game") : qsTr("No games here yet"))
         meta: root.focused?.meta ?? (root.currentRow?.add ? qsTr("Anything with a launch command, with its own cover and backdrop.") : qsTr("Try another filter."))
@@ -299,7 +302,8 @@ Item {
         onMore: if (root.focused) root.more(root.focused)
     }
 
-    // The rows scroll up so the focused one sits in the lower half.
+    // The rows scroll up so the focused one sits in the lower half. The row above stays
+    // in view, fading out towards the top instead of being cut off there.
     Item {
         id: viewport
 
@@ -308,6 +312,12 @@ Item {
         width: parent.width
         height: parent.height - y - TvState.bottomInset
         clip: true
+        layer.enabled: root.home
+        layer.effect: ShaderEffect {
+            property real fade: Math.min(1, 110 / Math.max(1, viewport.height))
+
+            fragmentShader: Qt.resolvedUrl("../ui/shaders/topfade.frag.qsb")
+        }
 
         Column {
             id: rowsColumn
