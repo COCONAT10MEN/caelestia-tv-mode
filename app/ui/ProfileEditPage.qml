@@ -36,6 +36,8 @@ TvPage {
         }
         if (Profiles.steamAccounts.length > 0)
             r.push({ id: "steam", kind: "choice", label: qsTr("Steam accounts"), sub: qsTr("Which accounts this profile can play on"), value: Profiles.steamSummary(root.p) });
+        if (!root.isNew)
+            r.push({ id: "pin", kind: "choice", label: qsTr("PIN"), sub: qsTr("Ask for a 4-digit PIN before opening this profile"), value: p?.locked ? qsTr("On") : qsTr("Off") });
         if (root.isNew)
             r.push({ id: "save", kind: "action", label: qsTr("Save profile"), icon: "check" });
         else if (!root.isMe)
@@ -46,7 +48,7 @@ TvPage {
 
     scrim: "page"
     backLabel: root.isNew ? qsTr("Cancel") : qsTr("Back")
-    hints: root.editing ? [
+    hints: root.pinStep !== "" ? [{ button: "accept", label: qsTr("Press") }, { button: "back", label: qsTr("Delete") }] : root.editing ? [
         { button: "accept", label: qsTr("Type") },
         { button: "x", label: qsTr("Delete") },
         { button: "options", label: qsTr("Done") },
@@ -100,6 +102,12 @@ TvPage {
         const was = root.confirmDelete;
         root.confirmDelete = false;
         switch (r.id) {
+        case "pin":
+            // On: the current PIN turns it off. Off: a new one, twice.
+            root.pinStep = root.p?.locked ? "old" : "new";
+            root.firstPin = "";
+            pad.reset("");
+            return;
         case "name":
             keyboard.text = root.isMe ? (TvConfig.data.profileName || "") : (root.p?.name ?? "");
             keyboard.row = 1;
@@ -129,6 +137,8 @@ TvPage {
     }
 
     function nav(a: string): bool {
+        if (root.pinStep !== "")
+            return pad.nav(a);
         if (root.editing) {
             if (a === "back") {
                 root.finishEdit(false);
@@ -417,6 +427,44 @@ TvPage {
                 id: keyboard
 
                 onDone: root.finishEdit(true)
+            }
+        }
+    }
+
+    property string pinStep: ""
+    property string firstPin: ""
+
+    PinPad {
+        id: pad
+
+        visible: root.pinStep !== ""
+        z: 10
+        title: root.pinStep === "old" ? qsTr("Turn off the PIN") : root.pinStep === "again" ? qsTr("Once more") : qsTr("Choose a PIN")
+        subtitle: root.pinStep === "old" ? qsTr("Enter the current PIN") : root.pinStep === "again" ? qsTr("Enter the same 4 digits") : qsTr("4 digits, asked before this profile opens")
+        onCancelled: root.pinStep = ""
+        onEntered: pin => {
+            const id = root.p?.id ?? "";
+            if (root.pinStep === "old") {
+                Profiles.pin("check", id, pin, ok => {
+                    if (ok)
+                        Profiles.clearPin(id, () => root.pinStep = "");
+                    else
+                        pad.reset(qsTr("That's not it. Try again"));
+                });
+            } else if (root.pinStep === "new") {
+                root.firstPin = pin;
+                root.pinStep = "again";
+                pad.reset("");
+            } else if (pin !== root.firstPin) {
+                root.pinStep = "new";
+                pad.reset(qsTr("Those didn't match. Start again"));
+            } else {
+                Profiles.setPin(id, pin, ok => {
+                    if (ok)
+                        root.pinStep = "";
+                    else
+                        pad.reset(qsTr("Couldn't save it. Try again"));
+                });
             }
         }
     }

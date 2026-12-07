@@ -74,7 +74,7 @@ TvPage {
 
     scrim: "page"
     backLabel: root.atStart ? "" : qsTr("Back")
-    hints: (root.index === -1 ? [
+    hints: root.pinFor ? [{ button: "accept", label: qsTr("Press") }, { button: "back", label: qsTr("Delete") }] : (root.index === -1 ? [
         { button: "accept", label: qsTr("Change") }
     ] : root.focusedProfile ? [
         { button: "accept", label: qsTr("Choose") },
@@ -82,6 +82,9 @@ TvPage {
     ] : [
         { button: "accept", label: qsTr("Add profile") }
     ]).concat(root.forced ? [] : [{ button: "back", label: qsTr("Back") }])
+
+    // A profile with a PIN: asked on the number pad first.
+    property var pinFor: null
 
     function choose(i: int): void {
         const t = root.tiles[i];
@@ -91,6 +94,12 @@ TvPage {
             root.addProfile();
             return;
         }
+        if (t.locked && root.pinFor?.id !== t.id) {
+            root.pinFor = t;
+            pad.reset("");
+            return;
+        }
+        root.pinFor = null;
         // The picture flies into the navigation bar's profile spot as the tabs arrive.
         const src = root.picRect(i) ?? Morph.source(root);
         root.flying = t.id;
@@ -104,6 +113,8 @@ TvPage {
     }
 
     function nav(a: string): bool {
+        if (root.pinFor)
+            return pad.nav(a);
         switch (a) {
         case "left":
             if (root.index > 0)
@@ -280,7 +291,7 @@ TvPage {
                     TText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: !tile.isAdd
-                        text: tile.isCurrent ? qsTr("Watching now") : tile.modelData.session ? qsTr("Your account") : ""
+                        text: (tile.modelData.locked ? "🔒 " : "") + (tile.isCurrent ? qsTr("Watching now") : tile.modelData.session ? qsTr("Your account") : "")
                         font.pixelSize: 17
                         color: tile.isCurrent ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.55)
                     }
@@ -374,4 +385,20 @@ TvPage {
         color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
     }
 
+
+    PinPad {
+        id: pad
+
+        visible: root.pinFor !== null
+        z: 10
+        title: root.pinFor?.name ?? ""
+        subtitle: qsTr("Enter the PIN")
+        onCancelled: root.pinFor = null
+        onEntered: pin => Profiles.pin("check", root.pinFor.id, pin, ok => {
+            if (ok)
+                root.choose(root.tiles.findIndex(t => t.id === root.pinFor?.id));
+            else
+                pad.reset(qsTr("That's not it. Try again"));
+        })
+    }
 }

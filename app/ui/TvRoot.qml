@@ -230,6 +230,10 @@ FocusScope {
         case Qt.Key_Home: a = "homeTap"; break;
         case Qt.Key_PageUp: a = "prevPage"; break;
         case Qt.Key_PageDown: a = "nextPage"; break;
+        default:
+            // Number keys (the PIN pad).
+            if (/^[0-9]$/.test(event.text))
+                a = "digit" + event.text;
         }
         if (a !== "") {
             root.dispatch(a, event.isAutoRepeat);

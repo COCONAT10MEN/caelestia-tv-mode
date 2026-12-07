@@ -27,7 +27,8 @@ Singleton {
     property string current: "me"
     // "" asks at every start; a profile id starts as that profile.
     property string defaultProfile: ""
-    readonly property bool askAtStart: defaultProfile === ""
+    // (A profile with a PIN is never opened without asking.)
+    readonly property bool askAtStart: defaultProfile === "" || !!root.all.find(p => p.id === root.defaultProfile)?.locked
     property var meData: ({})
     property var others: []
     property bool loaded: false
@@ -42,7 +43,8 @@ Singleton {
             colour: 0,
             icon: "",
             picture: "file://" + root.face,
-            steam: root.meData.steam ?? "all"
+            steam: root.meData.steam ?? "all",
+            locked: !!root.meData.locked
         })
     readonly property var all: [root.me].concat(root.others)
     readonly property var active: root.all.find(p => p.id === root.current) ?? root.me
@@ -51,6 +53,54 @@ Singleton {
     readonly property string historyPath: root.dir + (root.active.id === "me" ? "/history.json" : "/history-" + root.active.id + ".json")
 
     // ---------------------------------------------------------------- profiles
+
+    // PINs (helpers/pin.py: a hash in your KDE Wallet, asked for in TV mode itself).
+    function pin(cmd: string, id: string, value: string, done: var): void {
+        pinRun.createObject(root, { command: ["python3", "-I", root.pluginDir + "/helpers/pin.py", cmd, id], value: value, done: done });
+    }
+
+    function setPin(id: string, value: string, done: var): void {
+        root.pin("set", id, value, ok => {
+            if (ok)
+                root.update(id, { locked: true });
+            done?.(ok);
+        });
+    }
+
+    function clearPin(id: string, done: var): void {
+        root.pin("clear", id, "", ok => {
+            root.update(id, { locked: false });
+            done?.(ok);
+        });
+    }
+
+    Component {
+        id: pinRun
+
+        Process {
+            id: proc
+
+            property string value
+            property var done
+
+            running: true
+            stdinEnabled: true
+            onStarted: {
+                proc.write(proc.value + "\n");
+                proc.stdinEnabled = false;
+            }
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    let ok = false;
+                    try {
+                        ok = JSON.parse(text).ok === true;
+                    } catch (e) {}
+                    proc.done?.(ok);
+                    proc.destroy();
+                }
+            }
+        }
+    }
 
     function switchTo(id: string): void {
         if (id === root.current || !root.all.some(p => p.id === id))
@@ -78,6 +128,8 @@ Singleton {
             }
             if (fields.steam !== undefined)
                 root.meData = Object.assign({}, root.meData, { steam: fields.steam });
+            if (fields.locked !== undefined)
+                root.meData = Object.assign({}, root.meData, { locked: fields.locked });
         } else {
             root.others = root.others.map(p => p.id === id ? Object.assign({}, p, fields) : p);
         }
