@@ -27,6 +27,11 @@ TvPage {
                         { value: "left", label: qsTr("Left"), preview: "nav:left" },
                         { value: "right", label: qsTr("Right"), preview: "nav:right" }
                     ] },
+                { key: "homeCovers", title: qsTr("How should covers look?"), options: [
+                        { value: "portrait", label: qsTr("Portrait"), preview: "cover:portrait" },
+                        { value: "mixed", label: qsTr("Mixed"), preview: "cover:mixed" },
+                        { value: "landscape", label: qsTr("Landscape"), preview: "cover:landscape" }
+                    ] },
                 { key: "showHints", title: qsTr("Show buttons on the controls?"), options: [
                         { value: true, label: qsTr("Show them"), preview: "hints:on" },
                         { value: false, label: qsTr("Hide them"), preview: "hints:off" }

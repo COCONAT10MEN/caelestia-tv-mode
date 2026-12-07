@@ -106,6 +106,7 @@ Singleton {
             // Movie and show covers: "portrait" posters, "landscape" backdrops, or "mixed" (posters, the focused one a backdrop).
             property string coverStyle: "portrait"
             // Games and Search covers, same choices as coverStyle.
+            property string homeCovers: "portrait"
             property string gamesCovers: "portrait"
             property string searchCovers: "portrait"
             // Each tab's layout: "home" (details on top, a row of covers at the bottom)

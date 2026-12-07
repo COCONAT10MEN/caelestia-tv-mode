@@ -1085,7 +1085,7 @@ FocusScope {
         return TvState.tab === tab && (!root.topPage || (root.topPage.overlay ?? false));
     }
 
-    readonly property var addedQuestions: ({ show: ["seasonPosters"], watch: ["watchLayout", "detailsSide"] })
+    readonly property var addedQuestions: ({ show: ["seasonPosters"], watch: ["watchLayout", "detailsSide"], home: ["homeCovers"] })
 
     function askOnce(set: string): bool {
         const done = (TvConfig.data.asked ?? "").split(",").filter(x => x);

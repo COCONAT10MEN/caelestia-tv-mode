@@ -95,6 +95,7 @@ TvPage {
         r.push({ kind: "choice", id: "navPosition", label: qsTr("Navigation bar"), value: root.navNames[root.navIndex] });
         r.push({ kind: "choice", id: "navStops", label: qsTr("LB / RB stop on"), value: (cfg.navStops ?? "all") === "tabs" ? qsTr("Tabs only") : qsTr("Everything on the bar") });
         r.push({ kind: "choice", id: "navMouse", label: qsTr("Bar shows with the mouse at"), value: (cfg.navMouse ?? "edges") === "bar" ? qsTr("The bar's edge") : qsTr("Top or bottom edge") });
+        r.push({ kind: "choice", id: "homeCovers", label: qsTr("Home covers"), value: coverName(cfg.homeCovers), sub: coverSub(cfg.homeCovers) });
         r.push({ kind: "choice", id: "detailsSide", label: qsTr("Details side"), sub: qsTr("Where the details sit in grid layouts; the covers take the other side"), value: (cfg.detailsSide ?? "right") === "left" ? qsTr("Left") : qsTr("Right") });
         toggle("dynamicColour", qsTr("Colours from the artwork"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
@@ -242,7 +243,7 @@ TvPage {
     }
 
     function cycle(id: string, step: int): void {
-        const lists = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
+        const lists = { navStops: ["all", "tabs"], navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], homeCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
         if (lists[id]) {
             const v = lists[id];
             TvConfig.data[id] = v[(Math.max(0, v.indexOf(TvConfig.data[id] ?? v[0])) + step + v.length) % v.length];
@@ -470,8 +471,20 @@ TvPage {
                 leftMargin: 12
                 topMargin: 8
                 bottomMargin: 40
-                model: root.rows
+                // A count, not the rows themselves: a change then updates the rows in
+                // place instead of rebuilding the list (which jumped back to the top).
+                model: root.rows.length
                 currentIndex: root.index
+
+                // A change rebuilds the rows: stay where you were, not back at the top.
+                Connections {
+                    target: root
+
+                    function onRowsChanged(): void {
+                        const y = list.contentY;
+                        Qt.callLater(() => list.contentY = y);
+                    }
+                }
                 // An invisible highlight, so the list scrolls to keep the focused row in view.
                 highlight: Item {}
                 highlightFollowsCurrentItem: true
@@ -483,8 +496,8 @@ TvPage {
                 delegate: Item {
                     id: row
 
-                    required property var modelData
                     required property int index
+                    readonly property var modelData: root.rows[index] ?? ({})
                     readonly property bool on: root.index === index && root.editing === ""
                     readonly property bool isSection: modelData.kind === "section"
 
@@ -657,7 +670,12 @@ TvPage {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onEntered: if (TvConfig.data.hoverFocus) if (root.selectable(row.modelData)) root.index = row.index
-                            onClicked: root.run(row.modelData)
+                            onClicked: {
+                                // A click selects the row too (hover doesn't, by default).
+                                if (root.selectable(row.modelData))
+                                    root.index = row.index;
+                                root.run(row.modelData);
+                            }
                         }
                     }
                 }

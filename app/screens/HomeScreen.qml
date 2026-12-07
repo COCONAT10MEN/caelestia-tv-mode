@@ -92,6 +92,8 @@ Item {
         y: 648 - root.lift
         width: parent.width
         title: qsTr("Continue")
+        size: TvConfig.data.homeCovers === "landscape" ? "landscape" : "cover"
+        mixed: TvConfig.data.homeCovers === "mixed"
         items: root.items
         addLabel: qsTr("Add to library")
         active: root.active && TvState.zone === "content"

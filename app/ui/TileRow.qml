@@ -22,8 +22,10 @@ Item {
 
     readonly property int count: items.length + (addLabel ? 1 : 0)
     readonly property var currentItem: current < items.length ? items[current] : null
-    readonly property size tileSize: size === "wide" ? Qt.size(280, 150) : size === "small" ? Qt.size(160, 230) : Qt.size(200, 290)
-    readonly property real spacing: size === "cover" ? 28 : 24
+    // "landscape": 400x225.
+    readonly property size tileSize: size === "wide" ? Qt.size(280, 150) : size === "landscape" ? Qt.size(400, 225) : size === "small" ? Qt.size(160, 230) : Qt.size(200, 290)
+    // (Wide enough that a focused tile, grown 10%, never touches its neighbours.)
+    readonly property real spacing: size === "landscape" ? 44 : size === "cover" ? 28 : 24
 
     signal activated(int index)
     signal focusRequested(int index)
@@ -116,7 +118,7 @@ Item {
             }
             dashed: isAdd
             title: isAdd ? root.addLabel : (item.title || "")
-            cover: isAdd ? "" : (root.size === "wide" || tile.open ? (item.wideCover || item.hero || item.cover || "") : (item.cover || ""))
+            cover: isAdd ? "" : (root.size === "wide" || root.size === "landscape" || tile.open ? (item.wideCover || item.hero || item.cover || "") : (item.cover || ""))
             icon: isAdd ? "" : (item.icon || "")
             badge: isAdd ? "" : (item.badge || "")
             tag: isAdd ? "" : (item.tag || "")

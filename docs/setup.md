@@ -86,7 +86,7 @@ Watch, Games and Search each have two layouts, set apart in Settings:
   of it.
 
 Covers can be portrait, landscape or mixed (posters, the focused one opening out into
-its landscape picture), with a separate choice for each tab. Each tab asks the first
+its landscape picture), with a separate choice for each tab, Home included. Each tab asks the first
 time you open it.
 
 ## Where the artwork and names come from
