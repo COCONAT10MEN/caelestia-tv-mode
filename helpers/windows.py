@@ -113,9 +113,17 @@ def route():
     _route_pending[0] = False
     mode = state["audio"].get("mode") or "display"
     if mode == "default":
+        if state.get("sink"):
+            state["sink"] = ""
+            emit({"e": "sink", "name": ""})
         return False
     all_ = audio.sinks()
     sink = audio.pick(mode, state["audio"].get("model", ""), all_)
+    name = sink["name"] if sink else ""
+    if name != state.get("sink"):
+        # What TV mode starts next is started there directly (no jump from the default).
+        state["sink"] = name
+        emit({"e": "sink", "name": name})
     if not sink:
         return False
     try:
@@ -147,7 +155,9 @@ def on_audio_event(chan, _cond):
     if not data:
         return False
     # New streams only: one moved by hand somewhere else stays there.
-    if b"'new' on sink-input" in data or b"'new' on sink " in data or b"'change' on card" in data:
+    if b"'new' on sink-input" in data:
+        route()  # at once: a late move is heard as a jump between speakers
+    elif b"'new' on sink " in data or b"'remove' on sink " in data or b"'change' on card" in data:
         route_soon()
     return True
 

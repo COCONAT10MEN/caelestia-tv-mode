@@ -553,6 +553,7 @@ Singleton {
         if (!root.pluginDir)
             return;
         if (!player.running) {
+            pending.push({ cmd: "device", name: Launcher.sink });
             pending.push(obj);
             player.running = true;
             return;
@@ -561,6 +562,15 @@ Singleton {
     }
 
     property var pending: []
+
+    Connections {
+        target: Launcher
+
+        function onSinkChanged(): void {
+            if (player.running)
+                root.send({ cmd: "device", name: Launcher.sink });
+        }
+    }
 
     Process {
         id: player

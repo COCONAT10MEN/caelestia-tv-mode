@@ -57,12 +57,14 @@ Singleton {
         if (opts.tracked) {
             // Keep the process as our child so its own windows can be matched by pid.
             runner.command = item.launch;
+            runner.environment = root.soundEnv;
             runner.running = true;
         } else {
             // Apps start in their own folder, or home (not TV mode's folder).
             Quickshell.execDetached({
                 command: item.launch,
-                workingDirectory: item.workingDirectory || Quickshell.env("HOME")
+                workingDirectory: item.workingDirectory || Quickshell.env("HOME"),
+                environment: root.soundEnv
             });
         }
         stepAside.restart();
@@ -171,6 +173,12 @@ Singleton {
         }
     }
 
+    // The output TV mode's sound goes to ("" = the PC's default): what it starts is
+    // started there (PULSE_SINK / PIPEWIRE_NODE, the player's and music's own setting),
+    // and windows.py moves any of its streams that still start elsewhere.
+    property string sink: ""
+    readonly property var soundEnv: root.sink ? ({ PULSE_SINK: root.sink, PIPEWIRE_NODE: root.sink }) : ({})
+
     // TV mode's sound (and the games it starts) to the TV, or wherever Settings says.
     function sendAudio(): void {
         root.send({ cmd: "audio", mode: TvConfig.data.audioOutput ?? "display", model: TvState.screenModel });
@@ -250,6 +258,9 @@ Singleton {
                     return;
                 }
                 switch (m.e) {
+                case "sink":
+                    root.sink = m.name ?? "";
+                    break;
                 case "ready":
                     root.send({ cmd: "output", name: TvState.screenName });
                     root.sendAudio();

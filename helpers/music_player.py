@@ -183,6 +183,10 @@ def on_command(m):
         emit_state(True)
     elif c == "volume":
         send("set_property", "volume", float(m.get("value", 100)))
+    elif c == "device":
+        # The output TV mode's sound goes to ("" = the PC's default).
+        if os.environ.get("TV_MUSIC_SILENT") != "1":
+            send("set_property", "audio-device", "pulse/" + m["name"] if m.get("name") else "auto")
     elif c == "add":
         files = [f for f in m.get("files", []) if f]
         if not files:

@@ -87,6 +87,21 @@ TvPage {
         m.setProperty("af", root.night ? "lavfi=[dynaudnorm=f=250:g=15:p=0.9]" : "");
         m.setProperty("volume", root.volume);
         m.setProperty("volume-max", 150);
+        root.applySink();
+    }
+
+    // Straight to the TV's output (see Launcher.sink), not via the PC's default.
+    function applySink(): void {
+        if (root.mpv && !Quickshell.env("TV_PLAYER_AO"))
+            root.mpv.setProperty("audio-device", Launcher.sink ? "pulse/" + Launcher.sink : "auto");
+    }
+
+    Connections {
+        target: Launcher
+
+        function onSinkChanged(): void {
+            root.applySink();
+        }
     }
 
     // A short note over the picture ("Volume 80%", "Subtitles +0.3 s").
