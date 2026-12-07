@@ -13,6 +13,8 @@ TvPage {
     readonly property bool isChoice: true
     // "home", "watch", "music" or "show".
     property string set: ""
+    // Only these questions (by key): the ones added since this part was first asked.
+    property var only: null
     property int step: 0
     property int choice: 0
     property real shown: 0
@@ -46,6 +48,10 @@ TvPage {
                         { value: "tabs", label: qsTr("Tabs"), preview: "seasons:tabs" },
                         { value: "stacked", label: qsTr("One under another"), preview: "seasons:stacked" }
                     ] },
+                { key: "seasonPosters", title: qsTr("A poster beside each season?"), options: [
+                        { value: true, label: qsTr("With posters"), preview: "posters:on" },
+                        { value: false, label: qsTr("Just episodes"), preview: "posters:off" }
+                    ] },
                 { key: "episodeNames", title: qsTr("Show episode names?"), options: [
                         { value: true, label: qsTr("With names"), preview: "epnames:on" },
                         { value: false, label: qsTr("Numbers only"), preview: "epnames:off" }
@@ -57,7 +63,7 @@ TvPage {
                         { value: false, label: qsTr("Just the cover"), preview: "lyrics:off" }
                     ] }
             ]
-        })[root.set] ?? []
+        })[root.set]?.filter(q => !root.only || root.only.includes(q.key)) ?? []
     readonly property var question: root.questions[root.step] ?? null
     readonly property var options: root.question?.options ?? []
 
@@ -99,9 +105,11 @@ TvPage {
     // Answered or skipped by you: not asked again (closed along with everything else,
     // it will be).
     function finish(): void {
+        // The part, and each question in it (so ones added later are still asked).
         const done = (TvConfig.data.asked ?? "").split(",").filter(x => x);
-        if (!done.includes(root.set)) {
-            TvConfig.data.asked = done.concat([root.set]).join(",");
+        const add = [root.set].concat(root.questions.map(q => q.key)).filter(k => !done.includes(k));
+        if (add.length) {
+            TvConfig.data.asked = done.concat(add).join(",");
             TvConfig.save();
         }
         root.closed();

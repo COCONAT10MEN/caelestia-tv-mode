@@ -342,6 +342,34 @@ Rectangle {
         }
     }
 
+    // ------------------------------------------------ season posters
+    Row {
+        visible: root.what === "posters"
+        anchors.centerIn: parent
+        spacing: 12
+
+        Rectangle {
+            visible: root.how === "on"
+            width: 46
+            height: 70
+            radius: 7
+            color: root.art(1)
+        }
+
+        Repeater {
+            model: root.how === "on" ? 2 : 3
+
+            Rectangle {
+                required property int index
+
+                width: 78
+                height: 70
+                radius: 7
+                color: root.art(index + 2)
+            }
+        }
+    }
+
     // ------------------------------------------------ lyrics over the mini player's cover
     Rectangle {
         visible: root.what === "lyrics"

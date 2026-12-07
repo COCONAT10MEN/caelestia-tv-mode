@@ -1069,12 +1069,16 @@ FocusScope {
 
     // The first time you reach a page with a look of your choosing, ask how you'd like
     // it (once ever, answered or not).
+    // Questions added after a part was first asked: asked on their own next time.
+    readonly property var addedQuestions: ({ show: ["seasonPosters"] })
+
     function askOnce(set: string): bool {
         const done = (TvConfig.data.asked ?? "").split(",").filter(x => x);
-        if (done.includes(set) || TvState.booting || Player.running || (root.topPage?.isChoice ?? false) || (root.topPage?.isTour ?? false))
+        const fresh = (root.addedQuestions[set] ?? []).filter(k => !done.includes(k));
+        if ((done.includes(set) && fresh.length === 0) || TvState.booting || Player.running || (root.topPage?.isChoice ?? false) || (root.topPage?.isTour ?? false))
             return false;
         // (It counts as asked once answered or skipped: see ChoicePopup.)
-        root.openPage(choicePopup, { set: set, morphFrom: null });
+        root.openPage(choicePopup, { set: set, only: done.includes(set) ? fresh : null, morphFrom: null });
         return true;
     }
 
