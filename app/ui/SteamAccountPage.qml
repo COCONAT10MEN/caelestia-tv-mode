@@ -292,7 +292,7 @@ TvPage {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: root.index = chip.index
+                            onEntered: if (TvConfig.data.hoverFocus) root.index = chip.index
                             onClicked: root.choose(chip.index)
                         }
                     }

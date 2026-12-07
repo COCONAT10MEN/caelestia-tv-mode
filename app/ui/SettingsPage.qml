@@ -92,6 +92,7 @@ TvPage {
         toggle("dynamicColour", qsTr("Colours from the artwork"));
         toggle("showConnection", qsTr("Show the connection line"), qsTr("On the boot screen"));
         toggle("showHints", qsTr("Show buttons on controls"));
+        toggle("hoverFocus", qsTr("Pointer moves the selection"), qsTr("Pointing at something selects it and scrolls to it. Handy with an air mouse; off, the mouse only clicks"));
         action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Watch, Music and shows ask again next time"), "restart_alt");
 
@@ -629,7 +630,7 @@ TvPage {
                             enabled: !row.isSection && root.editing === ""
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: if (root.selectable(row.modelData)) root.index = row.index
+                            onEntered: if (TvConfig.data.hoverFocus) if (root.selectable(row.modelData)) root.index = row.index
                             onClicked: root.run(row.modelData)
                         }
                     }

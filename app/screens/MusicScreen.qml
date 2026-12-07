@@ -625,7 +625,7 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onEntered: {
+                onEntered: if (TvConfig.data.hoverFocus) {
                     if (root.menu)
                         return;
                     root.index = song.index;
@@ -753,7 +753,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onEntered: {
+                onEntered: if (TvConfig.data.hoverFocus) {
                     root.index = cell.index;
                     TvState.zone = "content";
                 }
@@ -902,7 +902,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.menuIndex = me.index
+                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = me.index
                         onClicked: root.runMenu(me.index)
                     }
                 }

@@ -290,7 +290,7 @@ TvPage {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.index = tile.index
+                    onEntered: if (TvConfig.data.hoverFocus) root.index = tile.index
                     onClicked: root.choose(tile.index)
                 }
             }
@@ -365,23 +365,13 @@ TvPage {
     TText {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 884
+        visible: text !== ""
         width: 1100
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        text: root.remember && root.defaultName ? qsTr("TV mode starts as %1 without asking. Turn this off to be asked again (or change it here any time from the profile button).").arg(root.defaultName) : root.remember ? qsTr("The profile you pick now is the one TV mode will start as.") : qsTr("TV mode asks who's watching each time it opens.")
+        text: root.remember && root.defaultName ? qsTr("TV mode starts as %1 without asking. Turn this off to be asked again (or change it here any time from the profile button).").arg(root.defaultName) : root.remember ? qsTr("The profile you pick now is the one TV mode will start as.") : ""
         font.pixelSize: 17
         color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
     }
 
-    TText {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 720
-        visible: Profiles.all.length === 1
-        width: 900
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
-        text: qsTr("Add a profile for everyone who watches here: each one keeps its own Continue watching and history.")
-        font.pixelSize: 20
-        color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
-    }
 }

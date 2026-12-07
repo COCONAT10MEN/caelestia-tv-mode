@@ -1624,7 +1624,7 @@ TvPage {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: tb.modelData.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onEntered: {
+                                onEntered: if (TvConfig.data.hoverFocus) {
                                     if (tb.modelData.enabled) {
                                         root.row = "controls";
                                         root.col = tb.at;
@@ -2138,7 +2138,7 @@ TvPage {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.menuIndex = entry.index
+                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = entry.index
                         onClicked: root.pick(entry.index)
                     }
                 }

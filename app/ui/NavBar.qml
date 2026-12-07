@@ -466,7 +466,7 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             // Hovering selects, like everywhere else in TV mode (and is where
                             // a page opened from here grows out of).
-                            onEntered: root.hover(c.modelData.id)
+                            onEntered: if (TvConfig.data.hoverFocus) root.hover(c.modelData.id)
                             onClicked: {
                                 root.hover(c.modelData.id);
                                 root.activate(c.modelData.id);

@@ -248,7 +248,7 @@ TvPage {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: root.index = card.index
+                    onEntered: if (TvConfig.data.hoverFocus) root.index = card.index
                 }
 
                 IconImage {

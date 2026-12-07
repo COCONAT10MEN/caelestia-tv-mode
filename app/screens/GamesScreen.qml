@@ -276,8 +276,9 @@ Item {
                     addLabel: modelData.add ?? ""
                     active: root.active && TvState.zone === "content" && root.rowIndex === index
                     pixelScale: root.pixelScale
-                    // Rows scrolled up under the hero fade out.
-                    opacity: y + rowsColumn.y < -40 ? 0 : 1
+                    // A row scrolled up under the hero stays while most of it shows, then
+                    // fades as it goes (it used to vanish once its top was 40 px under).
+                    opacity: Math.max(0, Math.min(1, ((y + rowsColumn.y + height) / Math.max(1, height) - 0.25) * 2))
                     onActivated: i => root.activate(i)
                     onFocusRequested: i => {
                         root.rowIndex = index;

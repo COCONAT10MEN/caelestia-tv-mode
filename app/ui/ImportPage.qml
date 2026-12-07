@@ -507,7 +507,7 @@ TvPage {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.index = row.index
+                    onEntered: if (TvConfig.data.hoverFocus) root.index = row.index
                     onClicked: {
                         root.index = row.index;
                         root.zone = "list";

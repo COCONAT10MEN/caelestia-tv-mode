@@ -1700,7 +1700,7 @@ TvPage {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.menuIndex = mi.index
+                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = mi.index
                         onClicked: root.runMenu(mi.index, 1)
                     }
                 }

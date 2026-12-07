@@ -410,7 +410,7 @@ TvPage {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onEntered: if (!root.editing) root.index = cell.index
+                onEntered: if (TvConfig.data.hoverFocus) if (!root.editing) root.index = cell.index
                 onClicked: root.choose(cell.index)
             }
         }

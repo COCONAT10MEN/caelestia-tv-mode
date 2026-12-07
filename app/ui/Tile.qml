@@ -244,7 +244,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onEntered: root.hovered()
+        onEntered: if (TvConfig.data.hoverFocus) root.hovered()
         onClicked: root.clicked()
     }
 }

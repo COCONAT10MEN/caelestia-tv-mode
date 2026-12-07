@@ -511,7 +511,7 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: {
+                    onEntered: if (TvConfig.data.hoverFocus) {
                         if (root.menuOpen)
                             return;
                         root.index = cell.index;
@@ -630,7 +630,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.menuIndex = mi.index
+                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = mi.index
                         onClicked: if (mi.modelData.enabled) root.runMenu(mi.modelData.id)
                     }
                 }

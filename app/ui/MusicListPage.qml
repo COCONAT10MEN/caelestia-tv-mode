@@ -246,7 +246,7 @@ TvPage {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onEntered: root.index = song.index
+                onEntered: if (TvConfig.data.hoverFocus) root.index = song.index
                 onClicked: root.playFrom(song.index)
             }
         }

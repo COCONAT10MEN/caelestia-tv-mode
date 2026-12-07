@@ -867,7 +867,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.menuIndex = opt.index
+                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = opt.index
                         onClicked: root.choose(opt.modelData.id)
                     }
                 }

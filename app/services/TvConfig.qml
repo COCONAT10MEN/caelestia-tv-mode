@@ -67,6 +67,8 @@ Singleton {
             property string asked: ""
             // In December, a nudge on Home when your year's recap is ready.
             property bool recapTeaser: true
+            // Pointing with the mouse moves the selection (and scrolls); off by default.
+            property bool hoverFocus: false
             // The tour ran (or was skipped) once.
             property bool toured: false
             property bool episodeNames: true

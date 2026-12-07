@@ -712,7 +712,7 @@ TvPage {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: {
+                        onEntered: if (TvConfig.data.hoverFocus) {
                             root.zone = 2;
                             root.season = block.si;
                             root.episode = ep.index;

@@ -318,7 +318,7 @@ TvPage {
                     enabled: !root.editing && root.selectable(row.modelData)
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.index = row.index
+                    onEntered: if (TvConfig.data.hoverFocus) root.index = row.index
                     onClicked: root.run(row.modelData)
                 }
             }

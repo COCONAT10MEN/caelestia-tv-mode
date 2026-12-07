@@ -255,7 +255,7 @@ TvPage {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onEntered: root.choice = card.index
+                                onEntered: if (TvConfig.data.hoverFocus) root.choice = card.index
                                 onClicked: root.pick(card.index)
                             }
                         }

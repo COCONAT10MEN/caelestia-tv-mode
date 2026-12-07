@@ -411,7 +411,7 @@ TvPage {
                     anchors.fill: parent
                     enabled: !root.editing && !root.adjusting
                     hoverEnabled: true
-                    onEntered: root.focusId = row.modelData.id
+                    onEntered: if (TvConfig.data.hoverFocus) root.focusId = row.modelData.id
                 }
             }
         }
