@@ -101,5 +101,11 @@ title, description, cover and backdrop say "from TMDB" (or AniList, TVmaze, the 
 you), and shows list where their season and episode details came from. You won't see any
 of this while just browsing your library.
 
+### Profiles, PINs and moving your settings
+
+A profile can have a 4-digit PIN (*edit the profile → PIN*). It's typed on TV mode's own number pad with the D-pad or number keys, and kept as a salted hash in your KDE Wallet (in a file only you can read if the wallet isn't open), so no wallet window ever pops up.
+
+*Settings → Export settings* saves your choices to `tv-mode-settings.json` in a folder you pick, and *Import settings* loads one back. Your TMDB key and this PC's screen and sound output are left out.
+
 ---
 [← Docs](README.md)
