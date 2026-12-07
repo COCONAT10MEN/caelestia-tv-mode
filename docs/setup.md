@@ -75,6 +75,20 @@ it, and asks how you'd like things to look as it gets there (where the bar sits,
 seasons, lyrics and so on). **B** skips it. You can take it again any time: Settings →
 Look → **Take the tour**.
 
+## Layouts
+
+Watch, Games and Search each have two layouts, set apart in Settings:
+
+- **Like Home:** the focused item's details on top, a row of covers along the bottom.
+  On Search the bar sits in the middle with the keyboard under it.
+- **Grid:** a grid of covers beside a details panel. **Details side** (Settings → Look)
+  puts that panel on the left or the right for all three; on Search the bar sits on top
+  of it.
+
+Covers can be portrait, landscape or mixed (posters, the focused one opening out into
+its landscape picture), with a separate choice for each tab. Each tab asks the first
+time you open it.
+
 ## Where the artwork and names come from
 
 - **Games:** Steam's own artwork, plus Steam's store for covers it hasn't cached.

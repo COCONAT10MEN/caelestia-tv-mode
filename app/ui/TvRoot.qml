@@ -1076,7 +1076,7 @@ FocusScope {
     // The first time you reach a page with a look of your choosing, ask how you'd like
     // it (once ever, answered or not).
     // Questions added after a part was first asked: asked on their own next time.
-    readonly property var addedQuestions: ({ show: ["seasonPosters"] })
+    readonly property var addedQuestions: ({ show: ["seasonPosters"], watch: ["watchLayout", "detailsSide"] })
 
     function askOnce(set: string): bool {
         const done = (TvConfig.data.asked ?? "").split(",").filter(x => x);
@@ -1101,7 +1101,7 @@ FocusScope {
                 // New here: the tour, which asks the look questions as it goes.
                 root.startTour();
             } else if (!root.topPage) {
-                const set = ({ 0: "home", 2: "watch", 3: "music" })[TvState.tab];
+                const set = ({ 0: "home", 1: "games", 2: "watch", 3: "music", 5: "search" })[TvState.tab];
                 if (set && !root.askOnce(set) && TvState.tab === 0)
                     root.teaseRecap();
             } else if (root.topPage.objectName === "showPage" && !root.topPage.leaving) {

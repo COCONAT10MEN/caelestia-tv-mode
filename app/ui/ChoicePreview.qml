@@ -215,6 +215,67 @@ Rectangle {
         }
     }
 
+    // ------------------------------------------------ layouts: like Home, or a grid beside the details
+    Item {
+        id: lay
+
+        readonly property bool grid: root.what === "side" || root.how === "grid"
+        readonly property bool detailsLeft: root.what === "side" && root.how === "left"
+
+        visible: root.what === "layout" || root.what === "side"
+        anchors.fill: parent
+
+        // The details: a title and two lines.
+        Column {
+            x: lay.grid ? (lay.detailsLeft ? 18 : 186) : 18
+            y: lay.grid ? 92 : 22
+            spacing: 7
+
+            Rectangle {
+                width: lay.grid ? 84 : 120
+                height: 14
+                radius: 7
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+            }
+
+            Repeater {
+                model: 2
+
+                Rectangle {
+                    required property int index
+
+                    width: (lay.grid ? 96 : 150) - index * 24
+                    height: 8
+                    radius: 4
+                    color: root.ink
+                }
+            }
+        }
+
+        // The covers: a grid on one side, or a row along the bottom.
+        Grid {
+            x: lay.grid ? (lay.detailsLeft ? 132 : 18) : 18
+            y: lay.grid ? 20 : 108
+            columns: lay.grid ? 3 : 7
+            spacing: 8
+
+            Repeater {
+                model: lay.grid ? 6 : 7
+
+                Rectangle {
+                    required property int index
+
+                    width: lay.grid ? 44 : 32
+                    height: lay.grid ? 66 : 50
+                    radius: 6
+                    color: root.art(index)
+                    border.width: index === 0 ? 3 : 0
+                    border.color: "white"
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------ cover shapes on Watch
     Row {
         visible: root.what === "cover"

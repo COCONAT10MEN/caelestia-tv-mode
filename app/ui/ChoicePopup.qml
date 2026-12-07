@@ -37,7 +37,37 @@ TvPage {
                     ] }
             ],
             watch: [
+                { key: "watchLayout", title: qsTr("Which layout?"), options: [
+                        { value: "home", label: qsTr("Like Home"), preview: "layout:home" },
+                        { value: "grid", label: qsTr("Grid"), preview: "layout:grid" }
+                    ] },
+                { key: "detailsSide", title: qsTr("In grids, details on which side?"), options: [
+                        { value: "right", label: qsTr("Right"), preview: "side:right" },
+                        { value: "left", label: qsTr("Left"), preview: "side:left" }
+                    ] },
                 { key: "coverStyle", title: qsTr("How should covers look?"), options: [
+                        { value: "portrait", label: qsTr("Portrait"), preview: "cover:portrait" },
+                        { value: "mixed", label: qsTr("Mixed"), preview: "cover:mixed" },
+                        { value: "landscape", label: qsTr("Landscape"), preview: "cover:landscape" }
+                    ] }
+            ],
+            games: [
+                { key: "gamesLayout", title: qsTr("Which layout?"), options: [
+                        { value: "home", label: qsTr("Like Home"), preview: "layout:home" },
+                        { value: "grid", label: qsTr("Grid"), preview: "layout:grid" }
+                    ] },
+                { key: "gamesCovers", title: qsTr("How should covers look?"), options: [
+                        { value: "portrait", label: qsTr("Portrait"), preview: "cover:portrait" },
+                        { value: "mixed", label: qsTr("Mixed"), preview: "cover:mixed" },
+                        { value: "landscape", label: qsTr("Landscape"), preview: "cover:landscape" }
+                    ] }
+            ],
+            search: [
+                { key: "searchLayout", title: qsTr("Which layout?"), options: [
+                        { value: "home", label: qsTr("Like Home"), preview: "layout:home" },
+                        { value: "grid", label: qsTr("Grid"), preview: "layout:grid" }
+                    ] },
+                { key: "searchCovers", title: qsTr("How should covers look?"), options: [
                         { value: "portrait", label: qsTr("Portrait"), preview: "cover:portrait" },
                         { value: "mixed", label: qsTr("Mixed"), preview: "cover:mixed" },
                         { value: "landscape", label: qsTr("Landscape"), preview: "cover:landscape" }

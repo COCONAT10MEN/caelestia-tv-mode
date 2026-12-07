@@ -103,7 +103,7 @@ TvPage {
         action("exportSettings", qsTr("Export settings"), TvConfig.transfer || qsTr("To a file you pick a folder for (without your TMDB key)"), "upload");
         action("importSettings", qsTr("Import settings"), qsTr("From a tv-mode-settings.json"), "download");
         action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
-        action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Watch, Music and shows ask again next time"), "restart_alt");
+        action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Games, Watch, Search, Music and shows ask again next time"), "restart_alt");
 
         sec("games", qsTr("Games"));
         r.push({ kind: "choice", id: "gamesLayout", label: qsTr("Layout"), value: layoutName(cfg.gamesLayout), sub: layoutSub(cfg.gamesLayout) });
