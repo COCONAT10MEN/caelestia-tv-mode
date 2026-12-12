@@ -2345,7 +2345,7 @@ TvPage {
 
                             TText {
                                 visible: entry.ep
-                                text: entry.modelData.on ? qsTr("%1 · NOW PLAYING").arg(entry.modelData.detail) : entry.hist?.watched ? qsTr("%1 · WATCHED").arg(entry.modelData.detail) : entry.modelData.detail
+                                text: entry.modelData.on ? qsTr("%1 · NOW PLAYING").arg(entry.modelData.detail) : entry.hist?.watched ? qsTr("%1 · WATCHED").arg(entry.modelData.detail) : (entry.modelData.detail ?? "")
                                 font.pixelSize: 14
                                 font.weight: 700
                                 font.letterSpacing: 1.2
@@ -2365,7 +2365,7 @@ TvPage {
                                 width: parent.width
                                 elide: Text.ElideRight
                                 visible: !entry.ep && text !== ""
-                                text: entry.modelData.detail
+                                text: entry.modelData.detail ?? ""
                                 font.pixelSize: 15
                                 color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
                             }

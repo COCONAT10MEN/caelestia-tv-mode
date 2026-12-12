@@ -40,6 +40,8 @@ Item {
     FocusRing {
         anchors.fill: parent
         radius: height / 2
+        // A filled button is already the ring's colour: leave a gap so the focus shows.
+        gap: root.primary ? 3 : 0
         shown: root.focused
     }
 

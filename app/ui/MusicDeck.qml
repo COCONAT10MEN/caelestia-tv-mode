@@ -541,7 +541,7 @@ Item {
 
                         Connections {
                             target: root
-                            enabled: ctl.modelData.big
+                            enabled: !!ctl.modelData.big
 
                             function onTogglePressed(): void {
                                 squash.restart();
