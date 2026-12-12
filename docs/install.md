@@ -2,7 +2,7 @@
 
 ## Installation
 
-**Requirements:** Caelestia KDE (tested on 2.7.6), `python3`, `git`, and SDL3 (`sdl3`) for controllers.
+**Requirements:** Caelestia KDE (tested on 2.8.0), `python3`, `git`, and SDL3 (`sdl3`) for controllers.
 
 **Meta+T+V** needs [KDE Key Chords](https://github.com/COCONAT10MEN/kde-key-chords), a small
 free add-on that lets KDE do two-step shortcuts. TV mode installs it for you the first time
