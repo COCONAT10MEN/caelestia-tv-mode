@@ -14,7 +14,7 @@ mouse's back button) to go back, and scroll to move up and down. The pointer hid
 | Y / △ | I | Details · Picking episodes to download: tick all / untick all (Ctrl+A too) |
 | Start / Options | O, Menu | Options |
 | LB / RB | Shift+Tab / Tab | Switch tabs (Search, Games, Home on your picture, Watch, Music) |
-| LT / RT | Page Up / Page Down | Switch the tab's own kinds, from anywhere on it: Games (All, Installed, Favorites), Watch (All, TV shows, Movies, Continue watching, each plugin), Music (Songs, Liked, Playlists, Albums, Artists), Search (All, Shows, Movies ...). In Settings: its tabs |
+| LT / RT | Page Up / Page Down | Move along the tab's top row from anywhere on the tab, wrapping round: Games (All, Installed, Favorites, Source, Search, Add a game), Watch (All, TV shows, Movies, Continue watching, each plugin, Search, New / Filter), Music (Songs ... Artists, Search, Shuffle all, Now playing), Search (All, Shows, Movies ...). A kind is picked as soon as it's reached; **A** uses the others. In Settings: its tabs |
 | Right stick (press) | / or Ctrl+F | Search: the tab's own (Games, Watch, Music), or the Search tab from anywhere else |
 | View (⧉ / Select) | Q | Your menu: volume, sound, notifications, downloads, switch user, stats, Settings, power, desktop |
 | Home / PS (tap) | Home | Your menu too (if Steam doesn't keep the button for itself) |

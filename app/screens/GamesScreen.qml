@@ -123,15 +123,16 @@ Item {
     }
 
     function nav(a: string): bool {
-        // LT / RT: All, Installed, Favorites, from anywhere (where the focus is stays).
+        // LT / RT: along the whole row of chips (All, Installed, Favorites, Source, Search
+        // ...), from anywhere on the tab. A kind is picked as it's reached; A uses the rest.
         if (a === "prevPage" || a === "nextPage") {
-            const t = ["all", "installed", "favorites"];
-            const inChips = root.rowIndex < 0;
-            root.headerAction(t[(Math.max(0, t.indexOf(root.filter)) + (a === "nextPage" ? 1 : -1) + t.length) % t.length]);
-            if (inChips) {
-                root.rowIndex = -1;
-                root.chipIndex = root.chips.findIndex(c => c.id === root.filter);
-            }
+            const n = root.chips.length;
+            const from = root.rowIndex < 0 ? root.chipIndex : root.chips.findIndex(c => c.id === root.filter);
+            const i = (Math.max(0, from) + (a === "nextPage" ? 1 : -1) + n) % n;
+            if (["all", "installed", "favorites"].includes(root.chips[i].id))
+                root.headerAction(root.chips[i].id);
+            root.rowIndex = -1;
+            root.chipIndex = i;
             return true;
         }
         if (root.rowIndex < 0) {
@@ -246,17 +247,12 @@ Item {
         }
 
         Repeater {
-            model: root.chips.slice(0, 3)
+            model: root.chips
             delegate: chipDelegate
         }
 
         SubTabGlyph {
             button: "nextPage"
-        }
-
-        Repeater {
-            model: root.chips.slice(3)
-            delegate: chipDelegate
         }
 
         Component {

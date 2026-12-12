@@ -107,8 +107,8 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 - **Your year, in numbers.** Stats on what you watch, hear and play, kept on your
   computer only, and a recap every December.
 - **Made for a controller.** Xbox or PlayStation, the button hints follow whatever you
-  touched last. Bumpers switch tabs, triggers switch what's inside a tab (Movies, Albums
-  ...), the right stick searches. Keyboard and mouse work too.
+  touched last. Bumpers switch tabs, triggers move along a tab's top row (Movies,
+  Albums, Source, Search, New ...) from anywhere on it, the right stick searches. Keyboard and mouse work too.
 - **Looks the way you want.** Material 3 Expressive, colours from the artwork, and a
   short tour on first start that asks how you like things.
 - **Light.** It sits at zero CPU when you're not doing anything, so an old laptop or a

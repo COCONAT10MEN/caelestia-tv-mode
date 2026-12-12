@@ -253,12 +253,16 @@ Item {
             }
             return true;
         }
-        // LT / RT: the next or previous kind (All, TV shows ... a plugin's tab), from anywhere.
+        // LT / RT: along the whole top row (All, TV shows ... a plugin's tab, Search, New),
+        // from anywhere on the tab. A kind is picked as it's reached; A uses the rest.
         if (a === "prevPage" || a === "nextPage") {
-            const t = root.tabs.map(f => f.id);
-            root.filter = t[(Math.max(0, t.indexOf(root.filter)) + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
-            if (root.index < 0)
-                root.topFocus = root.filter;
+            const t = root.topRow;
+            const i = Math.max(0, t.indexOf(root.index < 0 ? root.topFocus : root.filter));
+            root.inTop = true;
+            root.index = -1;
+            root.topFocus = t[(i + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
+            if (root.tabs.some(f => f.id === root.topFocus))
+                root.filter = root.topFocus;
             return true;
         }
         if (a === "x") {
@@ -483,9 +487,6 @@ Item {
             }
         }
 
-        SubTabGlyph {
-            button: "nextPage"
-        }
     }
 
     // Right side of the top row: things to check, and New.
@@ -508,6 +509,11 @@ Item {
         }
         spacing: 12
         layoutDirection: Qt.RightToLeft
+
+        // RT at the row's far end (this row runs right to left).
+        SubTabGlyph {
+            button: "nextPage"
+        }
 
         // New, or on a source's tab: Filter (tonal, with how many are set).
         Rectangle {
