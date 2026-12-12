@@ -28,6 +28,7 @@ stdout, one JSON object per line:
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -280,10 +281,33 @@ def descends_from(pid, root):
 STEAM_MAIN = {"steam", "friends list", "special offers", "steam - news"}
 
 
+def steam_child(pid):
+    """Started by Steam for a game: under its reaper, or with Steam's game variables
+    (non-Steam games added to Steam, and games behind a launcher of their own, too)."""
+    if is_steam(pid, ""):
+        return False
+    env = environ_of(pid)
+    if env.get(b"SteamGameId") or env.get(b"SteamAppId", b"0") not in (b"", b"0"):
+        return True
+    seen = 0
+    while pid and pid > 1 and seen < 64:
+        try:
+            with open(f"/proc/{pid}/comm") as f:
+                if f.read().strip() == "reaper":
+                    return True
+            with open(f"/proc/{pid}/stat") as f:
+                stat = f.read()
+            pid = int(stat[stat.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        seen += 1
+    return False
+
+
 def steam_helper(pid, cls, caption):
     """One of Steam's own windows that a launch needs you to see (not its library)."""
     arm = state["arm"]
-    if not arm or not arm.get("steamAppId") or time.monotonic() > state["armed_until"]:
+    if not arm or not (arm.get("steamAppId") or arm.get("steamShortcut")) or time.monotonic() > state["armed_until"]:
         return False
     lcls = (cls or "").lower()
     if lcls not in ("steam", "steamwebhelper"):
@@ -294,7 +318,11 @@ def steam_helper(pid, cls, caption):
         if exe not in ("steam", "steamwebhelper"):
             return False
     cap = (caption or "").strip().lower()
-    return bool(cap) and cap not in STEAM_MAIN and not cap.startswith("friends")
+    # Before the game is up, Steam's main window may be what needs you (a sign-in, an
+    # install or update, a cloud conflict): it shows. After, it's tucked away (guard).
+    if not cap or cap.startswith("friends") or cap in ("friends list", "special offers", "steam - news"):
+        return False
+    return cap not in STEAM_MAIN or not state["tracked"]
 
 
 def matches(pid, cls, loose=True):
@@ -304,6 +332,8 @@ def matches(pid, cls, loose=True):
     lcls = (cls or "").lower()
     if lcls in IGNORED:
         return False
+    if arm.get("steamShortcut"):
+        return steam_child(pid)
     app = arm.get("steamAppId")
     if app:
         if lcls == f"steam_app_{app}":
@@ -311,8 +341,9 @@ def matches(pid, cls, loose=True):
         env = environ_of(pid)
         if env.get(b"SteamAppId") == str(app).encode() or env.get(b"SteamGameId") == str(app).encode():
             return True
-        # Steam's own windows ("Steam", the update/launch dialogs) are not the game.
-        return False
+        # Steam's own windows ("Steam", the update/launch dialogs) are not the game; any
+        # other window Steam started for a game is.
+        return steam_child(pid)
     if arm.get("pid") and descends_from(pid, int(arm["pid"])):
         return True
     want = (arm.get("cls") or "").lower()
@@ -333,7 +364,7 @@ def is_steam(pid, cls):
 
 def steam_session():
     arm = state["arm"]
-    return bool(arm and arm.get("steamAppId")) or time.monotonic() < state["steam_quiet_until"]
+    return bool(arm and (arm.get("steamAppId") or arm.get("steamShortcut"))) or time.monotonic() < state["steam_quiet_until"]
 
 
 def guard(method, wid, pid, cls, caption, on):
@@ -343,7 +374,7 @@ def guard(method, wid, pid, cls, caption, on):
         return None
     # Steam's library ("Steam", friends, offers) popping up during or right after a
     # TV game: out of the way, on whichever screen it is.
-    if is_steam(pid, cls) and steam_session() and (caption or "").strip().lower() in STEAM_MAIN:
+    if is_steam(pid, cls) and steam_session() and (state["tracked"] or time.monotonic() > state["armed_until"]) and (caption or "").strip().lower() in STEAM_MAIN:
         return (False, tv, 3)
     if method == "Place" and on == tv:
         return (False, tv, 4)
@@ -384,7 +415,7 @@ def on_call(_conn, _sender, _path, _iface, method, params, invocation):
     elif method == "Closed":
         (wid,) = params.unpack()
         if state["tracked"].pop(wid, None) is not None:
-            if state["arm"] and state["arm"].get("steamAppId"):
+            if state["arm"] and (state["arm"].get("steamAppId") or state["arm"].get("steamShortcut")):
                 state["steam_quiet_until"] = time.monotonic() + 45
             emit({"e": "closed", "id": wid, "tracked": len(state["tracked"])})
         elif state["helpers"].pop(wid, None) is not None:
@@ -410,6 +441,16 @@ def load_script():
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(src)
     kwin("unloadScript", SCRIPT_NAME)
+    # Scripts left loaded by a TV mode that didn't close cleanly keep calling a process
+    # that is gone: unload them.
+    for name in os.listdir(tempfile.gettempdir()):
+        m = re.fullmatch(r"caelestia-tv-mode-(\d+)\.js", name)
+        if m and int(m.group(1)) != os.getpid() and not os.path.exists(f"/proc/{m.group(1)}"):
+            kwin("unloadScript", name[:-3])
+            try:
+                os.remove(os.path.join(tempfile.gettempdir(), name))
+            except OSError:
+                pass
     out = kwin("loadScript", tmp, SCRIPT_NAME)
     if not out:
         emit({"e": "error", "msg": "KWin did not load the window script"})

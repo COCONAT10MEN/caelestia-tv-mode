@@ -5,7 +5,7 @@ import qs.components
 import qs.ui
 
 // Home: a full-screen backdrop of the focused item, its hero section, and "Continue":
-// games, movies and shows you were in the middle of, apps pinned from Apps, plus
+// games, movies and shows you were in the middle of, plus
 // "Add to library".
 Item {
     id: root
@@ -21,9 +21,7 @@ Item {
     readonly property var items: {
         const games = Library.recentGames.slice(0, 12).map(g => Shared.gameCard(g));
         const media = Media.continueItems.map(m => Shared.mediaCard(m));
-        const recent = games.concat(media).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)).slice(0, 14);
-        // Apps you pinned (from an app's details) follow what you were in the middle of.
-        return recent.concat(Apps.pinned);
+        return games.concat(media).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)).slice(0, 14);
     }
     readonly property var focused: row.currentItem
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""

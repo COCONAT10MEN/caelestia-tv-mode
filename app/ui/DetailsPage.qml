@@ -19,8 +19,6 @@ TvPage {
             const m = Media.find(root.card.id);
             return m ? Object.assign(Media.card(m), { type: "media" }) : root.card;
         }
-        if (root.card.type === "app")
-            return Apps.all.find(a => a.id === root.card.id) ?? root.card;
         const g = Library.find(root.card.id);
         return g ? Shared.gameCard(g) : root.card;
     }
@@ -98,14 +96,6 @@ TvPage {
             a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
             a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
             a.push({ id: "remove", label: root.confirmRemove ? qsTr("Press again to remove") : qsTr("Remove"), icon: "delete" });
-            return a;
-        }
-        if (root.isApp) {
-            const app = Apps.all.find(x => x.id === card.id) ?? card;
-            if (!app.favouriteByRegex)
-                a.push({ id: "appFavourite", label: app.favourite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites"), icon: app.favourite ? "favorite" : "favorite_border" });
-            a.push({ id: "appPin", label: app.pinned ? qsTr("Unpin from Home") : qsTr("Pin to Home"), icon: "push_pin" });
-            a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
             return a;
         }
         const upd = root.c?.update ?? null;
@@ -187,14 +177,6 @@ TvPage {
             SourcePlugins.download(root.movie, null);
         else if (id === "stop")
             SourcePlugins.cancel(root.movie.id);
-        else if (id === "appFavourite" || id === "appPin") {
-            const app = Apps.all.find(x => x.id === root.card.id);
-            if (app && id === "appFavourite")
-                Apps.setFavourite(app, !app.favourite);
-            else if (app)
-                Apps.setPinned(app, !app.pinned);
-            root.index = 0;
-        }
         else if (id === "secondary")
             root.secondary(root.card);
         else if (id === "favorite") {

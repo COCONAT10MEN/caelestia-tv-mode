@@ -185,9 +185,14 @@ def fetch_store(appid):
 
 
 def fetch_news(appid):
-    j = get_json(f"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={appid}&count=10&maxlength=0&format=json")
+    url = f"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={appid}&count=10&maxlength=0&format=json"
+    # The developer's own posts (patch notes, events), like Steam's news tab; other
+    # feeds (press sites, often in another language) only when there are none.
+    items = (get_json(url + "&feeds=steam_community_announcements").get("appnews") or {}).get("newsitems") or []
+    if not items:
+        items = (get_json(url).get("appnews") or {}).get("newsitems") or []
     out = []
-    for n in (j.get("appnews") or {}).get("newsitems", []):
+    for n in items:
         raw = n.get("contents", "")
         img = re.search(r"\{STEAM_CLAN_IMAGE\}(/[^\s\[\]\"<>]+)", raw)
         img = "https://clan.akamai.steamstatic.com/images" + img.group(1) if img else ""
@@ -255,7 +260,7 @@ def cmd_game(appid, wanted):
         ach = cached("ach") if KEY and cached("ach") else local_ach
         return {"appid": appid, "achievements": ach, "shots": screenshots(root, accs, appid) if root else [],
                 "proton": proton(root, appid) if root else "", "store": cached("store"),
-                "news": cached("news") or [], "deck": cached("deck") or 0, "protondb": cached("protondb") or ""}
+                "news": cached("news2") or [], "deck": cached("deck") or 0, "protondb": cached("protondb") or ""}
 
     emit(result())
 
@@ -264,7 +269,7 @@ def cmd_game(appid, wanted):
         steamid = wanted[0]
     elif accs:
         steamid = str(int(accs[0]) + STEAMID64)
-    parts = [("store", 7 * DAY, lambda: fetch_store(appid)), ("news", 6 * HOUR, lambda: fetch_news(appid)),
+    parts = [("store", 7 * DAY, lambda: fetch_store(appid)), ("news2", 6 * HOUR, lambda: fetch_news(appid)),
              ("deck", 7 * DAY, lambda: fetch_deck(appid)), ("protondb", 3 * DAY, lambda: fetch_protondb(appid))]
     if KEY and steamid:
         parts.append(("ach", HOUR, lambda: fetch_achievements(appid, steamid)))

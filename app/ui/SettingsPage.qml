@@ -67,7 +67,6 @@ TvPage {
 
     readonly property int outputIndex: Math.max(0, outputChoices.findIndex(o => o.name === (cfg.outputName ?? "")))
 
-    readonly property var hiddenApps: Apps.all.filter(a => a.hidden)
 
     // Every row, each section starting with its header. The page shows one section at
     // a time, as a tab.
@@ -161,19 +160,11 @@ TvPage {
         r.push({ kind: "choice", id: "searchLayout", label: qsTr("Layout"), value: layoutName(cfg.searchLayout), sub: cfg.searchLayout === "home" ? qsTr("The search bar in the middle, results in a row at the bottom") : qsTr("Results in a grid, the search bar above the details") });
         r.push({ kind: "choice", id: "searchCovers", label: qsTr("Covers"), value: coverName(cfg.searchCovers), sub: coverSub(cfg.searchCovers) });
 
-        sec("apps", qsTr("Apps"));
-        toggle("appsFullscreen", qsTr("Open apps full screen"));
-        for (const a of root.hiddenApps)
-            action("unhide:" + a.desktopId, qsTr("Show %1 again").arg(a.title), qsTr("Hidden on TV"), "visibility", { app: a });
-        // Every app, to pin to Home (the only place apps show now): pinned ones first.
-        for (const a of Apps.visible.slice().sort((x, y) => y.pinned - x.pinned))
-            action("pin:" + a.desktopId, a.title, a.pinned ? qsTr("On Home. Press to take it off") : qsTr("Press to pin it to Home"), a.pinned ? "push_pin" : "add", { pinApp: a });
-
         sec("leave", qsTr("TV mode"));
         action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
         return r;
     }
-    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", apps: "apps", leave: "logout" })
+    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", leave: "logout" })
     readonly property var tabs: allRows.filter(r => r.kind === "section").map(r => ({ id: r.id, label: r.label, icon: root.sectionIcons[r.id] ?? "settings" }))
     property string tab: ""
     readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.id === root.tab))
@@ -419,10 +410,6 @@ TvPage {
                 root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).filter(f => f !== r.folder));
             else
                 root.confirm = r.id;
-        } else if (r.pinApp) {
-            Apps.setPinned(r.pinApp, !r.pinApp.pinned);
-        } else if (r.app) {
-            Apps.setHidden(r.app, false);
         }
     }
 

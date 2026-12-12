@@ -19,7 +19,7 @@ TvPage {
     signal ask(string set)
 
     readonly property var steps: [
-        { tab: 0, icon: "waving_hand", kicker: qsTr("WELCOME"), title: qsTr("This is TV mode"), text: qsTr("Your games, shows, movies, music and apps, made for the couch and a controller. Let's take a quick look around, and set it up the way you like on the way.") },
+        { tab: 0, icon: "waving_hand", kicker: qsTr("WELCOME"), title: qsTr("This is TV mode"), text: qsTr("Your games, shows, movies and music, made for the couch and a controller. Let's take a quick look around, and set it up the way you like on the way.") },
         { tab: 0, icon: "home", kicker: qsTr("HOME"), title: qsTr("Pick up where you left off"), text: qsTr("What you played last, the next episode of your shows and what's playing, all on one screen."), ask: "home" },
         { tab: 1, icon: "sports_esports", kicker: qsTr("GAMES"), title: qsTr("Every game in one place"), text: qsTr("Steam, ATLauncher and shortcuts you add yourself. Open one for its details, then play it with whichever Steam account you like."), ask: "games" },
         { tab: 2, icon: "smart_display", kicker: qsTr("WATCH"), title: qsTr("Your shows and movies"), text: qsTr("Add a folder in Settings and new videos show up by themselves, with covers, season posters and episode names. Press X here to add one by hand."), ask: "watch" },

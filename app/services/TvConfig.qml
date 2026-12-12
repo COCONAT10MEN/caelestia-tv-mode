@@ -159,11 +159,8 @@ Singleton {
             property int musicVolume: 100
             property bool musicOnline: true
             property bool fetchArtwork: true
-            property list<string> hiddenApps: []
-            property list<string> pinnedApps: []
             property list<string> favorites: []
             property var shortcuts: []
-            property bool appsFullscreen: true
             property bool autoplayNext: true
             // The file picker: recent folders, list or grid, sort, hidden files.
             property list<string> pickerRecent: []

@@ -2,7 +2,7 @@ import QtQuick
 import qs.services
 import qs.components
 
-// The navigation bar: Search, Home, Games | you | Watch, Music, Apps. Every icon is a
+// The navigation bar: Home, Games | you | Watch, Music. Every icon is a
 // tab; your picture sits in the middle in its own raised circle, which belongs to you
 // alone and never moves (it opens your menu). The current tab wears a small pill that
 // stretches across to the next one when it changes. LB / RB tips sit outside the ends.

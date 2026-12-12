@@ -62,7 +62,9 @@ Singleton {
     // seam across many of them at TV sizes; this copy draws them solid.
     // 12-hour clock with AM/PM, or 24-hour: the desktop's setting, and on "Auto" the
     // system's time format.
-    readonly property bool twelveHour: Apps.clockFormat === "TwelveHour" || (Apps.clockFormat !== "TwentyFourHour" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat)))
+    // The desktop's clock setting (Caelestia's shell.json): "Auto", "TwelveHour" or "TwentyFourHour".
+    property string clockFormat: "Auto"
+    readonly property bool twelveHour: clockFormat === "TwelveHour" || (clockFormat !== "TwentyFourHour" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat)))
 
     readonly property string filledFont: filledLoader.status === FontLoader.Ready ? filledLoader.name : ""
 
@@ -128,6 +130,21 @@ Singleton {
                         root.modeText = `${m.size.width} × ${m.size.height} @ ${Math.round(m.refreshRate)} Hz`;
                 } catch (e) {}
             }
+        }
+    }
+
+    FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/caelestia/shell.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const j = JSON.parse(text());
+                const cf = j?.services?.clockFormat;
+                const old = j?.services?.useTwelveHourClock;
+                root.clockFormat = typeof cf === "string" ? cf : typeof old === "boolean" ? (old ? "TwelveHour" : "TwentyFourHour") : "Auto";
+            } catch (e) {}
         }
     }
 }

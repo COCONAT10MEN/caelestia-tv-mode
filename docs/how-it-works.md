@@ -31,8 +31,6 @@
   - `subs.py` gets any subtitle file ready for mpv (converting the formats mpv can't
     read).
   - `steam_accounts.py` lists the Steam accounts on this PC and switches between them.
-  - `apps.py` shares favourites with Caelestia's launcher (`launcher.favouriteApps` in
-    `shell.json`).
   - `gamepad.py` reads controllers through SDL3.
   - `windows.py` with a small KWin script puts launched games on the TV and notices when
     they close. It only touches windows TV mode launched.

@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.7.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.7.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -17,7 +17,7 @@
 > [!NOTE]
 > **✅ Tested and working on Caelestia KDE 2.8.0.**
 
-Turns the desktop into a TV when you plug one in. Games, shows, movies, music and apps,
+Turns the desktop into a TV when you plug one in. Games, shows, movies and music,
 all on one screen you can drive with a controller from the couch. It's a plugin for
 [Caelestia KDE](https://github.com/caelestia-kde/caelestia) and runs as its own program,
 so nothing it does can take your desktop down.
@@ -25,7 +25,7 @@ so nothing it does can take your desktop down.
 ## What it does
 
 - **Everything in one place.** Steam (any of your accounts), ATLauncher, your own
-  shortcuts, your shows and movies, your music, and the apps you pin to Home.
+  shortcuts, your shows and movies, and your music.
 - **Steam, properly.** Each game's page has your achievements, trailers that play right
   there, your screenshots, the store's, news and patch notes, the Steam Deck rating and
   the Proton version, plus controller layout, verify and uninstall. Your wishlist shows

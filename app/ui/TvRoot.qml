@@ -388,10 +388,6 @@ FocusScope {
                 Player.play(Media.playlistFor(m, card.upNext ?? null, false));
             return;
         }
-        if (card.type === "app") {
-            Apps.launch(card);
-            return;
-        }
         if (card.type === "game") {
             // On a controller, a game Steam lists without controller support asks first
             // (only once its details are known: `genres` comes with them).
@@ -457,7 +453,7 @@ FocusScope {
     function edit(card: var): void {
         if (!card)
             return;
-        const mode = card.type === "media" ? "media" : card.type === "app" ? "app" : "game";
+        const mode = card.type === "media" ? "media" : "game";
         root.openPage(editPage, { mode: mode, itemId: card.id });
     }
 

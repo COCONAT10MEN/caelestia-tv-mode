@@ -27,7 +27,7 @@ Don't want the reminder? Settings → Profile → **Recap in December**.
 - **Videos:** how far each video actually played, so pausing, skipping ahead or leaving
   it on the menu doesn't count. Episodes started and movies finished.
 - **Music:** time per song and artist. A song counts as a play after 30 seconds.
-- **Games and apps:** each launch, and the time between a game taking the screen and
+- **Games:** each launch, and the time between a game taking the screen and
   giving it back.
 - **Days:** how much you used it each day, for the busiest day and the days count.
 

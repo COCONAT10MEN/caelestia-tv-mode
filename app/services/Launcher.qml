@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Starts games and apps from TV mode. TV mode shows "Starting ..." and steps aside as
+// Starts games from TV mode. TV mode shows "Starting ..." and steps aside as
 // soon as the new window appears (helpers/windows.py moves it to the TV), then comes
 // back by itself when the last of its windows closes. A Home tap brings TV mode back
 // over a running game; "Resume" steps aside again.
@@ -50,6 +50,9 @@ Singleton {
         };
         if (item.source === "steam" && item.appid)
             arm.steamAppId = item.appid;
+        // A non-Steam game added to Steam: no app id; whatever Steam starts for it counts.
+        else if (item.source === "steam")
+            arm.steamShortcut = true;
         if (opts.cls)
             arm.cls = opts.cls;
         send(arm);
@@ -60,7 +63,7 @@ Singleton {
             runner.environment = root.soundEnv;
             runner.running = true;
         } else {
-            // Apps start in their own folder, or home (not TV mode's folder).
+            // Shortcuts start in their own folder, or home (not TV mode's folder).
             Quickshell.execDetached({
                 command: item.launch,
                 workingDirectory: item.workingDirectory || Quickshell.env("HOME"),
@@ -203,15 +206,17 @@ Singleton {
         }
     }
 
-    // A launch that opens no window of its own (or opens it somewhere we can't see)
-    // still steps aside after a few seconds, so nothing sits on top of it.
+    // A launch that opens no window of its own (or one that isn't recognised) still
+    // steps aside, so TV mode never sits on top of it: after a few seconds, or for Steam
+    // (which can take a while to start a game) after 25. Home brings TV mode back.
     Timer {
         id: stepAside
 
-        interval: 6000
+        interval: root.current?.source === "steam" ? 25000 : 6000
         onTriggered: {
-            if (root.starting && root.windows === 0 && root.current?.source !== "steam") {
+            if (root.starting && root.windows === 0) {
                 root.starting = false;
+                root.status = "";
                 TvState.steppedAside = true;
             }
         }
@@ -315,9 +320,10 @@ Singleton {
                         comeBack.restart();
                     break;
                 case "timeout":
-                    if (root.windows === 0) {
-                        if (root.starting)
-                            root.error = qsTr("%1 didn't open a window").arg(root.current?.title ?? "");
+                    // Still waiting with nothing seen: back, with why. Already stepped
+                    // aside (the game may be up, just not recognised): stay out of the way.
+                    if (root.windows === 0 && root.starting) {
+                        root.error = qsTr("%1 didn't open a window").arg(root.current?.title ?? "");
                         root.current = null;
                         root.starting = false;
                         TvState.steppedAside = false;

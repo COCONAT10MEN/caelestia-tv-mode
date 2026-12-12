@@ -47,8 +47,6 @@ PageBase {
             steamFriends: true,
             steamWishlist: true,
             fetchArtwork: true,
-            hiddenApps: [],
-            appsFullscreen: true,
             autoplayNext: true,
             showsFolder: "",
             moviesFolder: "",
@@ -492,29 +490,6 @@ PageBase {
             text: qsTr("Use the Music folder again")
             subtext: qsTr("Back to your usual Music folder")
             onClicked: root.set("musicFolder", "")
-        }
-
-        SectionHeader {
-            text: qsTr("Apps")
-        }
-
-        ToggleRow {
-            Layout.fillWidth: true
-            first: true
-            last: (root.get("hiddenApps") ?? []).length === 0
-            text: qsTr("Open apps full screen")
-            checked: root.get("appsFullscreen")
-            onToggled: root.set("appsFullscreen", checked)
-        }
-
-        RowButton {
-            Layout.fillWidth: true
-            last: true
-            visible: (root.get("hiddenApps") ?? []).length > 0
-            icon: "visibility"
-            text: qsTr("Show hidden apps again")
-            subtext: qsTr("%n app(s) hidden on the TV", "", (root.get("hiddenApps") ?? []).length)
-            onClicked: root.set("hiddenApps", [])
         }
     }
 }

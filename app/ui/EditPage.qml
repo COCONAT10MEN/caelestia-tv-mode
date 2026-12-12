@@ -32,7 +32,7 @@ TvPage {
     readonly property bool typing: editing !== ""
     readonly property var media: mode === "media" ? Media.find(itemId) : null
     readonly property var game: mode === "game" ? Library.find(itemId) : null
-    readonly property var app: mode === "app" ? (Apps.all.find(a => a.id === itemId) ?? null) : null
+    readonly property var app: null
     property var cand: candidate ? JSON.parse(JSON.stringify(candidate)) : null
 
     // What's shown now (edits included).
