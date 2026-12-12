@@ -253,6 +253,7 @@ Singleton {
         }
         if (!entry.partial && (entry.kind === "movie" || (entry.seasons ?? []).length)) {
             Media.put(Object.assign({}, entry, { added: Math.floor(Date.now() / 1000) }));
+            root.setInfo(entry.id, "lookup", true);
             done?.(true);
             return;
         }
@@ -263,6 +264,7 @@ Singleton {
                 return;
             }
             Media.put(Object.assign({}, full, { added: Math.floor(Date.now() / 1000) }));
+            root.setInfo(full.id, "lookup", true);
             done?.(true);
         });
     }
@@ -313,12 +315,14 @@ Singleton {
     }
 
     // Details from the source ("source"), or matched on TMDB / AniList / TVmaze like a
-    // folder you add ("lookup"). Done shows the error, if any, in lastError.
-    function setInfo(id: string, mode: string): void {
+    // folder you add ("lookup"). Done shows the error, if any, in lastError. Quiet (the
+    // automatic lookup when a title is added): no match just keeps the source's details.
+    function setInfo(id: string, mode: string, quiet: bool): void {
         const m = Media.find(id);
         if (!m || root.looking.includes(id))
             return;
-        root.lastError = "";
+        if (!quiet)
+            root.lastError = "";
         if (mode === "source") {
             Media.update(id, { info: "source", tmdb: 0 });
             root.sync(id);
@@ -333,6 +337,8 @@ Singleton {
             if (!cur)
                 return;
             if (!j?.ok) {
+                if (quiet)
+                    return;
                 root.lastError = j?.error ? (j.error.title + (j.error.message ? " " + j.error.message : "")) : qsTr("Nothing came back. Try again.");
                 return;
             }

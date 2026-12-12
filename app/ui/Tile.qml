@@ -15,6 +15,7 @@ Item {
     property bool fit: false
     // An app's icon, drawn in the middle (pinned apps on Home).
     property string icon
+    readonly property bool iconIsFile: icon.includes("/") || icon.includes(".")
     property string badge
     property string tag
     property real progress: 0
@@ -141,14 +142,24 @@ Item {
             y: parent.height * 0.36 - height / 2
             width: Math.round(root.width * 0.46)
             height: width
-            visible: root.icon !== "" && root.cover === ""
-            source: root.icon
+            visible: root.icon !== "" && root.cover === "" && root.iconIsFile
+            source: root.iconIsFile ? root.icon : ""
             sourceSize.width: Math.ceil(width * 1.1 * root.pixelScale)
             sourceSize.height: Math.ceil(width * 1.1 * root.pixelScale)
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             smooth: true
             mipmap: true
+        }
+
+        // A Material symbol name instead of a picture (a show or movie with no cover).
+        Symbol {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height * 0.36 - height / 2
+            visible: root.icon !== "" && root.cover === "" && !root.iconIsFile
+            text: root.icon
+            size: Math.round(root.width * 0.3)
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.55)
         }
 
         // Keeps the title readable over artwork.

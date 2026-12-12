@@ -176,7 +176,7 @@ TvPage {
                 Importer.rebuild(m, pick, () => root.rebuilding = false);
             });
         } else if (r.id === "info") {
-            SourcePlugins.setInfo(root.itemId, root.media.info === "lookup" ? "source" : "lookup");
+            SourcePlugins.setInfo(root.itemId, root.media.info === "lookup" ? "source" : "lookup", false);
         } else if (r.id === "episodes") {
             root.openEpisodes(root.itemId);
         } else if (r.id === "reset") {

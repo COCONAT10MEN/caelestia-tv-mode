@@ -60,9 +60,10 @@ since that's where the files belong.
 **Remove from library** (on the show, or in Edit) takes it out of your library. It's
 still in the plugin's tab, and downloaded files stay on disk.
 
-**Where the details come from.** Shows and movies you add keep the plugin's own title,
-pictures and episode names. In **Edit** you can switch to **Details: online**, which looks
-it up on TMDB, AniList and TVmaze, like a folder you add. Switch back the same way. For
+**Where the details come from.** When you add a show or movie, TV mode looks it up on
+TMDB, AniList and TVmaze, like a folder you add, even if you never download it. If it
+finds a match you get those titles, pictures and episode names; if not, it keeps the
+plugin's own. In **Edit**, **Details** switches between the two whenever you like. For
 movies, the online lookup needs a [TMDB key](tmdb-key.md).
 
 Shows in your library are brought up to date when you open them: new episodes join, and
