@@ -89,6 +89,11 @@ TvPage {
         r.push({ kind: "choice", id: "audioOutput", label: qsTr("Sound"), sub: qsTr("Where the sound plays while TV mode is open"), value: root.audioChoices[root.audioIndex]?.label ?? "" });
         toggle("autoStart", qsTr("Start when the TV connects"));
         toggle("exitOnDisconnect", qsTr("Close when the TV disconnects"));
+        toggle("padStart", qsTr("Start when a controller turns on"), qsTr("On the TV, when it's connected"));
+        toggle("guideOpens", qsTr("Controller's logo button opens TV mode"), qsTr("The Xbox / PS button. Turn off \"Guide button focuses Steam\" in Steam's controller settings first"));
+        const mins = n => n === 0 ? qsTr("Never") : n >= 60 ? qsTr("%1 h").arg(n / 60) : qsTr("%1 min").arg(n);
+        r.push({ kind: "choice", id: "screensaver", label: qsTr("Screensaver"), sub: qsTr("After this long with nothing pressed. Never over a video or a game"), value: mins(cfg.screensaver ?? 10) });
+        r.push({ kind: "choice", id: "idleSleep", label: qsTr("Sleep when idle"), sub: (cfg.screensaver ?? 10) === 0 ? qsTr("Needs the screensaver on") : qsTr("The PC sleeps once the screensaver has run this long, unless music plays or something downloads"), value: mins(cfg.idleSleep ?? 0) });
 
         sec("profile", qsTr("Profile"));
         action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
@@ -296,7 +301,7 @@ TvPage {
     }
 
     function cycle(id: string, step: int): void {
-        const lists = { navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], homeCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
+        const lists = { navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], homeCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], screensaver: [0, 2, 5, 10, 15, 30, 60], idleSleep: [0, 15, 30, 60, 120], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
         if (id.startsWith("plug:")) {
             const [, pid, key] = id.split(":");
             const o = (SourcePlugins.source(pid)?.settings ?? []).find(x => x.id === key);

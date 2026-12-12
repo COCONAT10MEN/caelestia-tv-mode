@@ -96,6 +96,11 @@ FocusScope {
         // Plain mpv (the fallback player) has the screen.
         if (Player.external)
             return;
+        // The screensaver: any button only wakes it.
+        if (screensaver.on) {
+            screensaver.wake();
+            return;
+        }
         if (a === "homeHold") {
             TvState.exit();
             return;
@@ -186,7 +191,23 @@ FocusScope {
 
     // Keyboard: arrows, Enter/Space, Esc/Backspace, Tab, Menu; hold Esc to leave.
     Keys.onPressed: event => {
+        if (screensaver.on) {
+            screensaver.wake();
+            event.accepted = true;
+            return;
+        }
         Input.use("keys");
+        // The volume keys, on every screen.
+        if (event.key === Qt.Key_VolumeUp || event.key === Qt.Key_VolumeDown) {
+            Volume.step(event.key === Qt.Key_VolumeUp ? 1 : -1);
+            event.accepted = true;
+            return;
+        }
+        if (event.key === Qt.Key_VolumeMute) {
+            Volume.toggleMute();
+            event.accepted = true;
+            return;
+        }
         // Pages with keys of their own (the player: Space, J/L, N/P ...).
         if (root.topPage?.key && !root.topPage.leaving && root.topPage.key(event)) {
             event.accepted = true;
@@ -221,6 +242,12 @@ FocusScope {
                 event.accepted = true;
                 return;
             }
+        }
+        // + / -: the volume too (the player has its own keys first, the same).
+        if (!TvState.booting && !TvState.steppedAside && (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal || event.key === Qt.Key_Minus)) {
+            Volume.step(event.key === Qt.Key_Minus ? -1 : 1);
+            event.accepted = true;
+            return;
         }
         let a = "";
         switch (event.key) {
@@ -950,6 +977,35 @@ FocusScope {
         }
     }
 
+    // Over everything, laid out at 1920x1080 like the pages: the notes, the volume bar.
+    Item {
+        z: 200
+        width: 1920
+        height: 1080
+        scale: root.s
+        transformOrigin: Item.TopLeft
+        x: (root.width - 1920 * root.s) / 2
+        y: (root.height - 1080 * root.s) / 2
+
+        Notice {
+            anchors.fill: parent
+            visible: !TvState.steppedAside && !TvState.booting
+        }
+
+        VolumeOsd {
+            anchors.fill: parent
+        }
+    }
+
+    Screensaver {
+        id: screensaver
+
+        anchors.fill: parent
+        z: 300
+        s: root.s
+        allowed: !TvState.booting && !TvState.steppedAside && !Player.running && !Launcher.starting
+    }
+
     // ------------------------------------------------------------------ components
 
     property HomeScreen home
@@ -1146,6 +1202,9 @@ FocusScope {
             if (!root.topPage && !TvConfig.data.toured && (TvConfig.data.asked ?? "") === "" && !Player.running) {
                 // New here: the tour, which asks the look questions as it goes.
                 root.startTour();
+            } else if (!root.topPage && TvConfig.data.seenVersion !== WhatsNew.version && !Player.running) {
+                // Updated since last time: what's new, once.
+                root.openPage(whatsNewPage, {});
             } else if (!root.topPage) {
                 const set = ({ 0: "home", 1: "games", 2: "watch", 3: "music" })[TvState.tab];
                 if (set && !root.askOnce(set) && TvState.tab === 0)
@@ -1261,7 +1320,23 @@ FocusScope {
             }
             onGoHome: root.goHome()
             onOpenNotifications: root.openNotifications()
+            onOpenDownloads: {
+                root.closePage();
+                root.openPage(downloadsPage, {});
+            }
         }
+    }
+
+    Component {
+        id: downloadsPage
+
+        DownloadsPage {}
+    }
+
+    Component {
+        id: whatsNewPage
+
+        WhatsNewPage {}
     }
 
     Component {

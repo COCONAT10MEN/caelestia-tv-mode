@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.9.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-3.0.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -84,7 +84,16 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 - **Music with lyrics.** Your library by album and artist, synced lyrics, a mini player
   that stays with you.
 - **One volume, up to 200%.** The same volume in your menu, the video player and the
-  music player, boosted past 100 like VLC.
+  music player, boosted past 100 like VLC. The volume keys (and + / −) work on every
+  screen with a bar that pops up, and past 125% it checks with you once first.
+- **Downloads, all in one place.** Your menu → Downloads lists episodes and movies coming
+  from plugins and the games Steam is installing or updating, with progress and speed.
+  A note pops up when one is done.
+- **Power, a screensaver, and sleep.** Sleep, restart or shut down from your menu. Leave
+  it alone and the Caelestia logo drifts around the screen like an old DVD player, and if
+  you like, the PC goes to sleep after a while.
+- **Starts with your controller (optional).** Turning a controller on, or pressing its
+  Xbox / PS button, opens TV mode.
 - **Search everything, or one tab.** The Search tab on the left of the bar looks through
   everything at once: games, shows, movies, episodes, seasons, music, and the plugins
   that can search online. Games, Watch and Music also have their own Search button: it

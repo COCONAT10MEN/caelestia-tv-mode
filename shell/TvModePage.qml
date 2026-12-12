@@ -35,6 +35,8 @@ PageBase {
             outputEdid: "",
             autoStart: true,
             exitOnDisconnect: true,
+            padStart: false,
+            guideOpens: false,
             dynamicColour: true,
             showConnection: true,
             profileName: "",
@@ -262,6 +264,22 @@ PageBase {
             text: qsTr("Close when the TV is disconnected")
             checked: root.get("exitOnDisconnect")
             onToggled: root.set("exitOnDisconnect", checked)
+        }
+
+        ToggleRow {
+            Layout.fillWidth: true
+            text: qsTr("Start when a controller turns on")
+            subtext: qsTr("On the TV, when it's connected")
+            checked: root.get("padStart")
+            onToggled: root.set("padStart", checked)
+        }
+
+        ToggleRow {
+            Layout.fillWidth: true
+            text: qsTr("Controller's logo button opens TV mode")
+            subtext: qsTr("The Xbox / PS button. Turn off \"Guide button focuses Steam\" in Steam's controller settings first")
+            checked: root.get("guideOpens")
+            onToggled: root.set("guideOpens", checked)
         }
 
         ShortcutRow {

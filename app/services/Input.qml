@@ -26,8 +26,12 @@ Singleton {
     readonly property bool usingPad: mode === "pad"
     property bool touched: false
 
+    // When anything was last pressed or moved (the screensaver waits for this to age).
+    property real lastActive: Date.now()
+
     function use(m: string): void {
         root.touched = true;
+        root.lastActive = Date.now();
         if (root.mode !== m)
             root.mode = m;
     }

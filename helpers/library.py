@@ -307,10 +307,7 @@ def shortcut_games(ud, accounts):
     return out
 
 
-def steam_games(extra=(), owned=()):
-    root = steam_root()
-    if not root:
-        return [], {"available": False}
+def steam_libraries(root, extra=()):
     libs = []
     lf = read_vdf(os.path.join(root, "steamapps", "libraryfolders.vdf")).get("libraryfolders", {})
     for v in lf.values():
@@ -326,6 +323,48 @@ def steam_games(extra=(), owned=()):
             p = os.path.dirname(p)
         if p and p not in libs:
             libs.append(p)
+    return libs
+
+
+def downloads(root, was=()):
+    """What Steam is installing or updating right now, read from its app manifests:
+    {"steam": [{appid, title, kind: install|update, state: downloading|paused|queued,
+    done, total}], "finished": [appids from `was` that are now installed and current]}."""
+    busy_flags = UPDATE_RUNNING | UPDATE_PAUSED | UPDATE_STARTED | DOWNLOADING | STAGING | COMMITTING | PREALLOCATING | VALIDATING
+    out, finished = [], []
+    for lib in steam_libraries(root) if root else []:
+        sa = os.path.join(lib, "steamapps")
+        try:
+            names = os.listdir(sa)
+        except OSError:
+            continue
+        for n in names:
+            if not (n.startswith("appmanifest_") and n.endswith(".acf")):
+                continue
+            st = read_vdf(os.path.join(sa, n)).get("appstate", {})
+            try:
+                appid = int(st.get("appid", "0"))
+                flags = int(st.get("stateflags", "0") or 0)
+                total = int(st.get("bytestodownload", "0") or 0)
+                done = int(st.get("bytesdownloaded", "0") or 0)
+            except ValueError:
+                continue
+            # An update Steam only means to get later (at launch) isn't a download yet.
+            if not flags & busy_flags and not (flags & UPDATE_REQUIRED and total > done > 0):
+                if appid in was and flags & 4:
+                    finished.append(appid)
+                continue
+            state = "paused" if flags & UPDATE_PAUSED else "downloading" if flags & (busy_flags & ~UPDATE_STARTED) else "queued"
+            out.append({"appid": appid, "title": st.get("name", ""), "kind": "update" if flags & 4 else "install",
+                        "state": state, "done": done, "total": total})
+    return {"steam": out, "finished": finished}
+
+
+def steam_games(extra=(), owned=()):
+    root = steam_root()
+    if not root:
+        return [], {"available": False}
+    libs = steam_libraries(root, extra)
 
     games = {}
     for lib in libs:
@@ -622,6 +661,12 @@ def apply_details(games):
 
 def main():
     args = sys.argv[1:]
+    # library.py downloads [--root STEAM] [--was ID,ID]: see downloads().
+    if args[:1] == ["downloads"]:
+        root = args[args.index("--root") + 1] if "--root" in args[:-1] else os.environ.get("TV_STEAM_ROOT") or steam_root()
+        was = args[args.index("--was") + 1] if "--was" in args[:-1] else ""
+        emit(downloads(root, {int(x) for x in was.split(",") if x.isdigit()}))
+        return
     fetch_ok = "--no-fetch" not in args
     atl_dir = ""
     if "--atlauncher-dir" in args:

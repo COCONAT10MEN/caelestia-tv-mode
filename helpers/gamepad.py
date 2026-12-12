@@ -14,6 +14,11 @@ nothing needs compiling) and prints one JSON object per line on stdout:
 
 Background events are on, so the controller keeps working while another window
 (a game) has focus. The process exits when its parent does.
+
+With --watch (the shell plugin, while TV mode is closed) it only listens, without
+taking the controller from Steam (no HIDAPI), and also prints
+  {"e": "added"}                     a controller turned on (not ones there at start,
+                                     not Steam's virtual ones)
 """
 
 import ctypes
@@ -108,6 +113,10 @@ def main():
     sdl.SDL_SetHint.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
     sdl.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
     sdl.SDL_SetHint(b"SDL_NO_SIGNAL_HANDLERS", b"1")
+    watch = "--watch" in sys.argv[1:]
+    if watch:
+        sdl.SDL_SetHint(b"SDL_JOYSTICK_HIDAPI", b"0")
+    started = time.monotonic()
     sdl.SDL_Init.argtypes = [ctypes.c_uint32]
     sdl.SDL_Init.restype = ctypes.c_bool
     if not sdl.SDL_Init(SDL_INIT_GAMEPAD):
@@ -127,6 +136,9 @@ def main():
     sdl.SDL_GetGamepadPowerInfo.restype = ctypes.c_int
     sdl.SDL_WaitEventTimeout.argtypes = [ctypes.POINTER(Event), ctypes.c_int32]
     sdl.SDL_WaitEventTimeout.restype = ctypes.c_bool
+    for f in ("SDL_GetGamepadVendorForID", "SDL_GetGamepadProductForID"):
+        getattr(sdl, f).argtypes = [ctypes.c_uint32]
+        getattr(sdl, f).restype = ctypes.c_uint16
 
     pads = {}          # instance id -> SDL_Gamepad*
     order = []         # most recently used first
@@ -199,6 +211,10 @@ def main():
             if etype == SDL_EVENT_QUIT:
                 return
             if etype == SDL_EVENT_GAMEPAD_ADDED:
+                # Steam's virtual controller (vendor 28de, product 11ff) is Steam starting.
+                steam_virtual = sdl.SDL_GetGamepadVendorForID(which) == 0x28DE and sdl.SDL_GetGamepadProductForID(which) == 0x11FF
+                if watch and now - started > 2 and not steam_virtual:
+                    emit({"e": "added"})
                 gp = sdl.SDL_OpenGamepad(which)
                 if gp:
                     pads[which] = gp

@@ -14,6 +14,68 @@ Singleton {
     readonly property int level: root.vol.volume ?? 0
     // Like VLC: 0-200, past 100 boosts the output (helpers/audio.py MAX).
     readonly property int max: 200
+    // Past this it stops once and warns; pressing louder again (while the warning shows)
+    // goes on. Back at or under it, it warns again next time.
+    readonly property int warnAt: 125
+    property bool boostOk: false
+    property bool warning: false
+
+    // Any change from TV mode (the pop-up volume bar shows).
+    signal poked
+
+    onLevelChanged: if (root.level <= root.warnAt) root.boostOk = false
+
+    // A step louder (1) or quieter (-1).
+    function step(d: int): void {
+        const now = root.level + root.pendingDelta;
+        if (d > 0 && now + 5 > root.warnAt && !root.boostOk) {
+            if (!root.warning) {
+                root.warn();
+                // Up to the line itself first (from 123, say).
+                if (now < root.warnAt)
+                    root.set("=" + root.warnAt);
+                root.poked();
+                return;
+            }
+            root.boostOk = true;
+            root.warning = false;
+        }
+        root.set(d > 0 ? "+5" : "-5");
+        root.poked();
+    }
+
+    // Straight to n % (clicking along a bar).
+    function setTo(n: int): void {
+        n = Math.max(0, Math.min(root.max, n));
+        if (n > root.warnAt && !root.boostOk) {
+            if (!root.warning) {
+                root.warn();
+                n = root.warnAt;
+            } else {
+                root.boostOk = true;
+                root.warning = false;
+            }
+        }
+        root.set("=" + n);
+        root.poked();
+    }
+
+    function toggleMute(): void {
+        root.set("mute");
+        root.poked();
+    }
+
+    function warn(): void {
+        root.warning = true;
+        warnTimer.restart();
+    }
+
+    Timer {
+        id: warnTimer
+
+        interval: 5000
+        onTriggered: root.warning = false
+    }
     readonly property bool muted: root.vol.muted ?? false
     readonly property string mode: TvConfig.data.audioOutput ?? "display"
     readonly property string helper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py"
@@ -33,10 +95,6 @@ Singleton {
         }
         proc.command = ["python3", "-I", root.helper, "vol", root.mode, TvState.screenModel].concat(arg ? [arg] : []);
         proc.running = true;
-    }
-
-    function step(d: int): void {
-        root.set(d > 0 ? "+5" : "-5");
     }
 
     onModeChanged: root.set("")

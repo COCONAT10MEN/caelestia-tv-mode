@@ -46,6 +46,8 @@ TvPage {
     onLeave: {
         shown = 0;
         TvConfig.data.toured = true;
+        // New here: nothing is new to you, so no "What's new" after the tour.
+        TvConfig.data.seenVersion = WhatsNew.version;
         TvConfig.save();
     }
 

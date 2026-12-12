@@ -92,6 +92,16 @@ Singleton {
             property string outputName: ""
             property string outputEdid: ""
             property bool autoStart: true
+            // Also start when a controller turns on, and the controller's logo button
+            // (Xbox / PS) opens TV mode (main.qml watches while TV mode is closed).
+            property bool padStart: false
+            property bool guideOpens: false
+            // Minutes with nothing pressed before the screensaver (0: never), and how long
+            // it runs before the PC sleeps (0: never).
+            property int screensaver: 10
+            property int idleSleep: 0
+            // The version whose "What's new" was shown.
+            property string seenVersion: ""
             property bool exitOnDisconnect: true
             property bool dynamicColour: true
             property bool showConnection: true

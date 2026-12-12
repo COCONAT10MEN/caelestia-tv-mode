@@ -184,7 +184,7 @@ Item {
             if (root.row === "seek")
                 Music.toggle();
             else if (root.row === "volume")
-                Volume.set("mute");
+                Volume.toggleMute();
             else if (root.row === "cover")
                 root.toggleLyrics();
             else
@@ -774,7 +774,7 @@ Item {
                             width: Math.max(parent.height, parent.width * Math.min(1, Volume.level / Volume.max))
                             height: parent.height
                             radius: height / 2
-                            color: Volume.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Colours.palette.m3primary
+                            color: Volume.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Volume.level > Volume.warnAt ? Colours.palette.m3error : Colours.palette.m3primary
                         }
 
                         // 100 %: past it is boost.
@@ -799,7 +799,7 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: mouse => {
                             root.row = "volume";
-                            Volume.set("=" + Math.round(Math.max(0, Math.min(1, mouse.x / width)) * Volume.max / 5) * 5);
+                            Volume.setTo(Math.round(Math.max(0, Math.min(1, mouse.x / width)) * Volume.max / 5) * 5);
                         }
                     }
                 }

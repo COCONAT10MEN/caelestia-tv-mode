@@ -77,6 +77,43 @@ where you put them, even when the folder is checked again.
 [source plugins](source-plugins.md): each one is a tab in Watch, and you can add what you
 like from it to your library or download it.
 
+## Your menu: downloads and power
+
+**Downloads** (in your menu, with a count when something is going) shows the episodes
+and movies you're downloading from plugins, and the games Steam is installing or
+updating, with progress, speed and what's waiting. **A** on a plugin's download stops it
+(press twice); **A** on a Steam one opens Steam's own Downloads page. A note pops up in
+the corner when a download or a game update is done.
+
+**Power**: **left/right** picks Sleep, Restart or Shut down, **A** does it. Restart and
+Shut down ask for a second press.
+
+## Screensaver and sleeping
+
+After 10 minutes with nothing pressed the screen goes black and the Caelestia logo
+drifts around it, changing colour each time it hits an edge. Any button, key or the
+mouse wakes it, and that press does nothing else. It never starts over a video or a game.
+Settings → TV → **Screensaver** sets the time (or Never).
+
+**Sleep when idle** (off unless you set it) puts the PC to sleep once the screensaver has
+run that long, but not while music is playing or something is downloading.
+
+## Starting with a controller
+
+Two settings in Settings → TV (also in Caelestia's own Settings → TV mode), both off
+unless you turn them on:
+
+- **Start when a controller turns on**: opens TV mode on the TV, if it's connected.
+- **Controller's logo button opens TV mode**: the Xbox / PS button opens it, on the TV if
+  it's connected, otherwise on the screen you're on. Steam takes that button for itself
+  while it's running: in Steam, go to Settings → Controller and turn off **Guide button
+  focuses Steam**. TV mode doesn't change Steam's settings for you.
+
+## What's new
+
+The first time TV mode opens after an update, a card shows what's new in it. It shows
+once per version.
+
 ## The tour
 
 The first time TV mode opens, it walks you through each tab with the real thing behind

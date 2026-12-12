@@ -623,14 +623,13 @@ TvPage {
     }
 
     // A step louder (1) or quieter (-1). (The new level is read back a moment later.)
+    // (The pop-up volume bar shows the level, and the warning past 125 %.)
     function setVolume(d: int): void {
         Volume.step(d);
-        root.osd(qsTr("Volume %1%").arg(Math.max(0, Math.min(Volume.max, root.volume + d * 5))));
     }
 
     function toggleMute(): void {
-        Volume.set("mute");
-        root.osd(root.muted ? qsTr("Volume %1%").arg(root.volume) : qsTr("Muted"));
+        Volume.toggleMute();
     }
 
     // ------------------------------------------------------------------ sleep timer

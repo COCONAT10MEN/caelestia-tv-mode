@@ -189,6 +189,39 @@ Scope {
         }
     }
 
+    // ------------------------------------------------------------------ controller
+
+    // Settings -> TV: a controller turning on starts TV mode (on the TV, when one is
+    // connected), and its logo button (Xbox / PS) opens it. Steam takes that button for
+    // itself unless its "Guide button focuses Steam" option is off.
+    function openForPad(always: bool): void {
+        const tv = Quickshell.screens.find(s => root.isTv(s));
+        if (!tv && !always)
+            return;
+        Quickshell.execDetached(["sh", "-c", '"$0" running || "$0" open "$1"', root.tvBin, tv ? tv.name : root.focusedScreen()]);
+    }
+
+    Process {
+        id: padWatch
+
+        running: (root.cfg.padStart ?? false) || (root.cfg.guideOpens ?? false)
+        command: ["python3", "-I", root.pluginDir + "/helpers/gamepad.py", "--watch"]
+        stdout: SplitParser {
+            onRead: line => {
+                let m;
+                try {
+                    m = JSON.parse(line);
+                } catch (e) {
+                    return;
+                }
+                if (m.e === "added" && root.cfg.padStart)
+                    root.openForPad(false);
+                else if (m.e === "home" && m.k === "tap" && root.cfg.guideOpens)
+                    root.openForPad(true);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ icon
 
     // Generated from the live palette (see focus-aware-fullscreen for why).

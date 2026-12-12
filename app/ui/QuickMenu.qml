@@ -32,14 +32,45 @@ TvPage {
     signal switchUser
     signal openSettings
     signal openStats
+    signal openDownloads
+
+    // Power: what A does (left / right picks), and the one waiting for a second press.
+    property int powerIndex: 0
+    property string powerConfirm: ""
+    readonly property var powerActions: [
+        { id: "sleep", label: qsTr("Sleep") },
+        { id: "restart", label: qsTr("Restart") },
+        { id: "shutdown", label: qsTr("Shut down") }
+    ]
+    readonly property string powerText: root.powerConfirm === "restart" ? qsTr("Press again to restart") : root.powerConfirm === "shutdown" ? qsTr("Press again to shut down") : root.powerActions[root.powerIndex].label
+
+    onIndexChanged: root.powerConfirm = ""
+
+    function power(): void {
+        const id = root.powerActions[root.powerIndex].id;
+        // Restart and shut down ask twice (anything open is lost); sleep doesn't.
+        if (id !== "sleep" && root.powerConfirm !== id) {
+            root.powerConfirm = id;
+            return;
+        }
+        root.powerConfirm = "";
+        if (id === "sleep")
+            Power.sleep();
+        else if (id === "restart")
+            Power.restart();
+        else
+            Power.shutdown();
+    }
 
     readonly property var rows: [
         { id: "volume", icon: root.vol.muted || root.vol.volume === 0 ? "volume_off" : "volume_up", label: qsTr("Volume") },
         { id: "output", icon: "speaker", label: qsTr("Sound") },
-        { id: "notifs", icon: "notifications", label: qsTr("Notifications") },
+        { id: "notifs", icon: "notifications", label: qsTr("Notifications"), count: DesktopNotifs.count },
+        { id: "downloads", icon: "download", label: qsTr("Downloads"), count: Downloads.count },
         { id: "user", icon: "switch_account", label: qsTr("Switch user") },
         { id: "stats", icon: "insights", label: Stats.recapSeason && Stats.recapReady() ? qsTr("Stats · your %1 recap").arg(Stats.thisYear) : qsTr("Stats") },
         { id: "settings", icon: "settings", label: qsTr("Settings") },
+        { id: "power", icon: "power_settings_new", label: qsTr("Power") },
         { id: "exit", icon: "desktop_windows", label: qsTr("Switch to desktop") }
     ]
     readonly property string current: root.rows[root.index]?.id ?? ""
@@ -72,13 +103,19 @@ TvPage {
             root.openStats();
             break;
         case "volume":
-            root.volume("mute");
+            Volume.toggleMute();
             break;
         case "output":
             root.cycleOutput(1);
             break;
         case "notifs":
             root.openNotifications();
+            break;
+        case "downloads":
+            root.openDownloads();
+            break;
+        case "power":
+            root.power();
             break;
         case "exit":
             TvState.exit();
@@ -100,9 +137,13 @@ TvPage {
         case "left":
         case "right":
             if (root.current === "volume")
-                root.volume(a === "right" ? "+5" : "-5");
+                Volume.step(a === "right" ? 1 : -1);
             else if (root.current === "output")
                 root.cycleOutput(a === "right" ? 1 : -1);
+            else if (root.current === "power") {
+                root.powerConfirm = "";
+                root.powerIndex = (root.powerIndex + (a === "right" ? 1 : root.powerActions.length - 1)) % root.powerActions.length;
+            }
             return true;
         case "accept":
             root.activate(root.current);
@@ -332,9 +373,9 @@ TvPage {
 
                         // The button for the focused row, on the row itself.
                         ButtonGlyph {
-                            visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs"].indexOf(row.modelData.id) >= 0
+                            visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs", "downloads"].indexOf(row.modelData.id) >= 0
                             anchors.right: parent.right
-                            anchors.rightMargin: row.modelData.id === "notifs" && DesktopNotifs.count > 0 ? 64 : 22
+                            anchors.rightMargin: (row.modelData.count ?? 0) > 0 ? 64 : 22
                             anchors.verticalCenter: parent.verticalCenter
                             button: "accept"
                             size: 28
@@ -373,7 +414,7 @@ TvPage {
                                     width: Math.max(height, parent.width * Math.min(1, (root.vol.volume ?? 0) / Volume.max))
                                     height: parent.height
                                     radius: 6
-                                    color: root.vol.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Colours.palette.m3primary
+                                    color: root.vol.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Volume.level > Volume.warnAt ? Colours.palette.m3error : Colours.palette.m3primary
 
                                     Behavior on width {
                                         Anim {}
@@ -394,7 +435,7 @@ TvPage {
                                     anchors.fill: parent
                                     anchors.margins: -12
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => root.volume("=" + Math.round(Math.max(0, Math.min(1, (mouse.x - 12) / track.width)) * Volume.max / 5) * 5)
+                                    onClicked: mouse => Volume.setTo(Math.round(Math.max(0, Math.min(1, (mouse.x - 12) / track.width)) * Volume.max / 5) * 5)
                                 }
                             }
 
@@ -450,9 +491,43 @@ TvPage {
                             }
                         }
 
+                        // Power: which one (left / right), or "Press again ...".
+                        Row {
+                            visible: row.modelData.id === "power"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            ButtonGlyph {
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: row.on && Input.mode !== "mouse" && root.powerConfirm === "" ? 1 : 0
+                                button: "left"
+                                filled: false
+                                size: 26
+                            }
+
+                            TText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, 200)
+                                elide: Text.ElideRight
+                                text: root.powerText
+                                font.pixelSize: 19
+                                color: root.powerConfirm !== "" ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.8)
+                            }
+
+                            ButtonGlyph {
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: row.on && Input.mode !== "mouse" && root.powerConfirm === "" ? 1 : 0
+                                button: "right"
+                                filled: false
+                                size: 26
+                            }
+                        }
+
                         // Notifications: how many.
                         Rectangle {
-                            visible: row.modelData.id === "notifs" && DesktopNotifs.count > 0
+                            visible: (row.modelData.count ?? 0) > 0
                             anchors.right: parent.right
                             anchors.rightMargin: 22
                             anchors.verticalCenter: parent.verticalCenter
@@ -465,7 +540,7 @@ TvPage {
                                 id: n
 
                                 anchors.centerIn: parent
-                                text: DesktopNotifs.count
+                                text: row.modelData.count ?? 0
                                 font.pixelSize: 16
                                 font.weight: 600
                                 color: Colours.palette.m3onPrimary

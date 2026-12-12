@@ -14,11 +14,12 @@ mouse's back button) to go back, and scroll to move up and down. The pointer hid
 | Y / △ | I | Details · Picking episodes to download: tick all / untick all (Ctrl+A too) |
 | Start / Options | O, Menu | Options |
 | LB / RB | Shift+Tab / Tab | Switch tabs (Search, Games, Home on your picture, Watch, Music) |
-| View (⧉ / Select) | Q | Your menu: volume, sound, notifications, switch user, Settings, desktop |
+| View (⧉ / Select) | Q | Your menu: volume, sound, notifications, downloads, switch user, stats, Settings, power, desktop |
 | Home / PS (tap) | Home | Your menu too (if Steam doesn't keep the button for itself) |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
 | X / □ | X | Watch: New (on a plugin's tab: Filter) · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
 | (Search button) | / or Ctrl+F | Search the tab you're on (Games, Watch, Music; a plugin's tab searches it online) |
+| | Volume keys, + / − | Volume, on every screen (mute key: mute) |
 
 On **Now playing**: **A** the focused control, **left/right/up/down** move (left from the
 controls goes to the queue, lyrics or artist), **LB/RB** switch between Up next, Lyrics
@@ -53,7 +54,10 @@ opens Volume and Mute: **left/right** changes it.
 
 There's one volume everywhere: your menu, the video player and the music player all
 change the same one. It goes from 0 to 200%, like VLC: past 100 (the mark on the bar)
-the sound is boosted.
+the sound is boosted. The volume keys and **+ / −** change it on any screen, with a bar
+at the top. It stops once at 125%, with a note that more can crackle or strain your
+speakers: press louder again (while the note shows) to go on. Back under 125, it stops
+there again next time.
 
 Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
 and previous episode, **S** skip the intro, **M** mute, **+/−** volume, **C** subtitles,
