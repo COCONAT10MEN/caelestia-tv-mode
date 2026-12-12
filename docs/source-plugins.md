@@ -70,7 +70,8 @@ moves to the next choice, and the episodes are asked for again with it. Each tit
 its own choice, and it's used for playing and downloading too.
 
 **Skip intro:** when the plugin says where an episode's opening is, the player offers
-**Skip intro** there, like it does for videos with chapters.
+**Skip intro** there, like it does for videos with chapters, once the viewer has turned on
+intro skip for that show (the player's Settings; it's off until then).
 
 **Downloads** go to `~/Videos/TV mode/<Plugin>/<Show (Year)>/Season N/` unless you pick
 another folder in Settings → Watch → **Downloads go to**. Once an episode is downloaded,

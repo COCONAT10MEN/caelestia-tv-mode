@@ -381,7 +381,8 @@ TvPage {
         }
         return -1;
     }
-    readonly property bool showSkip: introEnd > 0 && loaded
+    // Only with this show's intro skip on (Settings in the player): Off means no Skip intro.
+    readonly property bool showSkip: introSkip > 0 && introEnd > 0 && loaded
     readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
     // The floating button over the picture: Skip intro or Up next.
     readonly property string floater: showSkip ? "skip" : showUpNext ? "upnext" : ""
@@ -540,7 +541,7 @@ TvPage {
             ];
         case "settings":
             return [
-                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introSkip > 0 ? root.fmtDur(root.introSkip) : qsTr("Off"), detail: qsTr("Adds a Skip button that jumps this far ahead"), adjust: true },
+                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introSkip > 0 ? root.fmtDur(root.introSkip) : qsTr("Off"), detail: qsTr("Off: no skip buttons. On: a Skip button that jumps this far ahead, plus Skip intro where the video says its intro is"), adjust: true },
                 { key: "measure", label: root.measureFrom >= 0 ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
             ].concat(root.streamQualities.length ? [{ key: "res", label: qsTr("Resolution"), value: root.resLabel || qsTr("Auto"), detail: qsTr("What the source offers"), adjust: true }] : []).concat([
                 { key: "subScale", label: qsTr("Subtitle size"), value: Math.round(root.subScale * 100) + "%", adjust: true },
