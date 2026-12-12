@@ -228,7 +228,7 @@ A stream may also say where the opening is, in seconds, so the player offers **S
 intro**: `"intro": { "start": 62, "end": 151 }`.
 
 A stream may also offer other resolutions, each with its own link. The player then shows
-a **Resolution** row in its Settings (Auto plays `url`), remembers the pick for your plugin,
+a **Resolution** button beside Speed (and a row in its Settings; Auto plays `url`), remembers the pick for your plugin,
 and reloads the video where it was when you change it:
 
 ```json

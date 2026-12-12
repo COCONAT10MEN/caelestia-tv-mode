@@ -411,6 +411,8 @@ TvPage {
             side.push({ id: "chapters", icon: "bookmarks", caption: qsTr("Chapters"), enabled: true });
         side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
         side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
+        if (root.streamQualities.length)
+            side.push({ id: "res", icon: "high_quality", caption: root.resLabel || qsTr("Auto"), enabled: true });
         side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
         side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), hint: "view", key: "H", enabled: true });
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true });
@@ -492,6 +494,7 @@ TvPage {
         case "subs":
         case "audio":
         case "speed":
+        case "res":
         case "settings":
             root.openMenu(id);
             break;
@@ -526,6 +529,8 @@ TvPage {
             return [{ key: "file", label: qsTr("Add a subtitle file…"), detail: qsTr("Any kind: SRT, ASS, VTT, TTML, SUB, SUP, zipped …"), icon: "folder_open" }, { key: "no", label: qsTr("Off"), detail: "", on: root.sid === "no" }].concat(root.subTracks.map(t => ({ key: String(t.id), label: root.trackName(t), detail: root.trackDetail(t), on: String(t.id) === root.sid })));
         case "audio":
             return root.audioTracks.map(t => ({ key: String(t.id), label: root.trackName(t), detail: root.trackDetail(t), on: !!t.selected }));
+        case "res":
+            return [""].concat(root.streamQualities.map(q => q.label)).map(l => ({ key: l, label: l || qsTr("Auto"), detail: l ? "" : qsTr("The source picks"), on: l === root.resLabel }));
         case "speed":
             return root.speeds.map(v => ({ key: v, label: root.speedText(v), detail: "", on: v === root.speed }));
         case "settings":
@@ -544,7 +549,7 @@ TvPage {
         }
         return [];
     }
-    readonly property string menuTitle: ({ episodes: qsTr("Episodes"), chapters: qsTr("Chapters"), subs: qsTr("Subtitles"), audio: qsTr("Audio"), speed: qsTr("Playback speed"), settings: qsTr("Settings") })[menu] ?? ""
+    readonly property string menuTitle: ({ episodes: qsTr("Episodes"), chapters: qsTr("Chapters"), subs: qsTr("Subtitles"), audio: qsTr("Audio"), speed: qsTr("Playback speed"), res: qsTr("Resolution"), settings: qsTr("Settings") })[menu] ?? ""
 
     function openMenu(m: string): void {
         if (m === "audio" && root.audioTracks.length < 2)
@@ -554,17 +559,23 @@ TvPage {
         root.poke();
     }
 
+    // Remembered per plugin; the video reloads where it was.
+    function setRes(label: string): void {
+        if (label === root.resLabel)
+            return;
+        PlayerPrefs.setAll({ [root.resKey]: label });
+        const q = root.streamQualities.find(x => x.label === label);
+        root.mpv.setProperty("start", String(Math.max(0, root.pos)));
+        root.mpv.command(["loadfile", String(q ? q.url : root.streamUrl)]);
+    }
+
     // Left / right on a Settings row.
     function adjust(key: string, d: int): void {
         switch (key) {
         case "res": {
             // Remembered per plugin; the video reloads where it was.
             const labels = [""].concat(root.streamQualities.map(q => q.label));
-            const next = labels[(labels.indexOf(root.resLabel) + d + labels.length) % labels.length];
-            PlayerPrefs.setAll({ [root.resKey]: next });
-            const q = root.streamQualities.find(x => x.label === next);
-            root.mpv.setProperty("start", String(Math.max(0, root.pos)));
-            root.mpv.command(["loadfile", String(q ? q.url : root.streamUrl)]);
+            root.setRes(labels[(labels.indexOf(root.resLabel) + d + labels.length) % labels.length]);
             break;
         }
         case "intro": {
@@ -730,6 +741,9 @@ TvPage {
             break;
         case "speed":
             root.mpv.setProperty("speed", e.key);
+            break;
+        case "res":
+            root.setRes(e.key);
             break;
         }
         root.poke();
