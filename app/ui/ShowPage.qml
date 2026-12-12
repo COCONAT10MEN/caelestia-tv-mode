@@ -822,7 +822,7 @@ TvPage {
                             radius: 24
                             color: "transparent"
                             border.width: 4
-                            border.color: Colours.palette.m3onSurface
+                            border.color: Colours.palette.m3primary
                             opacity: ep.on ? 1 : 0
 
                             Behavior on opacity {

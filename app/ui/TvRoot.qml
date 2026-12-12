@@ -307,6 +307,18 @@ FocusScope {
         }
     }
 
+    // Controller in hand: no mouse pointer on screen. Over everything so no button's own
+    // pointer shows through; moving the mouse switches to mouse mode and brings it back.
+    Item {
+        anchors.fill: parent
+        z: 100000
+        visible: Input.usingPad
+
+        HoverHandler {
+            cursorShape: Qt.BlankCursor
+        }
+    }
+
     MouseArea {
         property real wheelY: 0
         property real wheelX: 0

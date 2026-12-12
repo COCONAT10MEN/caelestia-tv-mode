@@ -4,7 +4,7 @@
 TV mode follows whatever you used last: touch the controller and the hints show its
 buttons (Xbox or PlayStation style); type or move the mouse and they show keyboard keys.
 With a mouse, click anything, click a hint to do what it says, right-click (or the
-mouse's back button) to go back, and scroll to move up and down.
+mouse's back button) to go back, and scroll to move up and down. The pointer hides while you use the controller and comes back when you move the mouse.
 
 | Controller | Keyboard | Does |
 | --- | --- | --- |
