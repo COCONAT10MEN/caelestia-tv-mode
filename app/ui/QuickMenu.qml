@@ -214,7 +214,7 @@ TvPage {
         property: "menuExtent"
         value: root.reach
         when: !root.barHidden
-        restoreMode: Binding.RestoreBindingOrValue
+        restoreMode: Binding.RestoreNone
     }
 
     Binding {
@@ -222,7 +222,14 @@ TvPage {
         property: "menuLength"
         value: root.length
         when: !root.barHidden
-        restoreMode: Binding.RestoreBindingOrValue
+        restoreMode: Binding.RestoreNone
+    }
+
+    // The bar goes back to its own size when the menu goes (restoring "what was there
+    // before" could bring back a stretch left by the menu before this one).
+    Component.onDestruction: {
+        Morph.menuExtent = 0;
+        Morph.menuLength = 0;
     }
 
     readonly property color surface: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))

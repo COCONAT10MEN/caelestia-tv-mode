@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.8.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.8.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -21,6 +21,41 @@ Turns the desktop into a TV when you plug one in. Games, shows, movies and music
 all on one screen you can drive with a controller from the couch. It's a plugin for
 [Caelestia KDE](https://github.com/caelestia-kde/caelestia) and runs as its own program,
 so nothing it does can take your desktop down.
+
+## See it
+
+[![Watch the showcase](assets/screenshots/showcase.jpg)](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/download/v2.8.2/caelestia-tv-mode-showcase.mp4)
+
+<table>
+<tr>
+<td width="50%"><img src="assets/screenshots/home.jpg" alt="Home" /><br /><sub>Home</sub></td>
+<td width="50%"><img src="assets/screenshots/games.jpg" alt="Games" /><br /><sub>Games</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/game-page.jpg" alt="A Steam game's page" /><br /><sub>A Steam game's page</sub></td>
+<td width="50%"><img src="assets/screenshots/game-extras.jpg" alt="Trailers, screenshots and news" /><br /><sub>Trailers, screenshots and news</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/watch.jpg" alt="Watch" /><br /><sub>Watch</sub></td>
+<td width="50%"><img src="assets/screenshots/show.jpg" alt="A show's seasons" /><br /><sub>A show's seasons</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/player.jpg" alt="The player" /><br /><sub>The player</sub></td>
+<td width="50%"><img src="assets/screenshots/search.jpg" alt="Search" /><br /><sub>Search</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/music.jpg" alt="Now playing" /><br /><sub>Now playing</sub></td>
+<td width="50%"><img src="assets/screenshots/menu.jpg" alt="Your menu" /><br /><sub>Your menu</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/stats.jpg" alt="Stats" /><br /><sub>Stats</sub></td>
+<td width="50%"><img src="assets/screenshots/recap.jpg" alt="Your year's recap" /><br /><sub>Your year's recap</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/profiles.jpg" alt="Profiles" /><br /><sub>Profiles</sub></td>
+<td width="50%"><img src="assets/screenshots/settings.jpg" alt="Settings" /><br /><sub>Settings</sub></td>
+</tr>
+</table>
 
 ## What it does
 

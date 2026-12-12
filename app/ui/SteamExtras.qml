@@ -384,7 +384,7 @@ Item {
                             width: parent.width
                             height: parent.height
                             title: cell.it.title ?? ""
-                            showTitle: rowItem.manage || cover === ""
+                            showTitle: rowItem.manage || noPicture
                             cover: rowItem.ach ? "" : (cell.it.cover ?? "")
                             icon: cell.it.icon ?? ""
                             focused: cell.on

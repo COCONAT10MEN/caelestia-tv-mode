@@ -125,7 +125,7 @@ Item {
             badge: isAdd ? "" : (item.badge || "")
             tag: isAdd ? "" : (item.tag || "")
             progress: isAdd ? 0 : (item.progress || 0)
-            showTitle: isAdd ? false : (item.alwaysTitle || cover === "")
+            showTitle: isAdd ? false : (item.alwaysTitle || noPicture)
             focused: root.active && root.current === index
             held: root.held
             pixelScale: root.pixelScale

@@ -22,7 +22,9 @@ Item {
     property bool focused
     // Framed as the last one picked, while the focus is elsewhere (see FocusRing).
     property bool held: false
-    property bool showTitle: cover === "" || coverImg.status === Image.Error
+    // No picture, a broken one, or one still downloading after a moment: the name shows.
+    readonly property bool noPicture: cover === "" || coverImg.status === Image.Error || (slowCover.waited && coverImg.status !== Image.Ready && !prevImg.visible)
+    property bool showTitle: noPicture
     property bool dashed            // the "Add ..." tile
     property string addIcon: "add"
     property real radius: width >= 200 ? 24 : 20
@@ -118,9 +120,38 @@ Item {
             }
         }
 
+        Timer {
+            id: slowCover
+
+            property bool waited: false
+
+            interval: 700
+            running: coverImg.status === Image.Loading
+            onTriggered: waited = true
+            onRunningChanged: if (running) waited = false
+        }
+
+        // The last picture that finished loading stays under a new one until that is
+        // ready, so a card changing pictures (another cover style) never flashes empty.
+        Image {
+            id: prevImg
+
+            anchors.fill: parent
+            visible: coverImg.status === Image.Loading && status === Image.Ready
+            fillMode: coverImg.fillMode
+            asynchronous: true
+            smooth: true
+            mipmap: true
+        }
+
         Image {
             id: coverImg
 
+            // Same source and size as it was loaded with: the copy is already in memory.
+            onStatusChanged: if (status === Image.Ready) {
+                prevImg.sourceSize = sourceSize;
+                prevImg.source = source;
+            }
             anchors.fill: parent
             source: root.cover ? (root.cover.startsWith("/") ? "file://" + root.cover : root.cover) : ""
             fillMode: root.fit ? Image.PreserveAspectFit : Image.PreserveAspectCrop
