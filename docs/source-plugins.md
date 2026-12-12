@@ -142,7 +142,7 @@ episode.
 | `shows [<page>]` | A page of shows, the same way |
 | `movie <id>` | One movie |
 | `show <id>` | One show, with its seasons and episodes |
-| `stream movie <id>` | Where to play a movie from: `{"url": ..., "headers": {...}, "subtitles": [...]}` |
+| `stream movie <id>` | Where to play a movie from: `{"url": ..., "headers": {...}, "subtitles": [...], "qualities": [...]}` |
 | `stream episode <id>` | The same for an episode (by the episode's id) |
 | `search <words> [<page>]` | What matches, movies and shows together: `{"items": [...], "next": <page> \| null}`. Each item says its `"kind"`: `"movie"` or `"show"`. Only asked if `"search": true`. |
 
@@ -226,6 +226,20 @@ A stream:
 
 A stream may also say where the opening is, in seconds, so the player offers **Skip
 intro**: `"intro": { "start": 62, "end": 151 }`.
+
+A stream may also offer other resolutions, each with its own link. The player then shows
+a **Resolution** row in its Settings (Auto plays `url`), remembers the pick for your plugin,
+and reloads the video where it was when you change it:
+
+```json
+"qualities": [
+  { "label": "1080p", "url": "https://example.com/video/7-1-1/1080.m3u8" },
+  { "label": "720p", "url": "https://example.com/video/7-1-1/720.m3u8" }
+]
+```
+
+Ask the site for each resolution yourself and only list the ones it really has. Labels
+are up to 20 characters, up to 12 of them; `headers` apply to all.
 
 `url` can be a video file, an HLS (`.m3u8`) or DASH playlist, an absolute path or a
 `file://` link. `headers` are sent with the video, for links that need a login or a

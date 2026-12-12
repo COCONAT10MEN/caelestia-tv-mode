@@ -5,7 +5,7 @@ shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plu
     sources.py list                          {"sources": [...], "problems": [...]}
     sources.py call <id> movies|shows [<page>]       {"ok", "data": {"items", "next"}, "error", "stale"}
     sources.py call <id> movie|show <id>             {"ok", "data": <item>, "error", "stale"}
-    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro"}, "error"}
+    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro", "qualities"}, "error"}
     sources.py call <id> search <query> [<page>]     {"ok", "data": {"items", "next"}, "error"}
     sources.py call <id> --options <json> ...        the same, with the plugin's settings and the
                                                      title's options (TV_OPTIONS for the plugin)
@@ -239,8 +239,17 @@ def clean(cmd, data, kinds=("movie", "show")):
         # Where the opening starts and ends, in seconds: the player offers Skip intro.
         intro = data.get("intro") if isinstance(data.get("intro"), dict) else {}
         start, end = num(intro.get("start")), num(intro.get("end"))
+        # Other resolutions the source offers, each its own link: the player lets you pick.
+        qualities, seen = [], set()
+        for q in data.get("qualities") or [] if isinstance(data.get("qualities"), list) else []:
+            if not isinstance(q, dict):
+                continue
+            label, link = text(q.get("label"), 20), text(q.get("url"), 8000)
+            if label and label not in seen and link.startswith(("http://", "https://", "/", "file://")):
+                seen.add(label)
+                qualities.append({"label": label, "url": link})
         return {"url": url, "headers": headers, "subtitles": subs[:20],
-                "intro": {"start": start, "end": end} if end > start else None}
+                "intro": {"start": start, "end": end} if end > start else None, "qualities": qualities[:12]}
     return None
 
 

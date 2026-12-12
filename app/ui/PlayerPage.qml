@@ -42,6 +42,11 @@ TvPage {
     property var streamSubs: []
     // From a source plugin: where its opening is ({ start, end } in seconds, or null).
     property var streamIntro: null
+    // Resolutions the source offers ([{ label, url }]); "" = its own pick (Auto).
+    property var streamQualities: []
+    property string streamUrl: ""
+    readonly property string resKey: "res:" + (item?.plugin ?? "")
+    readonly property string resLabel: streamQualities.some(q => q.label === allPrefs[resKey]) ? allPrefs[resKey] : ""
     property real speed: 1
     property var tracks: []
     property var chapters: []
@@ -185,6 +190,7 @@ TvPage {
         root.errorDetail = "";
         root.streamSubs = [];
         root.streamIntro = null;
+        root.streamQualities = [];
         // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
         root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
         if (!root.item.source && root.item.plugin) {
@@ -203,7 +209,10 @@ TvPage {
                     root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
                 root.streamSubs = s.subtitles;
                 root.streamIntro = s.intro ?? null;
-                root.mpv.command(["loadfile", String(s.url)]);
+                root.streamUrl = s.url;
+                root.streamQualities = s.qualities ?? [];
+                const q = root.streamQualities.find(x => x.label === root.resLabel);
+                root.mpv.command(["loadfile", String(q ? q.url : s.url)]);
             }, it.id);
         } else {
             root.mpv.command(["loadfile", String(root.item.source)]);
@@ -523,6 +532,7 @@ TvPage {
             return [
                 { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introSkip > 0 ? root.fmtDur(root.introSkip) : qsTr("Off"), detail: qsTr("Adds a Skip button that jumps this far ahead"), adjust: true },
                 { key: "measure", label: root.measureFrom >= 0 ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
+            ].concat(root.streamQualities.length ? [{ key: "res", label: qsTr("Resolution"), value: root.resLabel || qsTr("Auto"), detail: qsTr("What the source offers"), adjust: true }] : []).concat([
                 { key: "subScale", label: qsTr("Subtitle size"), value: Math.round(root.subScale * 100) + "%", adjust: true },
                 { key: "subDelay", label: qsTr("Subtitle timing"), value: root.signedSec(root.subDelay), detail: qsTr("If the words come early or late"), adjust: true },
                 { key: "audioDelay", label: qsTr("Audio timing"), value: root.signedSec(root.audioDelay), detail: qsTr("If voices don't match lips"), adjust: true },
@@ -530,7 +540,7 @@ TvPage {
                 { key: "night", label: qsTr("Night mode"), value: root.night ? qsTr("On") : qsTr("Off"), detail: qsTr("Quiet parts louder, loud parts quieter"), adjust: true },
                 { key: "fill", label: qsTr("Picture"), value: root.fillScreen ? qsTr("Fill the screen") : qsTr("Fit"), detail: qsTr("Fill crops the black bars"), adjust: true },
                 { key: "sleep", label: qsTr("Sleep timer"), value: root.sleepMode === 0 ? qsTr("Off") : root.sleepMode < 0 ? qsTr("End of this episode") : qsTr("%1 min").arg(Math.ceil(root.sleepLeft / 60)), adjust: true }
-            ];
+            ]);
         }
         return [];
     }
@@ -547,6 +557,16 @@ TvPage {
     // Left / right on a Settings row.
     function adjust(key: string, d: int): void {
         switch (key) {
+        case "res": {
+            // Remembered per plugin; the video reloads where it was.
+            const labels = [""].concat(root.streamQualities.map(q => q.label));
+            const next = labels[(labels.indexOf(root.resLabel) + d + labels.length) % labels.length];
+            PlayerPrefs.setAll({ [root.resKey]: next });
+            const q = root.streamQualities.find(x => x.label === next);
+            root.mpv.setProperty("start", String(Math.max(0, root.pos)));
+            root.mpv.command(["loadfile", String(q ? q.url : root.streamUrl)]);
+            break;
+        }
         case "intro": {
             const v = Math.max(0, Math.min(600, root.introSkip + d * 5));
             PlayerPrefs.setShow(root.showId, { introSkip: v });
