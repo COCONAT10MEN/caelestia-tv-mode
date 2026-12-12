@@ -24,7 +24,9 @@ so nothing it does can take your desktop down.
 
 ## See it
 
-[![Watch the showcase](assets/screenshots/showcase.jpg)](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/download/v2.8.2/caelestia-tv-mode-showcase.mp4)
+https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
+
+<sub>Full quality (1080p, 60 fps): [download the video](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/download/v2.8.2/caelestia-tv-mode-showcase.mp4).</sub>
 
 <table>
 <tr>
