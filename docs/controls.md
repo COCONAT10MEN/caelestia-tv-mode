@@ -22,7 +22,8 @@ mouse's back button) to go back, and scroll to move up and down. The pointer hid
 
 On **Now playing**: **A** the focused control, **left/right/up/down** move (left from the
 controls goes to the queue, lyrics or artist), **LB/RB** switch between Up next, Lyrics
-and Artist, **LT/RT** jump 10 s, **X** like. In the queue, **X** takes a song out. On the
+and Artist, **LT/RT** jump 10 s, **X** like. The bar at the bottom is the volume:
+**left/right** quieter or louder, **A** mutes. In the queue, **X** takes a song out. On the
 Music tab, **right** goes into the mini player, **≡** opens More on a song, album or
 artist, **Y** pauses or resumes and **X** shuffles everything.
 
@@ -47,7 +48,12 @@ that button is showing), **left/right** jump 10 s, and any other button brings u
 controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **≡** opens
 Settings, **LB/RB** go to the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
 closes it. **View** (⧉ / Select) hides or shows the controls. **B** hides them too, or leaves the
-video when they're hidden or it's paused.
+video when they're hidden or it's paused. The **Volume** button (with the level under it)
+opens Volume and Mute: **left/right** changes it.
+
+There's one volume everywhere: your menu, the video player and the music player all
+change the same one. It goes from 0 to 200%, like VLC: past 100 (the mark on the bar)
+the sound is boosted.
 
 Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
 and previous episode, **S** skip the intro, **M** mute, **+/−** volume, **C** subtitles,

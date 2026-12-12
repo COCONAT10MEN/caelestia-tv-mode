@@ -47,8 +47,6 @@ Item {
 
     readonly property var extras: [
         { id: "shuffle", icon: "shuffle", on: Music.shuffle, caption: qsTr("Shuffle"), shown: root.ours && !root.compact },
-        { id: "volDown", icon: Music.volume === 0 ? "volume_off" : "volume_down", caption: qsTr("%1%").arg(Music.volume), shown: root.ours && !root.compact, pair: true },
-        { id: "volUp", icon: "volume_up", caption: qsTr("Louder"), shown: root.ours && !root.compact, pair: true },
         { id: "sleep", icon: "bedtime", on: Music.sleepMode !== 0, caption: Music.sleepMode === 0 ? qsTr("Sleep") : Music.sleepLabel, shown: root.ours && !root.compact }
     ].filter(c => c.shown)
 
@@ -56,7 +54,7 @@ Item {
     // the plain cover and back (remembered).
     readonly property bool coverStop: root.compact && root.ours && Music.hasLyrics
     readonly property bool lyricsOn: TvConfig.data.deckLyrics ?? true
-    readonly property var rows: (root.coverStop ? ["cover"] : []).concat(root.now?.length > 0 && root.now?.canSeek ? ["seek"] : []).concat(root.controls.length ? ["controls"] : []).concat(root.extras.length ? ["extras"] : [])
+    readonly property var rows: (root.coverStop ? ["cover"] : []).concat(root.now?.length > 0 && root.now?.canSeek ? ["seek"] : []).concat(root.controls.length ? ["controls"] : []).concat(root.extras.length ? ["extras"] : []).concat(root.now ? ["volume"] : [])
     readonly property string focusedId: root.row === "controls" ? (root.controls[root.col]?.id ?? "") : root.row === "extras" ? (root.extras[root.col]?.id ?? "") : root.row
 
     readonly property var hints: {
@@ -65,6 +63,8 @@ Item {
             h.push({ button: "accept", label: root.lyricsOn ? qsTr("Hide lyrics") : qsTr("Show lyrics") });
         if (root.row === "seek")
             h.push({ button: "left", label: qsTr("−10 s") }, { button: "right", label: qsTr("+10 s") });
+        if (root.row === "volume")
+            h.push({ button: "left", label: qsTr("Quieter") }, { button: "right", label: qsTr("Louder") }, { button: "accept", label: Volume.muted ? qsTr("Unmute") : qsTr("Mute") });
         // (X likes: its badge is on the heart.)
         return h;
     }
@@ -119,12 +119,6 @@ Item {
         case "open":
             root.expand("queue");
             break;
-        case "volDown":
-            Music.setVolume(Music.volume - 5);
-            break;
-        case "volUp":
-            Music.setVolume(Music.volume + 5);
-            break;
         case "sleep":
             Music.cycleSleep(1);
             break;
@@ -136,6 +130,10 @@ Item {
         const r = root.rows.indexOf(root.row);
         switch (a) {
         case "left":
+            if (root.row === "volume") {
+                Music.stepVolume(-1);
+                return true;
+            }
             if (root.row === "seek") {
                 Music.seek(-10);
                 return true;
@@ -146,6 +144,10 @@ Item {
             }
             return false;
         case "right":
+            if (root.row === "volume") {
+                Music.stepVolume(1);
+                return true;
+            }
             if (root.row === "seek") {
                 Music.seek(10);
                 return true;
@@ -166,7 +168,9 @@ Item {
                 // Keep roughly the same place across rows.
                 const fromList = from === "controls" ? root.controls : root.extras;
                 const toList = root.row === "controls" ? root.controls : root.extras;
-                if (root.row === "cover" || from === "cover")
+                if (root.row === "volume" || from === "volume")
+                    root.col = root.row === "controls" ? Math.max(0, root.controls.findIndex(c => c.id === "toggle")) : root.row === "extras" ? Math.floor(root.extras.length / 2) : 0;
+                else if (root.row === "cover" || from === "cover")
                     root.col = root.row === "controls" ? Math.max(0, root.controls.findIndex(c => c.id === "toggle")) : 0;
                 else if (root.row !== "seek" && from !== "seek")
                     root.col = Math.round(root.col / Math.max(1, fromList.length - 1) * (toList.length - 1)) || 0;
@@ -179,6 +183,8 @@ Item {
         case "accept":
             if (root.row === "seek")
                 Music.toggle();
+            else if (root.row === "volume")
+                Volume.set("mute");
             else if (root.row === "cover")
                 root.toggleLyrics();
             else
@@ -718,6 +724,93 @@ Item {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Volume: the one volume (the menu's too). Left / right like the seek bar.
+        Item {
+            id: volRow
+
+            readonly property bool on: root.active && root.row === "volume"
+
+            width: parent.width
+            height: 52
+            visible: root.now !== null
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 14
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Volume.muted || Volume.level === 0 ? "volume_off" : Volume.level < 50 ? "volume_down" : "volume_up"
+                    size: 24
+                    color: volRow.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.7)
+                }
+
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: root.compact ? 280 : 340
+                    height: 30
+
+                    FocusRing {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        radius: height / 2
+                        shown: volRow.on
+                    }
+
+                    Rectangle {
+                        id: volTrack
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: volRow.on ? 10 : 6
+                        radius: height / 2
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.16)
+
+                        Rectangle {
+                            width: Math.max(parent.height, parent.width * Math.min(1, Volume.level / Volume.max))
+                            height: parent.height
+                            radius: height / 2
+                            color: Volume.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Colours.palette.m3primary
+                        }
+
+                        // 100 %: past it is boost.
+                        Rectangle {
+                            x: parent.width * 100 / Volume.max - 1
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 2
+                            height: parent.height + 10
+                            radius: 1
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.4)
+                        }
+
+                        Behavior on height {
+                            Anim {
+                                type: Anim.FastSpatial
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            root.row = "volume";
+                            Volume.set("=" + Math.round(Math.max(0, Math.min(1, mouse.x / width)) * Volume.max / 5) * 5);
+                        }
+                    }
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44
+                    text: Volume.muted ? "—" : Volume.level
+                    font.pixelSize: 16
+                    font.weight: volRow.on ? 600 : 500
+                    color: Qt.alpha(Colours.palette.m3onSurface, volRow.on ? 0.95 : 0.65)
                 }
             }
         }

@@ -73,8 +73,9 @@ TvPage {
     readonly property real audioDelay: Number(prefs.audioDelay ?? 0)
     readonly property bool fillScreen: !!prefs.fill
     readonly property bool night: !!allPrefs.night
-    property real volume: Number(PlayerPrefs.all().volume ?? 100)
-    property bool muted: false
+    // The one volume (the menu's too); mpv itself stays at 100.
+    readonly property int volume: Volume.level
+    readonly property bool muted: Volume.muted
     // Measuring the intro: when it started (-1: not measuring).
     property real measureFrom: -1
     // Sleep timer: minutes left, or -1 "at the end of this episode", 0 off.
@@ -85,8 +86,6 @@ TvPage {
     onAudioDelayChanged: mpv?.setProperty("audio-delay", audioDelay)
     onFillScreenChanged: mpv?.setProperty("panscan", fillScreen ? 1.0 : 0.0)
     onNightChanged: mpv?.setProperty("af", night ? "lavfi=[dynaudnorm=f=250:g=15:p=0.9]" : "")
-    onVolumeChanged: mpv?.setProperty("volume", volume)
-    onMutedChanged: mpv?.setProperty("mute", muted)
 
     function applySettings(): void {
         const m = root.mpv;
@@ -97,8 +96,7 @@ TvPage {
         m.setProperty("audio-delay", root.audioDelay);
         m.setProperty("panscan", root.fillScreen ? 1.0 : 0.0);
         m.setProperty("af", root.night ? "lavfi=[dynaudnorm=f=250:g=15:p=0.9]" : "");
-        m.setProperty("volume", root.volume);
-        m.setProperty("volume-max", 150);
+        m.setProperty("volume", 100);
         root.applySink();
     }
 
@@ -413,6 +411,7 @@ TvPage {
         side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
         if (root.streamQualities.length)
             side.push({ id: "res", icon: "high_quality", caption: root.resLabel || qsTr("Auto"), enabled: true });
+        side.push({ id: "volume", icon: root.muted || root.volume === 0 ? "volume_off" : "volume_up", caption: root.muted ? qsTr("Muted") : root.volume + "%", enabled: true });
         side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
         side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), hint: "view", key: "H", enabled: true });
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true });
@@ -495,6 +494,7 @@ TvPage {
         case "audio":
         case "speed":
         case "res":
+        case "volume":
         case "settings":
             root.openMenu(id);
             break;
@@ -533,6 +533,11 @@ TvPage {
             return [""].concat(root.streamQualities.map(q => q.label)).map(l => ({ key: l, label: l || qsTr("Auto"), detail: l ? "" : qsTr("The source picks"), on: l === root.resLabel }));
         case "speed":
             return root.speeds.map(v => ({ key: v, label: root.speedText(v), detail: "", on: v === root.speed }));
+        case "volume":
+            return [
+                { key: "volume", label: qsTr("Volume"), value: root.muted ? qsTr("Muted") : root.volume + "%", detail: qsTr("Left / right, the same as in your menu"), adjust: true },
+                { key: "mute", label: root.muted ? qsTr("Unmute") : qsTr("Mute"), icon: root.muted ? "volume_up" : "volume_off" }
+            ];
         case "settings":
             return [
                 { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introSkip > 0 ? root.fmtDur(root.introSkip) : qsTr("Off"), detail: qsTr("Adds a Skip button that jumps this far ahead"), adjust: true },
@@ -549,13 +554,13 @@ TvPage {
         }
         return [];
     }
-    readonly property string menuTitle: ({ episodes: qsTr("Episodes"), chapters: qsTr("Chapters"), subs: qsTr("Subtitles"), audio: qsTr("Audio"), speed: qsTr("Playback speed"), res: qsTr("Resolution"), settings: qsTr("Settings") })[menu] ?? ""
+    readonly property string menuTitle: ({ episodes: qsTr("Episodes"), chapters: qsTr("Chapters"), subs: qsTr("Subtitles"), audio: qsTr("Audio"), speed: qsTr("Playback speed"), res: qsTr("Resolution"), volume: qsTr("Volume"), settings: qsTr("Settings") })[menu] ?? ""
 
     function openMenu(m: string): void {
         if (m === "audio" && root.audioTracks.length < 2)
             return;
         root.menu = m;
-        root.menuIndex = m === "settings" ? 0 : Math.max(0, root.menuEntries.findIndex(e => e.on));
+        root.menuIndex = m === "settings" || m === "volume" ? 0 : Math.max(0, root.menuEntries.findIndex(e => e.on));
         root.poke();
     }
 
@@ -596,7 +601,10 @@ TvPage {
             PlayerPrefs.setShow(root.showId, { audioDelay: Math.round((root.audioDelay + d * 0.05) * 100) / 100 });
             break;
         case "volume":
-            root.setVolume(root.volume + d * 5);
+            root.setVolume(d);
+            break;
+        case "mute":
+            root.toggleMute();
             break;
         case "night":
             PlayerPrefs.setAll({ night: !root.night });
@@ -614,11 +622,15 @@ TvPage {
         }
     }
 
-    function setVolume(v: real): void {
-        root.muted = false;
-        root.volume = Math.max(0, Math.min(150, Math.round(v)));
-        PlayerPrefs.setAll({ volume: root.volume });
-        root.osd(qsTr("Volume %1%").arg(root.volume));
+    // A step louder (1) or quieter (-1). (The new level is read back a moment later.)
+    function setVolume(d: int): void {
+        Volume.step(d);
+        root.osd(qsTr("Volume %1%").arg(Math.max(0, Math.min(Volume.max, root.volume + d * 5))));
+    }
+
+    function toggleMute(): void {
+        Volume.set("mute");
+        root.osd(root.muted ? qsTr("Volume %1%").arg(root.volume) : qsTr("Muted"));
     }
 
     // ------------------------------------------------------------------ sleep timer
@@ -697,7 +709,7 @@ TvPage {
         if (!e)
             return;
         const m = root.menu;
-        if (m === "settings") {
+        if (m === "settings" || m === "volume") {
             if (e.key === "measure") {
                 if (root.measureFrom < 0) {
                     root.measureFrom = root.pos;
@@ -769,7 +781,7 @@ TvPage {
             break;
         case "left":
         case "right":
-            if (root.menu === "settings" && root.menuEntries[root.menuIndex]?.adjust)
+            if ((root.menu === "settings" || root.menu === "volume") && root.menuEntries[root.menuIndex]?.adjust)
                 root.adjust(root.menuEntries[root.menuIndex].key, a === "right" ? 1 : -1);
             else if (a === "left")
                 root.menu = "";
@@ -957,19 +969,18 @@ TvPage {
             root.poke();
             return true;
         case Qt.Key_M:
-            root.muted = !root.muted;
-            root.osd(root.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(root.volume));
+            root.toggleMute();
             return true;
         case Qt.Key_Plus:
         case Qt.Key_Equal:
         case Qt.Key_0:
         case Qt.Key_VolumeUp:
-            root.setVolume(root.volume + 5);
+            root.setVolume(1);
             return true;
         case Qt.Key_Minus:
         case Qt.Key_9:
         case Qt.Key_VolumeDown:
-            root.setVolume(root.volume - 5);
+            root.setVolume(-1);
             return true;
         case Qt.Key_E:
             if (root.series)
@@ -1213,7 +1224,9 @@ TvPage {
         }
 
         onOpenChanged: if (open) place()
-        Component.onCompleted: if (open) place()
+        // Rebuilt while its menu is open (its caption changed): placed by its row only later.
+        onXChanged: if (open) place()
+        Component.onCompleted: if (open) Qt.callLater(place)
 
         Rectangle {
             id: disc

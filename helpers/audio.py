@@ -4,6 +4,7 @@
   audio.py list                     the outputs, as JSON [{name, label}]
   audio.py restore                  undo 1.7.2's whole-PC switch, if one is left over
   audio.py vol MODE MODEL [+N|-N|=N|mute]   the volume of where TV mode's sound goes
+                                    (0-200 %, like VLC: past 100 is boosted)
                                     (changed first if asked), as JSON
 
 Since 1.8.0 the PC's default output is never changed: helpers/windows.py moves only
@@ -14,6 +15,8 @@ import os
 import subprocess
 import sys
 
+# The top of the one volume (menu, video and music player): 100 is the output at full.
+MAX = 200
 STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "caelestia-tv-mode", "audio-before")
 
 
@@ -79,14 +82,14 @@ def main():
         if arg[:1] in ("+", "-", "=") and arg[1:].isdigit():
             pactl("set-sink-mute", sink["name"], "0")
             if arg[0] == "=":
-                pactl("set-sink-volume", sink["name"], arg[1:] + "%")
+                pactl("set-sink-volume", sink["name"], f"{max(0, min(MAX, int(arg[1:])))}%")
             else:
                 cur = [v.get("value_percent", "0%") for v in (sink.get("volume") or {}).values()]
                 try:
                     now = round(sum(int(v.rstrip("%")) for v in cur) / max(1, len(cur)))
                 except ValueError:
                     now = 0
-                want = max(0, min(100, now + int(arg)))
+                want = max(0, min(MAX, now + int(arg)))
                 pactl("set-sink-volume", sink["name"], f"{want}%")
         elif arg == "mute":
             pactl("set-sink-mute", sink["name"], "toggle")
@@ -97,7 +100,7 @@ def main():
             pct = round(sum(int(v.rstrip("%")) for v in vols) / max(1, len(vols)))
         except ValueError:
             pct = 0
-        print(json.dumps({"name": sink["name"], "label": sink.get("description", sink["name"]), "volume": min(pct, 150), "muted": bool(sink.get("mute"))}))
+        print(json.dumps({"name": sink["name"], "label": sink.get("description", sink["name"]), "volume": min(pct, MAX), "muted": bool(sink.get("mute"))}))
     elif cmd == "restore":
         restore()
 

@@ -303,7 +303,8 @@ Singleton {
         if (root.other?.isPlaying && root.other.canPause)
             root.other.pause();
         root.send({ cmd: "play", files: list.map(t => t.path), index: root.index });
-        root.send({ cmd: "volume", value: TvConfig.data.musicVolume });
+        // The player itself at full: loudness is the one volume (Volume), as everywhere.
+        root.send({ cmd: "volume", value: 100 });
     }
 
     function shuffleAll(list: var): void {
@@ -381,13 +382,11 @@ Singleton {
 
     // ------------------------------------------------------------------ volume, sleep
 
-    readonly property int volume: TvConfig.data.musicVolume ?? 100
+    readonly property int volume: Volume.level
 
-    function setVolume(v: int): void {
-        v = Math.max(0, Math.min(150, Math.round(v / 5) * 5));
-        TvConfig.data.musicVolume = v;
-        TvConfig.save();
-        root.send({ cmd: "volume", value: v });
+    // A step louder (1) or quieter (-1) of the one volume (the menu's too).
+    function stepVolume(d: int): void {
+        Volume.step(d);
     }
 
     // Sleep timer: 0 off, minutes, or -1 "at the end of this song".

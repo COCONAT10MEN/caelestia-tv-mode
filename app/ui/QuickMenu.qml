@@ -18,7 +18,7 @@ TvPage {
     property real shown: 0
 
     // Where TV mode's sound plays and how loud ({name, label, volume, muted}).
-    property var vol: ({})
+    readonly property var vol: Volume.vol
     property var sinks: []
     readonly property string audioMode: TvConfig.data.audioOutput ?? "display"
     readonly property var outputs: [
@@ -50,22 +50,8 @@ TvPage {
     outDuration: 300
     hints: []
 
-    readonly property string helper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/audio.py"
-
-    // Presses that come in while the last one is still being applied add up.
-    property int pendingDelta: 0
-    property string pendingOther: ""
-
     function volume(arg: string): void {
-        if (volProc.running) {
-            if (arg === "+5" || arg === "-5")
-                root.pendingDelta += arg === "+5" ? 5 : -5;
-            else if (arg)
-                root.pendingOther = arg;
-            return;
-        }
-        volProc.command = ["python3", "-I", root.helper, "vol", root.audioMode, TvState.screenModel].concat(arg ? [arg] : []);
-        volProc.running = true;
+        Volume.set(arg);
     }
 
     function cycleOutput(step: int): void {
@@ -73,8 +59,6 @@ TvPage {
         TvConfig.data.audioOutput = root.outputs[(root.outputIndex + step + n) % n].name;
         TvConfig.save();
     }
-
-    onAudioModeChanged: root.volume("")
 
     function activate(id: string): void {
         switch (id) {
@@ -143,33 +127,9 @@ TvPage {
     }
 
     Process {
-        id: volProc
-
-        onExited: {
-            if (root.pendingOther) {
-                const a = root.pendingOther;
-                root.pendingOther = "";
-                Qt.callLater(() => root.volume(a));
-            } else if (root.pendingDelta !== 0) {
-                const d = root.pendingDelta;
-                root.pendingDelta = 0;
-                Qt.callLater(() => root.volume((d > 0 ? "+" : "") + d));
-            }
-        }
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    root.vol = JSON.parse(text);
-                } catch (e) {}
-            }
-        }
-    }
-
-    Process {
         id: listProc
 
-        command: ["python3", "-I", root.helper, "list"]
+        command: ["python3", "-I", Volume.helper, "list"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -410,7 +370,7 @@ TvPage {
                                 color: Qt.alpha(Colours.palette.m3onSurface, 0.15)
 
                                 Rectangle {
-                                    width: Math.max(height, parent.width * Math.min(1, (root.vol.volume ?? 0) / 100))
+                                    width: Math.max(height, parent.width * Math.min(1, (root.vol.volume ?? 0) / Volume.max))
                                     height: parent.height
                                     radius: 6
                                     color: root.vol.muted ? Qt.alpha(Colours.palette.m3onSurface, 0.4) : Colours.palette.m3primary
@@ -420,11 +380,21 @@ TvPage {
                                     }
                                 }
 
+                                // 100 %: past it is boost.
+                                Rectangle {
+                                    x: parent.width * 100 / Volume.max - 1
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 2
+                                    height: parent.height + 10
+                                    radius: 1
+                                    color: Qt.alpha(Colours.palette.m3onSurface, 0.4)
+                                }
+
                                 MouseArea {
                                     anchors.fill: parent
                                     anchors.margins: -12
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => root.volume("=" + Math.round(Math.max(0, Math.min(1, (mouse.x - 12) / track.width)) * 20) * 5)
+                                    onClicked: mouse => root.volume("=" + Math.round(Math.max(0, Math.min(1, (mouse.x - 12) / track.width)) * Volume.max / 5) * 5)
                                 }
                             }
 

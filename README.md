@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.9.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.9.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -83,6 +83,8 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
   Making one is a small program and a `source.json`; the docs walk you through it.
 - **Music with lyrics.** Your library by album and artist, synced lyrics, a mini player
   that stays with you.
+- **One volume, up to 200%.** The same volume in your menu, the video player and the
+  music player, boosted past 100 like VLC.
 - **Search everything, or one tab.** The Search tab on the left of the bar looks through
   everything at once: games, shows, movies, episodes, seasons, music, and the plugins
   that can search online. Games, Watch and Music also have their own Search button: it
