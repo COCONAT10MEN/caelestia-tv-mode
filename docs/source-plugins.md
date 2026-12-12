@@ -209,7 +209,7 @@ what you have; anything left out is simply not shown, and nothing breaks.
 | season `name` | The season tabs or rows (else *Season N*) |
 | season `poster` | Beside its episodes, when Settings → Watch → Season posters is on |
 | episode `title`, `description` | The episode cards (titles only when Episode names is on) |
-| episode `thumb` | The episode card's picture (16:9); without one the card is plain |
+| episode `thumb` | The episode card's picture (16:9); without one the card shows the episode number over the show's picture, blurred |
 | episode `runtime` | How long, on the episode card and in the player |
 | `options` | Buttons beside Play on the title's page |
 

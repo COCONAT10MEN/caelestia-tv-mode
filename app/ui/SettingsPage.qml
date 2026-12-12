@@ -163,10 +163,11 @@ TvPage {
 
         sec("apps", qsTr("Apps"));
         toggle("appsFullscreen", qsTr("Open apps full screen"));
-        if (root.hiddenApps.length === 0)
-            r.push({ kind: "info", id: "noHidden", label: qsTr("No apps are hidden on TV"), sub: qsTr("Press ≡ on an app in Apps to hide it") });
         for (const a of root.hiddenApps)
             action("unhide:" + a.desktopId, qsTr("Show %1 again").arg(a.title), qsTr("Hidden on TV"), "visibility", { app: a });
+        // Every app, to pin to Home (the only place apps show now): pinned ones first.
+        for (const a of Apps.visible.slice().sort((x, y) => y.pinned - x.pinned))
+            action("pin:" + a.desktopId, a.title, a.pinned ? qsTr("On Home. Press to take it off") : qsTr("Press to pin it to Home"), a.pinned ? "push_pin" : "add", { pinApp: a });
 
         sec("leave", qsTr("TV mode"));
         action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
@@ -418,6 +419,8 @@ TvPage {
                 root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).filter(f => f !== r.folder));
             else
                 root.confirm = r.id;
+        } else if (r.pinApp) {
+            Apps.setPinned(r.pinApp, !r.pinApp.pinned);
         } else if (r.app) {
             Apps.setHidden(r.app, false);
         }

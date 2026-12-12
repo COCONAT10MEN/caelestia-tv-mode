@@ -23,8 +23,8 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **Music:** which folder the Music tab plays from (your Music folder unless you pick
   another), and whether missing details are looked up online.
 - **Search:** the layout and covers of the search each tab opens
-- **Apps:** open apps full screen, and bring back apps you hid on the TV (apps show on
-  Home: open one's details there to pin or unpin it)
+- **Apps:** open apps full screen, bring back apps you hid on the TV, and pin any app to
+  Home (Home is where apps show: the ones you pinned and the ones you used last)
 
 The same settings are inside TV mode too (your picture → **Settings**, or **Start/≡** on
 Home), laid out for the controller in tabs: **LB / RB** switch tab, or go up from the

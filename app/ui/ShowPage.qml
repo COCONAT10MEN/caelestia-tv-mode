@@ -715,6 +715,32 @@ TvPage {
                             radius: 20
                             color: "#1a1418"
 
+                            // No picture of its own: the show's, soft and dark, with its number.
+                            Image {
+                                anchors.fill: parent
+                                visible: !ep.modelData.thumb && status === Image.Ready
+                                source: ep.modelData.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.show?.backdrop || root.show?.cover || "")
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize.width: 320
+                                asynchronous: true
+                                layer.enabled: visible
+                                layer.effect: MultiEffect {
+                                    blurEnabled: true
+                                    blur: 1
+                                    blurMax: 40
+                                    brightness: -0.35
+                                }
+                            }
+
+                            TText {
+                                anchors.centerIn: parent
+                                visible: !ep.modelData.thumb
+                                text: ep.modelData.number
+                                font.pixelSize: 72
+                                font.weight: 700
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.35)
+                            }
+
                             Image {
                                 anchors.fill: parent
                                 source: ep.modelData.thumb ? (ep.modelData.thumb.startsWith("/") ? "file://" + ep.modelData.thumb : ep.modelData.thumb) : ""
