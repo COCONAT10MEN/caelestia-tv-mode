@@ -34,8 +34,9 @@ downloaded files stay where they are.
 **In its tab:** **A** opens a show or movie, **Y** adds it to your library. The list loads
 more as you scroll. **Search** (top right, or **/** on a keyboard) searches the plugin's
 whole library online, not just what's loaded. A plugin that can't search says so.
-**Filter** (top right, or **X**) narrows the tab without searching: movies or TV shows,
-plus whatever the plugin offers (a language, a genre ...). **Left/right** or **A**
+**Filter** (top right, where your own tabs have New, or **X**) narrows the tab without
+searching: movies or TV shows, plus whatever the plugin offers (a language, a genre ...),
+and a **Sort** (A to Z, newest or oldest first) for plugins without one of their own. **Left/right** or **A**
 changes one, the tab loads again, and the button shows what's set ("Newest first ·
 English"). Your picks stay for next time.
 
@@ -335,8 +336,9 @@ What's picked comes in `TV_OPTIONS` with `movies`, `shows` and `search` (beside 
 settings, so give them different ids), and the tab loads again whenever a filter
 changes. Narrow the list on your side, or better, ask the site for exactly that. Make the
 default the choice that filters nothing. Picks are remembered per plugin. A sort order is
-just another filter (give it the id `sort` or `order` and it gets a sort icon). The
-example plugin has *Order* and *Released*.
+just another filter (give it the id `sort` or `order` and it gets a sort icon). Without
+one, TV mode adds its own Sort, which only orders the pages loaded so far: a sort of
+your own that asks the site is better. The example plugin has *Order* and *Released*.
 
 ### Errors
 

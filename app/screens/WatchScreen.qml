@@ -84,7 +84,7 @@ Item {
         if (root.rowList[r]?.all && c >= root.rowList[r].cards.length - 12 && root.catalog?.more)
             SourcePlugins.loadCatalog(root.plugin, true);
     }
-    readonly property var menu: root.plugin ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : r.id === "sort" || r.id === "order" ? "sort" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.plugin, r))?.label ?? "", stepper: true })) : [
+    readonly property var menu: root.plugin ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : ["sort", "order", "tvsort"].includes(r.id) ? "sort" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.plugin, r))?.label ?? "", stepper: true })) : [
         { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
         { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") }
     ]
@@ -96,8 +96,16 @@ Item {
     readonly property var cards: {
         const _ = History.items;
         // A source's tab: what's already in your library shows as it is there.
-        if (root.plugin)
-            return (root.catalog?.items ?? []).map(e => Media.card(Media.find(e.id) ?? e));
+        if (root.plugin) {
+            // shortcut: TV mode's sort only orders the pages loaded so far; fine for a tab you scroll, a plugin wanting a true sort adds its own "sort" filter.
+            const by = SourcePlugins.filtersFor(root.plugin).tvsort ?? "";
+            const list = (root.catalog?.items ?? []).slice();
+            if (by === "az")
+                list.sort((a, b) => (a.title ?? "").localeCompare(b.title ?? ""));
+            else if (by)
+                list.sort((a, b) => by === "new" ? (b.year ?? 0) - (a.year ?? 0) : (a.year ?? 9999) - (b.year ?? 9999));
+            return list.map(e => Media.card(Media.find(e.id) ?? e));
+        }
         if (root.filter === "continue")
             return Media.continueItems;
         if (root.filter === "all")

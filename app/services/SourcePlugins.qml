@@ -131,7 +131,10 @@ Singleton {
         if (!s)
             return [];
         const kind = s.kinds.length > 1 ? [{ id: "kind", label: qsTr("Show"), default: "", choices: [{ id: "", label: qsTr("Movies and TV shows") }, { id: "movie", label: qsTr("Movies") }, { id: "show", label: qsTr("TV shows") }] }] : [];
-        return kind.concat(s.filters ?? []);
+        // A plugin without a sort of its own gets TV mode's (of what's loaded, in WatchScreen).
+        const own = (s.filters ?? []).some(f => f.id === "sort" || f.id === "order");
+        const sort = own ? [] : [{ id: "tvsort", label: qsTr("Sort"), default: "", choices: [{ id: "", label: qsTr("As the site lists them") }, { id: "az", label: qsTr("A to Z") }, { id: "new", label: qsTr("Newest first") }, { id: "old", label: qsTr("Oldest first") }] }];
+        return kind.concat(s.filters ?? [], sort);
     }
 
     function filterValue(plugin: string, row: var): string {
@@ -159,7 +162,8 @@ Singleton {
         TvConfig.data.pluginFilters = all;
         TvConfig.save();
         // Emptied first, so nothing from before the change shows while it loads.
-        if (root.catalogs[plugin]) {
+        // (TV mode's own sort needs no new load.)
+        if (root.catalogs[plugin] && key !== "tvsort") {
             root.setCatalog(plugin, { items: [], next: {}, more: false });
             root.reload(plugin);
         }
@@ -170,6 +174,7 @@ Singleton {
     function listOptions(plugin: string): var {
         const f = Object.assign({}, root.filtersFor(plugin));
         delete f.kind;
+        delete f.tvsort;
         return f;
     }
 

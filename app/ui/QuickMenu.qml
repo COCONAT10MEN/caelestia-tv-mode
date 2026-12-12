@@ -189,7 +189,8 @@ TvPage {
     readonly property bool growUp: side === "bottom"
     readonly property bool besideBar: side === "left" || side === "right"
     readonly property var bar: root.morphFrom ?? { x: 960 - 280, y: 1080 - 102, width: 560, height: 88 }
-    readonly property real panelW: root.besideBar ? 560 : Math.max(520, root.bar.width)
+    // Exactly the bar's width when it grows up or down out of it.
+    readonly property real panelW: root.besideBar ? 560 : root.bar.width
     readonly property real listH: column.implicitHeight + header.height + 28
     // How far the pill reaches out for the menu, and how long it gets along the bar.
     readonly property real reach: (root.besideBar ? root.panelW : root.listH) * root.shown
@@ -359,8 +360,10 @@ TvPage {
                             color: row.on ? Colours.palette.m3primary : Colours.palette.m3onSurface
                         }
 
+                        // (Not on Volume: its icon says it, and the bar needs the room.)
                         TText {
                             x: 68
+                            visible: row.modelData.id !== "volume"
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData.label
                             font.pixelSize: 21
@@ -383,7 +386,7 @@ TvPage {
                             anchors.right: parent.right
                             anchors.rightMargin: 18
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 290
+                            width: parent.width - 62 - anchors.rightMargin
                             height: 40
 
                             ButtonGlyph {
