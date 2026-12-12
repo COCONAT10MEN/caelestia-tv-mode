@@ -290,6 +290,16 @@ Item {
                     anchors.centerIn: parent
                     spacing: 8
 
+                    // Its own shortcut, from anywhere on the tab.
+                    ButtonGlyph {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: chip.modelData.id === "search"
+                        button: "search"
+                        keyText: "/"
+                        filled: false
+                        size: 24
+                    }
+
                     Symbol {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: text !== ""

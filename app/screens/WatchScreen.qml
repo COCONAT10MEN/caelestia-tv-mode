@@ -539,6 +539,16 @@ Item {
                 anchors.centerIn: parent
                 spacing: 8
 
+                // Its own shortcut, from anywhere on the tab.
+                ButtonGlyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    tint: newBtn.ink
+                    button: "x"
+                    keyText: "X"
+                    filled: false
+                    size: 24
+                }
+
                 Symbol {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.plugin ? "filter_list" : "add"
@@ -649,6 +659,15 @@ Item {
 
                 anchors.centerIn: parent
                 spacing: 8
+
+                // Its own shortcut, from anywhere on the tab.
+                ButtonGlyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    button: "search"
+                    keyText: "/"
+                    filled: false
+                    size: 24
+                }
 
                 Symbol {
                     anchors.verticalCenter: parent.verticalCenter

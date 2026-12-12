@@ -46,6 +46,10 @@ up/down. **Left** goes to places and drives, **up** to the path. On a keyboard, 
 searches, **Ctrl+L** types a path, **Ctrl+H** shows hidden files, **Alt+←/→/↑** and **F5**
 work as in Dolphin.
 
+On Games, Watch and Music, **R3** (**/** on a keyboard) opens the tab's search and, on
+Watch, **X** opens Filter (New on your library) from anywhere on the tab; both buttons
+show theirs.
+
 In the player: **A** pauses or plays (or skips the intro / plays the next episode while
 that button is showing), **R3** (the right stick) skips the intro from anywhere while
 **Skip intro** shows, **left/right** jump 10 s, and any other button brings up the
