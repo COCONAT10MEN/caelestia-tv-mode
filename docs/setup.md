@@ -91,6 +91,14 @@ the page.
 **Power**: **left/right** picks Sleep, Restart or Shut down, **A** does it. Restart and
 Shut down ask for a second press.
 
+## Sound effects
+
+Moving, picking and going back make Caelestia's own sounds (from your installed shell,
+so they match the desktop), and a finished download plays the notification chime you
+picked in Caelestia's settings. Switching tabs, opening your menu, changing the volume,
+warnings and errors have sounds of their own in the same style. They never play over a
+video or a game. Settings → TV → **Sound effects** turns them off.
+
 ## Screensaver and sleeping
 
 After 10 minutes with nothing pressed the screen goes black and the Caelestia logo

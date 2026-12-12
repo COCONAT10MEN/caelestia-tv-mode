@@ -46,6 +46,7 @@ TvPage {
 
     onItemsChanged: root.index = Math.max(0, Math.min(root.index, root.items.length - 1))
     onIndexChanged: root.confirm = ""
+    onConfirmChanged: if (root.confirm !== "") Sounds.play("warn")
 
     function activate(it: var): void {
         if (!it)

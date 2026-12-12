@@ -121,6 +121,7 @@ FocusScope {
                 Launcher.cancel();
             return;
         }
+        Sounds.forAction(a);
         if (a === "homeTap") {
             // The start-up profile picker can't be skipped: it explains instead.
             if (root.topPage?.forced ?? false) {
@@ -128,10 +129,13 @@ FocusScope {
                 return;
             }
             // Home / Guide: your picture's menu over whatever is on screen, or closes it.
-            if (root.topPage?.isQuickMenu ?? false)
+            if (root.topPage?.isQuickMenu ?? false) {
+                Sounds.play("back");
                 root.closePage();
-            else
+            } else {
+                Sounds.play("open");
                 root.openProfileMenu();
+            }
             return;
         }
         // Q / View: your picture's menu, like Home / Guide (which Steam often keeps for
@@ -139,11 +143,13 @@ FocusScope {
         // its controls with it), and the menu closes with the same button.
         if (a === "quick" || a === "view") {
             if (root.topPage?.isQuickMenu ?? false) {
+                Sounds.play("back");
                 root.closePage();
                 return;
             }
             if (root.topPage && ((root.topPage.forced ?? false) || (a === "view" && root.topPage.nav(a))))
                 return;
+            Sounds.play("open");
             root.openProfileMenu();
             return;
         }
@@ -929,6 +935,7 @@ FocusScope {
 
             function onErrorChanged(): void {
                 if (Launcher.error) {
+                    Sounds.play("error");
                     toast.text = Launcher.error;
                     toastTimer.restart();
                 }

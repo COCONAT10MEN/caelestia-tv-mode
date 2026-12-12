@@ -45,6 +45,7 @@ TvPage {
     readonly property string powerText: root.powerConfirm === "restart" ? qsTr("Press again to restart") : root.powerConfirm === "shutdown" ? qsTr("Press again to shut down") : root.powerActions[root.powerIndex].label
 
     onIndexChanged: root.powerConfirm = ""
+    onPowerConfirmChanged: if (root.powerConfirm !== "") Sounds.play("warn")
 
     function power(): void {
         const id = root.powerActions[root.powerIndex].id;

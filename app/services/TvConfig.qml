@@ -92,6 +92,8 @@ Singleton {
             property string outputName: ""
             property string outputEdid: ""
             property bool autoStart: true
+            // Clicks and chimes as you move around (services/Sounds.qml).
+            property bool sounds: true
             // Also start when a controller turns on, and the controller's logo button
             // (Xbox / PS) opens TV mode (main.qml watches while TV mode is closed).
             property bool padStart: false
@@ -111,22 +113,22 @@ Singleton {
             property string navPosition: "bottom"
             // LB / RB (and Tab) stop on "all" bar items (your picture too) or only "tabs".
             // The bar shows when the mouse reaches the "edges" (top or bottom) or "bar" side only.
-            property string navMouse: "edges"
+            property string navMouse: "bar"
             // Movie and show covers: "portrait" posters, "landscape" backdrops, or "mixed" (posters, the focused one a backdrop).
-            property string coverStyle: "portrait"
+            property string coverStyle: "mixed"
             // Games and Search covers, same choices as coverStyle.
-            property string homeCovers: "portrait"
-            property string gamesCovers: "portrait"
-            property string searchCovers: "portrait"
+            property string homeCovers: "mixed"
+            property string gamesCovers: "mixed"
+            property string searchCovers: "mixed"
             // Each tab's layout: "home" (details on top, a row of covers at the bottom)
             // or "grid" (a grid of covers beside a details panel).
-            property string watchLayout: "grid"
+            property string watchLayout: "home"
             property string gamesLayout: "home"
-            property string searchLayout: "grid"
+            property string searchLayout: "home"
             // Which side the details panel sits on in the grid layouts: "right" or "left".
             property string detailsSide: "right"
             // Show page: "tabs" (one season at a time) or "stacked" (each season's row under the last).
-            property string seasonLayout: "tabs"
+            property string seasonLayout: "stacked"
             // Show page: each season's own portrait poster at the start of its episodes.
             property bool seasonPosters: true
             // Mini player: the words over the cover (pressing the cover turns them off).

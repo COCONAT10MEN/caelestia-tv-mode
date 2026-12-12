@@ -15,6 +15,7 @@ Item {
     onShownChanged: if (root.shown) root.last = root.shown
 
     function show(text: string, icon: string): void {
+        Sounds.play("notify");
         root.queue = root.queue.concat([{ text: text, icon: icon }]);
         if (!root.shown)
             root.next();
