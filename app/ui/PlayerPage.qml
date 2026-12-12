@@ -849,6 +849,11 @@ TvPage {
             return true;
         }
         switch (a) {
+        case "search":
+            // R3: Skip intro in one press, wherever the focus is.
+            if (root.floater === "skip")
+                root.press("skip");
+            return true;
         case "x":
             root.openMenu("subs");
             return true;
@@ -965,7 +970,7 @@ TvPage {
             root.nav("view");
             return true;
         case Qt.Key_S:
-            root.press("skipN");
+            root.press(root.floater === "skip" ? "skip" : "skipN");
             root.poke();
             return true;
         case Qt.Key_M:
@@ -1872,7 +1877,7 @@ TvPage {
         anchors.right: parent.right
         anchors.rightMargin: 96
         y: 1080 - 96 - 160 - height - 40
-        width: root.floater === "upnext" ? upRow.implicitWidth + 28 : skipText.implicitWidth + 64
+        width: root.floater === "upnext" ? upRow.implicitWidth + 28 : skipRow.implicitWidth + 44
         height: root.floater === "upnext" ? 110 : 62
         radius: root.floater === "upnext" ? 24 : 31
         color: root.floater === "upnext" ? Qt.alpha(Colours.palette.m3surfaceContainer, 0.94) : root.fg
@@ -1892,15 +1897,29 @@ TvPage {
             shown: floatBtn.on
         }
 
-        TText {
-            id: skipText
+        Row {
+            id: skipRow
 
             anchors.centerIn: parent
+            spacing: 12
             visible: root.floater === "skip"
-            text: qsTr("Skip intro")
-            color: "#0b0d16"
-            font.pixelSize: 21
-            font.weight: 600
+
+            // Its shortcut: R3 / RS on a controller, S on a keyboard.
+            ButtonGlyph {
+                anchors.verticalCenter: parent.verticalCenter
+                button: "search"
+                keyText: "S"
+                filled: false
+                tint: "#0b0d16"
+            }
+
+            TText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Skip intro")
+                color: "#0b0d16"
+                font.pixelSize: 21
+                font.weight: 600
+            }
         }
 
         Row {

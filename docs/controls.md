@@ -47,7 +47,8 @@ searches, **Ctrl+L** types a path, **Ctrl+H** shows hidden files, **Alt+←/→/
 work as in Dolphin.
 
 In the player: **A** pauses or plays (or skips the intro / plays the next episode while
-that button is showing), **left/right** jump 10 s, and any other button brings up the
+that button is showing), **R3** (the right stick) skips the intro from anywhere while
+**Skip intro** shows, **left/right** jump 10 s, and any other button brings up the
 controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **≡** opens
 Settings, **LB/RB** go to the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
 closes it. **View** (⧉ / Select) hides or shows the controls. **B** hides them too, or leaves the
@@ -62,7 +63,8 @@ speakers: press louder again (while the note shows) to go on. Back under 125, it
 there again next time.
 
 Keyboard in the player: **Space** or **K** pause, **J/L** 10 s back/forward, **N/P** next
-and previous episode, **S** skip the intro, **M** mute, **+/−** volume, **C** subtitles,
+and previous episode, **S** skip the intro (to where it ends while **Skip intro** shows, otherwise by the
+show's intro skip length), **M** mute, **+/−** volume, **C** subtitles,
 **E** episodes, **H** hide/show the controls, **F** or **Esc** to leave. With a
 mouse: click to pause, scroll to seek, click the bar to jump, right-click to go back.
 
