@@ -157,6 +157,7 @@ TvPage {
         interactive: false
         leftMargin: 12
         topMargin: 10
+        bottomMargin: 10
         spacing: 6
         model: root.tracks
         currentIndex: Math.max(0, root.index)

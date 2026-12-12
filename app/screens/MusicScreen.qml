@@ -679,6 +679,7 @@ Item {
         interactive: false
         leftMargin: 14
         topMargin: 14
+        bottomMargin: 14
         cellWidth: (1150 + 28) / root.cols
         cellHeight: cellWidth - 28 + 84
         model: root.grid ? root.items : []

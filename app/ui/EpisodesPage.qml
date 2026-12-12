@@ -182,6 +182,7 @@ TvPage {
         interactive: false
         leftMargin: 12
         topMargin: 8
+        bottomMargin: 8
         model: root.rows
         currentIndex: root.index
         highlight: Item {}

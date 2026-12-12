@@ -226,6 +226,7 @@ TvPage {
         clip: true
         interactive: false
         topMargin: 36
+        bottomMargin: 36
         leftMargin: 14
         cellWidth: (1728 + 28) / root.cols
         cellHeight: Math.round((cellWidth - 28) * 1.5) + 86

@@ -221,7 +221,6 @@ Item {
                     interactive: false
                     leftMargin: 96
                     rightMargin: 96
-                    topMargin: 22
                     spacing: 26
                     model: rowItem.sec.items.length
                     currentIndex: Math.max(0, rowItem.at)
@@ -239,6 +238,11 @@ Item {
                         readonly property var it: rowItem.sec.items[index] ?? ({})
                         readonly property bool on: root.active && rowItem.here && root.index === index
 
+                        // Centred in the room left for a grown tile and its ring (ListView
+                        // pins a tile's y to 0, so a transform moves it).
+                        transform: Translate {
+                            y: 22
+                        }
                         width: rowItem.tileW
                         height: rowItem.tileH
 

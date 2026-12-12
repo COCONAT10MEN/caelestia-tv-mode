@@ -144,6 +144,7 @@ GridView {
     clip: true
     flow: root.single ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
     topMargin: 24
+    bottomMargin: 24
     leftMargin: pad
     rightMargin: pad
     cellWidth: root.cellW
