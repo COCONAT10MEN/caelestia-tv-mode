@@ -797,11 +797,9 @@ TvPage {
             root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
             return true;
         }
+        // Back leaves, as "Back to TV mode" says (H / View hides the controls).
         if (a === "back") {
-            if (wasHidden || root.paused)
-                root.quit();
-            else
-                root.overlay = false;
+            root.quit();
             return true;
         }
         switch (a) {
@@ -1349,12 +1347,11 @@ TvPage {
                 color: Qt.alpha(root.fg, 0.85)
             }
 
-            // B leaves from here while paused (while playing it hides the controls).
             ButtonGlyph {
                 id: backGlyph
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.paused && TvConfig.data.showHints
+                visible: TvConfig.data.showHints
                 button: "back"
                 size: 28
                 filled: false
@@ -1589,7 +1586,7 @@ TvPage {
 
                             Connections {
                                 target: root
-                                enabled: tb.modelData.big
+                                enabled: !!tb.modelData.big
 
                                 function onPlayPressed(): void {
                                     squash.restart();

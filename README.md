@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.7.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.8.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -43,9 +43,12 @@ so nothing it does can take your desktop down.
   Making one is a small program and a `source.json`; the docs walk you through it.
 - **Music with lyrics.** Your library by album and artist, synced lyrics, a mini player
   that stays with you.
-- **Search in every tab.** Games, Watch and Music each have a Search button: games;
-  shows, movies, episode and season names; songs, albums and artists. On a plugin's tab
-  it searches that plugin's library online.
+- **Search everything, or one tab.** The Search tab on the left of the bar looks through
+  everything at once: games, shows, movies, episodes, seasons, music, and the plugins
+  that can search online. Games, Watch and Music also have their own Search button: it
+  grows over the tab and only takes over once you type, the first match already picked.
+  On a plugin's tab it searches that plugin online. Episodes always show as wide frames.
+- **Your picture is Home.** Resting on it shows Home; pressing it opens your menu.
 - **Your layout.** Watch, Games and search each pick Cozy (laid out like Home) or Compact (a grid), with
   the details on the left or the right and covers in portrait, landscape or mixed.
 - **Profiles.** Everyone gets their own history, Continue watching, Steam account and

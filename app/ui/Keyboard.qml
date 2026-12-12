@@ -48,7 +48,7 @@ Item {
     readonly property bool keysShown: Input.usingPad
 
     implicitWidth: 10 * key + 9 * gap
-    implicitHeight: keysShown ? 5 * key + 4 * gap : keyHint.implicitHeight
+    implicitHeight: keysShown ? 5 * key + 4 * gap : keyHint.implicitHeight + 16
 
     function type(t: string): void {
         if (t === "\b")
@@ -200,11 +200,23 @@ Item {
         }
     }
 
-    // Keyboard / mouse: just how to finish.
+    // Keyboard / mouse: just how to finish, on a soft pill so it reads over any picture.
+    Rectangle {
+        anchors.horizontalCenter: keyHint.horizontalCenter
+        anchors.verticalCenter: keyHint.verticalCenter
+        visible: keyHint.visible
+        width: keyHint.width + 32
+        height: keyHint.height + 16
+        radius: height / 2
+        color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.82)
+    }
+
     Row {
         id: keyHint
 
         visible: !root.keysShown
+        x: (root.width - width) / 2
+        y: 8
         spacing: 26
 
         Repeater {

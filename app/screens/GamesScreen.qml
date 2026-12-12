@@ -63,7 +63,7 @@ Item {
         if (Library.sources.atlauncher?.available && (root.source === "" || root.source === "atlauncher"))
             out.push({ key: "atlauncher", title: "ATLauncher", size: "landscape", items: atl.map(g => root.card(g)) });
         if (root.source === "" || root.source === "shortcut")
-            out.push({ key: "shortcut", title: qsTr("Your shortcuts"), size: "landscape", add: qsTr("+ Add a game"), items: Library.bySource("shortcut").filter(keep).map(g => root.card(g)) });
+            out.push({ key: "shortcut", title: qsTr("Your shortcuts"), size: "landscape", add: qsTr("Add a game"), items: Library.bySource("shortcut").filter(keep).map(g => root.card(g)) });
         return out;
     }
 
@@ -76,10 +76,13 @@ Item {
     // -1: the filter chips at the top.
     property int rowIndex: 0
     property int chipIndex: 0
-    readonly property int rowShown: Math.max(0, Math.min(rowIndex, rows.length - 1))
+    // The row last picked from (it stays framed while the chips or the bar have the focus).
+    property int lastRow: 0
+    onRowIndexChanged: if (rowIndex >= 0) lastRow = rowIndex
+    readonly property int rowShown: Math.max(0, Math.min(rowIndex >= 0 ? rowIndex : lastRow, rows.length - 1))
     readonly property var currentRow: rows[rowShown] ?? null
     readonly property Item currentRowItem: rowRepeater.count > 0 ? rowRepeater.itemAt(rowShown) : null
-    readonly property var focused: root.home ? (currentRowItem?.currentItem ?? null) : (root.rowIndex >= 0 ? root.gridCards[root.gridIndex] ?? null : null)
+    readonly property var focused: root.home ? (currentRowItem?.currentItem ?? null) : (root.gridCards[root.gridIndex] ?? null)
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
     readonly property bool softBackdrop: !!focused && !focused.hero && !!focused.cover
 
@@ -215,6 +218,17 @@ Item {
         x: root.coversX
         y: root.home ? 118 : 168
         spacing: 12
+
+        // A search open over the tab: its bar takes this row's place.
+        opacity: TvState.searching ? 0 : 1
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+                easing.type: Easing.OutCubic
+            }
+        }
 
         Repeater {
             model: root.chips
@@ -373,7 +387,8 @@ Item {
                     mixed: root.coverStyle === "mixed" && modelData.size === "cover"
                     items: modelData.items
                     addLabel: modelData.add ?? ""
-                    active: root.active && TvState.zone === "content" && root.rowIndex === index
+                    active: root.active && root.rowShown === index
+                    held: TvState.zone !== "content" || root.rowIndex !== index
                     pixelScale: root.pixelScale
                     // Rows above the focused one fade as they slide up under the hero.
                     opacity: index < root.rowShown ? 0 : 1
@@ -405,7 +420,8 @@ Item {
         cards: root.gridCards
         index: root.gridIndex
         style: root.coverStyle
-        shown: root.active && TvState.zone === "content" && root.rowIndex >= 0
+        shown: root.active
+        held: TvState.zone !== "content" || root.rowIndex < 0
         badges: false
         pixelScale: root.pixelScale
         iconFor: c => "sports_esports"

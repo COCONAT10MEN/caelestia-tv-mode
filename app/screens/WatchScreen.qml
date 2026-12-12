@@ -62,7 +62,11 @@ Item {
             return Media.items.slice().sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "")).map(m => Media.card(m));
         return (root.filter === "show" ? Media.shows : Media.movies).map(m => Media.card(m));
     }
-    readonly property var focused: index >= 0 && index < cards.length ? cards[index] : null
+    // The card last picked: it stays framed (and its picture behind) while the chips or
+    // the bar have the focus; the first one if none was, or it's gone.
+    property int lastIndex: 0
+    readonly property int shownIndex: cards.length ? Math.min(index >= 0 ? index : lastIndex, cards.length - 1) : -1
+    readonly property var focused: shownIndex >= 0 ? cards[shownIndex] : null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
     // Only a poster to show (no wide picture): blurred and dimmed, like album covers.
     readonly property bool softBackdrop: !!focused && !focused.hero && !!focused.cover
@@ -102,8 +106,10 @@ Item {
     property bool inTop: false
 
     onIndexChanged: {
-        if (index >= 0)
+        if (index >= 0) {
             inTop = false;
+            lastIndex = index;
+        }
         // Near the end of what a source sent: its next page.
         if (root.plugin && root.index >= root.cards.length - 12 && root.catalog?.more)
             SourcePlugins.loadCatalog(root.plugin, true);
@@ -269,6 +275,17 @@ Item {
         y: root.home ? 118 : 168
         spacing: 12
 
+        // A search open over the tab: its bar takes this row's place.
+        opacity: TvState.searching ? 0 : 1
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+                easing.type: Easing.OutCubic
+            }
+        }
+
         Repeater {
             model: root.tabs
 
@@ -364,6 +381,17 @@ Item {
         // At the covers' right edge, or after the tabs when there are many sources.
         x: Math.min(1920 - 96 - width, Math.max(root.coversX + root.coversW - width, tabRow.x + tabRow.width + 24))
         y: root.home ? 116 : 166
+
+        // A search open over the tab: its bar takes this row's place.
+        opacity: TvState.searching ? 0 : 1
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+                easing.type: Easing.OutCubic
+            }
+        }
         spacing: 12
         layoutDirection: Qt.RightToLeft
 
@@ -559,10 +587,11 @@ Item {
         width: root.home ? 1920 - x : root.coversW + 2 * pad + 28
         height: root.home ? rowHeight + topMargin : 1080 - y - Math.max(96, TvState.bottomInset)
         cards: root.cards
-        index: root.index
+        index: root.shownIndex
         style: TvConfig.data.coverStyle ?? "portrait"
         single: root.home
-        shown: root.active && TvState.zone === "content" && !root.menuOpen
+        shown: root.active
+        held: TvState.zone !== "content" || root.index < 0 || root.menuOpen
         badges: root.filter === "continue" || root.filter === "all"
         pixelScale: root.pixelScale
         iconFor: c => c.mediaKind === "show" ? "tv" : "movie"

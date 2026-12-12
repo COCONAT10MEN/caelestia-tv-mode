@@ -15,6 +15,8 @@ Item {
     property string addLabel: ""
     property int current: 0
     property bool active
+    // The focus is elsewhere: the current tile stays framed (FocusRing.held).
+    property bool held: false
     property real pixelScale: 1
     property real titleGap: size === "cover" ? 22 : 16
     // Posters, the focused one opening out into its landscape picture.
@@ -125,6 +127,7 @@ Item {
             progress: isAdd ? 0 : (item.progress || 0)
             showTitle: isAdd ? false : (item.alwaysTitle || cover === "")
             focused: root.active && root.current === index
+            held: root.held
             pixelScale: root.pixelScale
             onHovered: root.focusRequested(index)
             onClicked: {

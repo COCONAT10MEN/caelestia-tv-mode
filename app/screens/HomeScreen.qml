@@ -96,7 +96,9 @@ Item {
         mixed: TvConfig.data.homeCovers === "mixed"
         items: root.items
         addLabel: qsTr("Add to library")
-        active: root.active && TvState.zone === "content"
+        // The last one picked stays framed while the focus is on the bar.
+        active: root.active
+        held: TvState.zone !== "content"
         pixelScale: root.pixelScale
         onActivated: i => root.activate(i)
         onFocusRequested: i => {

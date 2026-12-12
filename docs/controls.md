@@ -10,10 +10,10 @@ mouse's back button) to go back, and scroll to move up and down.
 | --- | --- | --- |
 | D-pad / left stick | Arrow keys | Move (push toward the navigation bar to get to it) |
 | A / ✕ | Enter, Space | Select |
-| B / ○ | Esc, Backspace | Back (on a tab: to the navigation bar, then Home) |
+| B / ○ | Esc, Backspace | Back (on a tab: to the navigation bar, then Home; in the video player: back to TV mode) |
 | Y / △ | I | Details |
 | Start / Options | O, Menu | Options |
-| LB / RB | Shift+Tab / Tab | Switch tabs |
+| LB / RB | Shift+Tab / Tab | Switch tabs (Search, Games, Home on your picture, Watch, Music) |
 | View (⧉ / Select) | Q | Your menu: volume, sound, notifications, switch user, Settings, desktop |
 | Home / PS (tap) | Home | Your menu too (if Steam doesn't keep the button for itself) |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |

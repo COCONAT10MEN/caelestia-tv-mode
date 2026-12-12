@@ -7,6 +7,10 @@ Rectangle {
     id: root
 
     property bool shown: false
+    // Kept on the last thing picked while the focus is somewhere else: drawn the same,
+    // but pages and pop-ups open from where the focus really is.
+    property bool held: false
+    readonly property bool live: shown && !held
     property real gap: 0
 
     anchors.margins: -(4 + gap)
@@ -18,8 +22,8 @@ Rectangle {
     visible: opacity > 0
 
     // Pop-ups and pages that open from here grow out of this shape.
-    onShownChanged: shown ? Morph.track(root) : Morph.release(root)
-    Component.onCompleted: if (shown) Morph.track(root)
+    onLiveChanged: live ? Morph.track(root) : Morph.release(root)
+    Component.onCompleted: if (live) Morph.track(root)
     Component.onDestruction: Morph.release(root)
 
     Behavior on opacity {

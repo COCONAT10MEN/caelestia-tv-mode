@@ -34,6 +34,8 @@ TvPage {
     readonly property int currentIndex: Profiles.all.findIndex(p => p.id === Profiles.current)
 
     Component.onCompleted: {
+        if (root.atStart)
+            entryAnim.start();
         if (!root.fromBar)
             return;
         root.flying = Profiles.current;
@@ -174,9 +176,31 @@ TvPage {
         font.pixelSize: 64
         font.weight: 700
         font.letterSpacing: -1.4
-        transform: Translate {
-            id: shakeX
-        }
+        opacity: root.entry
+        transform: [
+            Translate {
+                id: shakeX
+            },
+            Translate {
+                y: -36 * (1 - root.entry)
+            }
+        ]
+    }
+
+    // At start-up the boot logo shrinks away into the middle of the screen and the
+    // profiles grow out of that same spot, one after another: one motion, not a cut.
+    property real entry: atStart ? 0 : 1
+    readonly property var entryCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+
+    NumberAnimation {
+        id: entryAnim
+
+        target: root
+        property: "entry"
+        to: 1
+        duration: 700
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: root.entryCurve
     }
 
     // B at start: a little "no" shake, and how to leave instead.
@@ -228,6 +252,37 @@ TvPage {
 
                 width: 200
                 height: 300
+
+                // 0 still in the logo's spot, 1 in its place.
+                property real t: root.atStart ? 0 : 1
+                opacity: Math.min(1, t * 1.6)
+                transform: [
+                    Translate {
+                        x: (960 - (tilesRow.x + tile.x + tile.width / 2)) * (1 - tile.t)
+                        y: (540 - (tilesRow.y + 90)) * (1 - tile.t)
+                    },
+                    Scale {
+                        origin.x: tile.width / 2
+                        origin.y: 90
+                        xScale: 0.25 + 0.75 * tile.t
+                        yScale: xScale
+                    }
+                ]
+
+                SequentialAnimation {
+                    running: root.atStart
+                    PauseAnimation {
+                        duration: 60 + tile.index * 70
+                    }
+                    NumberAnimation {
+                        target: tile
+                        property: "t"
+                        to: 1
+                        duration: 820
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: root.entryCurve
+                    }
+                }
 
                 Item {
                     id: pic

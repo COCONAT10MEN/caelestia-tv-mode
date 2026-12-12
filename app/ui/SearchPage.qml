@@ -24,6 +24,33 @@ TvPage {
     readonly property bool softBackdrop: !!focused && !focused.hero && !focused.backdrop && !!focused.cover
 
     property string query: ""
+    // Until something is typed, the tab stays where it was (its pick and picture too)
+    // and only the search bar grows in over it; the results take over with the first letter.
+    readonly property bool overlay: root.query.trim() === ""
+    scrim: root.overlay ? "none" : "page"
+    enterSlide: false
+    exitSlide: false
+    property real grow: 0
+
+    Binding {
+        target: TvState
+        property: "searching"
+        value: root.overlay && !root.leaving
+    }
+
+    NumberAnimation {
+        id: growAnim
+
+        target: root
+        property: "grow"
+        to: 1
+        duration: 520
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+    }
+
+    Component.onCompleted: growAnim.start()
+
     // "keys", "chips" or "results"
     property string zone: "keys"
     property int index: 0
@@ -150,9 +177,9 @@ TvPage {
         return out.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3].title.localeCompare(y[3].title)).map(x => x[3]);
     }
     readonly property var results: (root.filter === "all" ? root.matches : root.matches.filter(c => c.group === root.filter)).slice(0, 60)
-    readonly property var focused: zone === "results" && results.length ? results[Math.min(index, results.length - 1)] : null
+    readonly property var focused: results.length ? results[Math.min(index, results.length - 1)] : null
 
-    backLabel: root.scope === "games" ? qsTr("Back to Games") : root.scope === "music" ? qsTr("Back to Music") : qsTr("Back to Watch")
+    backLabel: root.overlay ? "" : root.scope === "games" ? qsTr("Back to Games") : root.scope === "music" ? qsTr("Back to Music") : qsTr("Back to Watch")
     hints: root.zone === "results" ? [
         { button: "accept", label: root.focused?.type === "collection" || root.focused?.mediaKind === "show" || root.focused?.item?.source === "plugin" ? qsTr("Open") : qsTr("Play") },
         { button: "back", label: qsTr("Keyboard") }
@@ -263,8 +290,10 @@ TvPage {
 
         x: root.home ? (1920 - width) / 2 : root.panelX
         y: root.home ? 140 : 160
-        width: root.home ? 760 : 600
+        // Grows out of a round search button into the bar.
+        width: height + ((root.home ? 760 : 600) - height) * root.grow
         height: 68
+        clip: true
         radius: 34
         color: Colours.palette.m3surfaceContainer
         border.width: root.zone === "keys" ? 3 : 0
@@ -284,7 +313,7 @@ TvPage {
             x: 64
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - x - 24
-            elide: Text.ElideLeft
+            elide: root.query !== "" ? Text.ElideLeft : Text.ElideRight
             text: root.query !== "" ? root.query : qsTr("Search %1").arg(root.what)
             font.pixelSize: 24
             color: root.query !== "" ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, 0.5)
@@ -330,8 +359,11 @@ TvPage {
         x: bar.x + (bar.width - implicitWidth) / 2
         y: bar.y + bar.height + 22
         text: root.query
-        opacity: root.zone === "keys" ? 1 : 0
+        opacity: root.zone === "keys" && root.grow > 0.35 ? 1 : 0
         visible: opacity > 0
+        transform: Translate {
+            y: -24 * (1 - root.grow)
+        }
         onEdited: t => {
             root.query = t;
             root.index = 0;
@@ -351,7 +383,7 @@ TvPage {
         y: root.home ? bar.y + bar.height + 36 : 1080 - 130 - height
         width: root.home ? bar.width : 600
         descriptionLines: root.home ? 2 : 4
-        opacity: root.zone !== "keys" && root.focused !== null ? 1 : 0
+        opacity: root.zone !== "keys" && root.focused !== null && !root.overlay ? 1 : 0
         visible: opacity > 0
         card: root.focused
 
@@ -455,7 +487,8 @@ TvPage {
         index: root.index
         style: TvConfig.data.searchCovers ?? "portrait"
         single: root.home
-        shown: root.active && TvState.zone === "content" && root.zone === "results"
+        shown: root.results.length > 0
+        held: root.zone !== "results"
         pixelScale: root.pixelScale
         iconFor: c => c.icon ?? ""
         subtitle: c => c?.kind ?? ""
@@ -478,7 +511,7 @@ TvPage {
             if (root.source && !root.source.search)
                 return qsTr("%1 can't search. Everything it has is in its tab.").arg(root.source.name);
             if (q === "")
-                return qsTr("Type to search %1.").arg(root.what);
+                return ""; // the tab shows through until something is typed
             if (root.plugin && (q !== root.asked || (root.online?.loading ?? true)))
                 return qsTr("Looking on %1…").arg(root.source?.name ?? root.plugin);
             if (root.online?.error && !root.results.length)

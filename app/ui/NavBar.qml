@@ -2,9 +2,9 @@ import QtQuick
 import qs.services
 import qs.components
 
-// The navigation bar: Home, Games | you | Watch, Music. Every icon is a
-// tab; your picture sits in the middle in its own raised circle, which belongs to you
-// alone and never moves (it opens your menu). The current tab wears a small pill that
+// The navigation bar: Search, Games | you | Watch, Music. Every icon is a tab; your
+// picture sits in the middle in its own raised circle and is Home: resting on it shows
+// Home, pressing it opens your menu. The current tab wears a small pill that
 // stretches across to the next one when it changes. LB / RB tips sit outside the ends.
 // It goes centre bottom (default), top, left or right (Settings).
 Item {
@@ -18,9 +18,9 @@ Item {
     readonly property real meSize: 96
 
     readonly property var items: [
-        { id: "home", tab: 0, icon: "home" },
+        { id: "search", tab: 4, icon: "search" },
         { id: "games", tab: 1, icon: "sports_esports" },
-        { id: "profile", kind: "profile" },
+        { id: "profile", kind: "profile", tab: 0 },
         { id: "watch", tab: 2, icon: "smart_display" },
         { id: "music", tab: 3, icon: "music_note" }
     ]
@@ -37,12 +37,9 @@ Item {
         return root.items.findIndex(i => i.tab === t);
     }
 
-    // LB / RB go from tab to tab, past your picture (Q / View opens its menu).
+    // LB / RB go from tab to tab (Home, your picture, included).
     function stepTab(d: int): void {
-        let i = root.active ? root.index : root.indexOfTab(TvState.tab);
-        do {
-            i = (i + d + root.items.length) % root.items.length;
-        } while (i === root.meIndex);
+        const i = ((root.active ? root.index : root.indexOfTab(TvState.tab)) + d + root.items.length) % root.items.length;
         root.index = i;
         TvState.setTab(root.items[i].tab);
         if (root.active && TvState.zone === "header" && Input.mode !== "mouse")
@@ -56,13 +53,19 @@ Item {
         settle.stop();
         TvState.zone = "header";
         root.index = i;
+        // Resting the pointer on your picture shows Home (it is Home).
+        if (root.items[i].kind === "profile")
+            settle.restart();
     }
 
     function activate(id: string): void {
         const it = root.items.find(i => i.id === id);
         if (!it)
             return;
-        if (it.tab !== undefined) {
+        if (it.kind === "profile") {
+            TvState.setTab(0);
+            root.action(id);
+        } else if (it.tab !== undefined) {
             TvState.setTab(it.tab);
             TvState.zone = "content";
         } else {
@@ -130,13 +133,12 @@ Item {
         target: TvState
 
         function onZoneChanged(): void {
-            if (TvState.zone === "header" && root.index !== root.meIndex)
+            if (TvState.zone === "header")
                 root.index = root.indexOfTab(TvState.tab);
         }
 
         function onTabChanged(): void {
-            if (root.items[root.index]?.tab !== undefined || !root.active)
-                root.index = root.indexOfTab(TvState.tab);
+            root.index = root.indexOfTab(TvState.tab);
         }
     }
 
@@ -237,8 +239,10 @@ Item {
                     if (!c)
                         return;
                     const p = c.mapToItem(bar, 0, 0);
-                    const s = root.vertical ? p.y : p.x;
-                    const e = s + (root.vertical ? c.height : c.width);
+                    // On Home it slides in under your circle (and is hidden by it).
+                    const inset = c.me ? ((root.vertical ? c.height : c.width) - root.meSize) / 2 : 0;
+                    const s = (root.vertical ? p.y : p.x) + inset;
+                    const e = (root.vertical ? p.y + c.height : p.x + c.width) - inset;
                     // Hidden (under "Who's watching?" at start-up): straight to its place,
                     // a slide begun out of sight can be left half done.
                     ind.jump = !root.visible || ind.width <= 0;
@@ -411,8 +415,17 @@ Item {
                             width: root.meSize
                             height: width
                             radius: width / 2
-                            color: Colours.palette.m3primary
+                            // Your circle is Home's tab: lit in the tab pill's colour on Home,
+                            // quiet on the others.
+                            color: c.chosen ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurfaceVariant, 0.28)
                             scale: c.focused ? 1.04 : 1
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 260
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
 
                             Behavior on scale {
                                 Anim {

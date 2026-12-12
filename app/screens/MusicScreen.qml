@@ -39,7 +39,11 @@ Item {
     readonly property var topRow: filters.map(f => f.id).concat(Music.tracks.length ? ["search", "shuffle"] : []).concat(Music.now ? ["now"] : [])
     readonly property var items: filter === "songs" ? Music.tracks : filter === "liked" ? Music.liked : filter === "playlists" ? Music.playlistCards : filter === "albums" ? Music.albums : Music.artists
     readonly property bool listMode: filter === "songs" || filter === "liked"
-    readonly property var focused: index >= 0 ? (items[index] ?? null) : null
+    // The song / album last picked: it stays highlighted while the chips, the deck or
+    // the bar have the focus; the first one if none was, or it's gone.
+    property int lastIndex: 0
+    readonly property int shownIndex: items.length ? Math.min(index >= 0 ? index : lastIndex, items.length - 1) : -1
+    readonly property var focused: shownIndex >= 0 ? (items[shownIndex] ?? null) : null
     readonly property int cols: 5
     readonly property bool grid: !listMode
 
@@ -71,7 +75,10 @@ Item {
     // The top row has the focus because you went there, not because nothing had loaded.
     property bool inTop: false
 
-    onIndexChanged: if (index >= 0) inTop = false
+    onIndexChanged: if (index >= 0) {
+        inTop = false;
+        lastIndex = index;
+    }
     onItemsChanged: {
         if (index >= items.length)
             index = items.length - 1;
@@ -346,6 +353,17 @@ Item {
         y: 168
         spacing: 12
 
+        // A search open over the tab: its bar takes this row's place.
+        opacity: TvState.searching ? 0 : 1
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+                easing.type: Easing.OutCubic
+            }
+        }
+
         Repeater {
             model: root.filters
 
@@ -523,7 +541,7 @@ Item {
 
             required property var modelData
             required property int index
-            readonly property bool on: root.active && TvState.zone === "content" && root.index === index && !root.inDeck
+            readonly property bool on: root.active && root.shownIndex === index
             readonly property bool current: Music.active && Music.track?.id === modelData.id
 
             width: 1100
@@ -543,6 +561,7 @@ Item {
                 anchors.fill: parent
                 radius: 26
                 shown: song.on
+                held: TvState.zone !== "content" || root.index < 0 || root.inDeck
             }
 
             ClippingRectangle {
@@ -676,7 +695,7 @@ Item {
 
             required property var modelData
             required property int index
-            readonly property bool on: root.active && TvState.zone === "content" && root.index === index && !root.inDeck
+            readonly property bool on: root.active && root.shownIndex === index
             readonly property bool isArtist: root.filter === "artists"
 
             width: gridView.cellWidth
@@ -722,6 +741,7 @@ Item {
                     radius: cell.isArtist ? width / 2 : 24
                     gap: 1
                     shown: cell.on
+                    held: TvState.zone !== "content" || root.index < 0 || root.inDeck
                 }
             }
 
@@ -805,7 +825,8 @@ Item {
         pixelScale: root.pixelScale
         active: root.inDeck && root.active && TvState.zone === "content" && !root.menu
         visible: Music.now !== null || root.focused !== null
-        preview: root.focused ? {
+        // (The deck shows what plays while the focus is up in it.)
+        preview: root.focused && root.index >= 0 && !root.inDeck ? {
             title: root.focused.title,
             artist: root.filter === "artists" ? (root.focused.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(root.focused.tracks.length)) : (root.focused.artist ?? ""),
             album: root.listMode ? (root.focused.album ?? "") : "",

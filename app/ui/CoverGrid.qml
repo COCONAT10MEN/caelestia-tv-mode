@@ -20,6 +20,8 @@ GridView {
     property bool single: false
     // The selection shows (the page is active and the focus is here).
     property bool shown: false
+    // The focus is elsewhere: the current card stays framed (FocusRing.held).
+    property bool held: false
     property bool badges: true
     property real pixelScale: 1
     // The second line under a cover.
@@ -33,6 +35,13 @@ GridView {
 
     readonly property bool wideCovers: style === "landscape"
     readonly property bool mixedCovers: style === "mixed"
+    // Episodes are always landscape (a frame from the episode, never a cropped poster):
+    // with any among posters, the cards are laid out by width like "mixed".
+    function isEpisode(c: var): bool {
+        return c?.mediaKind === "episode";
+    }
+    readonly property bool episodesWide: !wideCovers && cards.some(c => root.isEpisode(c))
+    readonly property bool freeLayout: mixedCovers || episodesWide
     // Room around the covers inside the clip, so a focused one (grown 10%, with its
     // ring) is never cut off at the edge. Place the grid at x - pad.
     readonly property real pad: 32
@@ -49,12 +58,12 @@ GridView {
     // the next row, so nothing is ever pushed out of reach. The open one never wraps: if
     // it's too wide for the end of its row, that row slides left instead.
     readonly property var places: {
-        if (!root.mixedCovers)
+        if (!root.freeLayout)
             return null;
         const at = [], slide = {};
         let row = 0, x = 0;
         for (let i = 0; i < root.cards.length; i++) {
-            const w = i === root.openIndex ? root.wideW : root.posterW;
+            const w = i === root.openIndex || root.isEpisode(root.cards[i]) ? root.wideW : root.posterW;
             if (!root.single && x > 0 && i !== root.openIndex && x + 0.4 * w > root.rowW) {
                 row++;
                 x = 0;
@@ -221,7 +230,7 @@ GridView {
 
         readonly property int col: root.single ? index : index % root.cols
         readonly property bool open: root.openIndex === index
-        readonly property bool wide: root.wideCovers || (open && !!(cell.card?.wideCover || cell.card?.cover))
+        readonly property bool wide: root.wideCovers || root.isEpisode(cell.card) || (open && !!(cell.card?.wideCover || cell.card?.cover))
         // Wide, with only a poster.
         readonly property bool fitPoster: wide && !cell.card?.wideCover && !!cell.card?.cover
         // Where the tile starts along its row.
@@ -245,7 +254,7 @@ GridView {
         }
         readonly property real shift: cell.leftAt - cell.col * root.cellWidth
         // Pushed (partly) past either end of the row: fades away.
-        readonly property real edgeFade: root.mixedCovers && !root.single ? Math.max(0, Math.min(1, (root.rowW - cell.leftAt) / root.posterW, (cell.leftAt + tile.width) / root.posterW)) : 1
+        readonly property real edgeFade: root.freeLayout && !root.single ? Math.max(0, Math.min(1, (root.rowW - cell.leftAt) / root.posterW, (cell.leftAt + tile.width) / root.posterW)) : 1
         // Scrolled up out of sight, all but its name: the name goes too, rather than
         // a lone line of captions above the rows.
         property real captionShown: !root.single && cell.y + root.tileH / 2 < root.contentY ? 0 : 1
@@ -261,11 +270,11 @@ GridView {
 
             x: cell.shift
             opacity: cell.edgeFade
-            width: root.mixedCovers ? (cell.wide ? root.wideW : root.posterW) : cell.width - 28
+            width: root.freeLayout ? (cell.wide ? root.wideW : root.posterW) : cell.width - 28
             // (Decoded once at the open size: no reload while it grows.)
-            sourceWidth: root.mixedCovers ? root.wideW : width
-            focusScale: root.mixedCovers ? 1 : 1.1
-            radius: root.mixedCovers ? 22 : (width >= 200 ? 24 : 20)
+            sourceWidth: root.freeLayout ? root.wideW : width
+            focusScale: root.freeLayout ? 1 : 1.1
+            radius: root.freeLayout ? 22 : (width >= 200 ? 24 : 20)
             height: root.tileH
             title: cell.card?.title ?? ""
             cover: (cell.wide && !cell.fitPoster ? cell.card?.wideCover : cell.card?.cover) ?? ""
@@ -274,10 +283,11 @@ GridView {
             badge: root.badges ? (cell.card?.badge ?? "") : ""
             progress: cell.card?.progress ?? 0
             focused: cell.on
+            held: root.held
             pixelScale: root.pixelScale
 
             Behavior on opacity {
-                enabled: root.mixedCovers
+                enabled: root.freeLayout
                 NumberAnimation {
                     duration: 300
                 }
@@ -286,7 +296,7 @@ GridView {
             // The open tile and the ones it moves along glide together, no bounce,
             // so the gaps between them never close.
             Behavior on x {
-                enabled: root.mixedCovers
+                enabled: root.freeLayout
                 NumberAnimation {
                     duration: 420
                     easing.type: Easing.BezierSpline
@@ -295,7 +305,7 @@ GridView {
             }
 
             Behavior on width {
-                enabled: root.mixedCovers
+                enabled: root.freeLayout
                 NumberAnimation {
                     duration: 420
                     easing.type: Easing.BezierSpline
@@ -313,7 +323,7 @@ GridView {
         Column {
             x: tile.x
             opacity: tile.opacity * cell.captionShown
-            y: root.tileH + 12 + (cell.on && !root.mixedCovers ? 14 : 0)
+            y: root.tileH + 12 + (cell.on && !root.freeLayout ? 14 : 0)
             width: tile.width
             spacing: 2
 

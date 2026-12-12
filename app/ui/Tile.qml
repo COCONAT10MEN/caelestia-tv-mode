@@ -19,6 +19,8 @@ Item {
     property string tag
     property real progress: 0
     property bool focused
+    // Framed as the last one picked, while the focus is elsewhere (see FocusRing).
+    property bool held: false
     property bool showTitle: cover === "" || coverImg.status === Image.Error
     property bool dashed            // the "Add ..." tile
     property string addIcon: "add"
@@ -258,6 +260,7 @@ Item {
         anchors.fill: parent
         radius: root.radius + 4
         shown: root.focused
+        held: root.held
     }
 
     // Pointed at: the same ring, fainter.

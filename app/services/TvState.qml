@@ -13,13 +13,16 @@ Singleton {
         { key: "home", label: qsTr("Home"), icon: "home" },
         { key: "games", label: qsTr("Games"), icon: "sports_esports" },
         { key: "watch", label: qsTr("Watch"), icon: "smart_display" },
-        { key: "music", label: qsTr("Music"), icon: "music_note" }
+        { key: "music", label: qsTr("Music"), icon: "music_note" },
+        { key: "search", label: qsTr("Search"), icon: "search" }
     ]
 
     property int tab: 0
     // "header" (top bar) or "content" (the tab's own items).
     property string zone: "content"
     property bool booting: true
+    // A tab's search is open over it, nothing typed yet (the tab's top row makes way).
+    property bool searching: false
     property bool leaving: false
     // A game or app TV mode launched is running: the TV UI is hidden until it exits.
     property bool steppedAside: false

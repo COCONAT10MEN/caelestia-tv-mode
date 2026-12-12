@@ -13,7 +13,7 @@ FocusScope {
 
     readonly property real s: Math.min(width / 1920, height / 1080)
     readonly property real pixelScale: s * (Window.window?.devicePixelRatio ?? 1)
-    readonly property var screens: [home, games, watch, music]
+    readonly property var screens: [home, games, watch, music, search]
     readonly property Item currentScreen: screens[TvState.tab]
     readonly property Item topPage: pageStack.children.length > 0 ? pageStack.children[pageStack.children.length - 1] : null
     // Overlay pages (the link sheet) keep what's behind them, backdrop included. The tabs
@@ -591,7 +591,7 @@ FocusScope {
                 }
 
                 Repeater {
-                    model: [homeComp, gamesComp, watchComp, musicComp]
+                    model: [homeComp, gamesComp, watchComp, musicComp, searchComp]
 
                     Item {
                         id: tabItem
@@ -900,6 +900,9 @@ FocusScope {
             TvState.booting = false;
             if (Profiles.askAtStart)
                 root.openPage(profilesPage, { atStart: true });
+            else
+                Morph.arrive(); // Home settles in and the bar rises as the logo goes
+
         }
 
         Behavior on opacity {
@@ -940,6 +943,21 @@ FocusScope {
     property GamesScreen games
     property WatchScreen watch
     property MusicScreen music
+
+    property SearchScreen search
+
+    Component {
+        id: searchComp
+
+        SearchScreen {
+            pixelScale: root.pixelScale
+            active: root.showsTab(4)
+            Component.onCompleted: root.search = this
+            onPlay: card => root.play(card)
+            onOpenDetails: card => root.details(card)
+            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
+        }
+    }
 
     Component {
         id: homeComp

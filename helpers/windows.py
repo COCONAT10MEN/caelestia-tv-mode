@@ -91,7 +91,8 @@ state = {
     # it closes): tucked away until this time.
     "steam_quiet_until": 0.0,
     "audio": {"mode": "display", "model": ""},
-    "tv_apps": set(),   # Steam app ids TV mode launched (their sound goes to the TV)
+    "tv_apps": set(),   # Steam app / game ids TV mode launched (their sound goes to the TV)
+    "moved": set(),     # sink-input indexes moved to the TV (moved back on close)
 }
 
 
@@ -101,13 +102,18 @@ _route_pending = [False]
 
 
 def tv_stream(pid):
+    """TV mode's own sound (the player, music: under TV mode's process), and what it
+    launched this session (marked, or a Steam game it started)."""
     if not pid:
         return False
-    env = environ_of(pid)
-    if b"TV_PLUGIN_DIR" in env:
+    if descends_from(pid, os.getppid()):
         return True
-    app = env.get(b"SteamAppId") or env.get(b"SteamGameId")
-    return bool(app) and app.decode(errors="ignore") in state["tv_apps"]
+    env = environ_of(pid)
+    token = state["audio"].get("token")
+    if token and env.get(b"TV_MODE_LAUNCH") == token.encode():
+        return True
+    ids = {env.get(b"SteamAppId", b"").decode(errors="ignore"), env.get(b"SteamGameId", b"").decode(errors="ignore")}
+    return bool(ids & state["tv_apps"])
 
 
 # Moving a stream makes WirePlumber remember that app's output for good (a game moved
@@ -212,6 +218,7 @@ def route():
             pid = 0
         if i.get("sink") != sink.get("index") and tv_stream(pid):
             note_pinned(stream_key(props))
+            state["moved"].add(i["index"])
             audio.pactl("move-sink-input", str(i["index"]), sink["name"])
     return False
 
@@ -466,7 +473,25 @@ def load_script():
     emit({"e": "ready"})
 
 
+def unmove():
+    """What TV mode moved to the TV and is still playing (a game left running) goes back
+    to the PC's default output."""
+    if not state["moved"]:
+        return
+    try:
+        live = {i["index"] for i in json.loads(audio.pactl("-f", "json", "list", "sink-inputs") or "[]")}
+    except ValueError:
+        live = set()
+    for idx in state["moved"] & live:
+        audio.pactl("move-sink-input", str(idx), "@DEFAULT_SINK@")
+    state["moved"] = set()
+
+
 def cleanup():
+    try:
+        unmove()
+    except Exception:
+        pass
     try:
         unpin()
     except Exception:
@@ -518,11 +543,12 @@ def handle(line):
     if cmd == "output":
         state["output"] = m.get("name", "")
     elif cmd == "audio":
-        state["audio"] = {"mode": m.get("mode", "display"), "model": m.get("model", "")}
+        state["audio"] = {"mode": m.get("mode", "display"), "model": m.get("model", ""), "token": m.get("token", "")}
         route_soon()
     elif cmd == "arm":
-        if m.get("steamAppId"):
-            state["tv_apps"].add(str(m["steamAppId"]))
+        for k in ("steamAppId", "steamGameId"):
+            if m.get(k):
+                state["tv_apps"].add(str(m[k]))
         state["arm"] = m
         state["armed_until"] = time.monotonic() + float(m.get("seconds", 120))
         state["tracked"] = {}

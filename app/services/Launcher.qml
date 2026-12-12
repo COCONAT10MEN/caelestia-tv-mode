@@ -51,8 +51,12 @@ Singleton {
         if (item.source === "steam" && item.appid)
             arm.steamAppId = item.appid;
         // A non-Steam game added to Steam: no app id; whatever Steam starts for it counts.
-        else if (item.source === "steam")
+        else if (item.source === "steam") {
             arm.steamShortcut = true;
+            const gid = /rungameid\/(\d+)/.exec((item.launch ?? []).join(" "));
+            if (gid)
+                arm.steamGameId = gid[1];
+        }
         if (opts.cls)
             arm.cls = opts.cls;
         send(arm);
@@ -60,14 +64,14 @@ Singleton {
         if (opts.tracked) {
             // Keep the process as our child so its own windows can be matched by pid.
             runner.command = item.launch;
-            runner.environment = root.soundEnv;
+            runner.environment = root.launchEnv(item);
             runner.running = true;
         } else {
             // Shortcuts start in their own folder, or home (not TV mode's folder).
             Quickshell.execDetached({
                 command: item.launch,
                 workingDirectory: item.workingDirectory || Quickshell.env("HOME"),
-                environment: root.soundEnv
+                environment: root.launchEnv(item)
             });
         }
         stepAside.restart();
@@ -187,15 +191,29 @@ Singleton {
         }
     }
 
-    // The output TV mode's sound goes to ("" = the PC's default): what it starts is
-    // started there (PULSE_SINK / PIPEWIRE_NODE, the player's and music's own setting),
-    // and windows.py moves any of its streams that still start elsewhere.
+    // The output TV mode's sound goes to ("" = the PC's default). windows.py moves what
+    // TV mode started there, and back when TV mode closes. Nothing is pinned through the
+    // environment: Steam (or any launcher) started from here keeps running after TV
+    // mode, and everything it starts later would inherit it.
     property string sink: ""
-    readonly property var soundEnv: root.sink ? ({ PULSE_SINK: root.sink, PIPEWIRE_NODE: root.sink }) : ({})
+    readonly property string token: String(Date.now())
+
+    // What a launch gets: none of TV mode's own settings (scaling, Qt, the plugin), and
+    // a mark windows.py knows this session's games by. Not for a hand-off through
+    // xdg-open: that may start a launcher that outlives TV mode (Steam games are known
+    // by their Steam id instead).
+    function launchEnv(item: var): var {
+        const env = { TV_PLUGIN_DIR: null, TV_SCREEN: null, QT_SCALE_FACTOR: null, CAELESTIA_SHELL_DIR: null,
+            QML_IMPORT_PATH: null, QSG_RHI_BACKEND: null, QS_NO_RELOAD_POPUP: null, QS_DISABLE_CRASH_HANDLER: null,
+            QS_DROP_EXPENSIVE_FONTS: null, PULSE_SINK: null, PIPEWIRE_NODE: null };
+        if ((item.launch ?? [])[0] !== "xdg-open")
+            env.TV_MODE_LAUNCH = root.token;
+        return env;
+    }
 
     // TV mode's sound (and the games it starts) to the TV, or wherever Settings says.
     function sendAudio(): void {
-        root.send({ cmd: "audio", mode: TvConfig.data.audioOutput ?? "display", model: TvState.screenModel });
+        root.send({ cmd: "audio", mode: TvConfig.data.audioOutput ?? "display", model: TvState.screenModel, token: root.token });
     }
 
     Connections {
