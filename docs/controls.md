@@ -11,7 +11,7 @@ mouse's back button) to go back, and scroll to move up and down. The pointer hid
 | D-pad / left stick | Arrow keys | Move (push toward the navigation bar to get to it) |
 | A / ✕ | Enter, Space | Select |
 | B / ○ | Esc, Backspace | Back (on a tab: to the navigation bar, then Home; in the video player: back to TV mode) |
-| Y / △ | I | Details |
+| Y / △ | I | Details · Picking episodes to download: tick all / untick all (Ctrl+A too) |
 | Start / Options | O, Menu | Options |
 | LB / RB | Shift+Tab / Tab | Switch tabs (Search, Games, Home on your picture, Watch, Music) |
 | View (⧉ / Select) | Q | Your menu: volume, sound, notifications, switch user, Settings, desktop |

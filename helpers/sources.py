@@ -17,6 +17,7 @@ plugin can have both without a movie and a show, or a movie and an episode, mixi
     sources.py lookup                        {"kind", "title", "year", "seasons", "key"} on stdin
                                              -> the details TMDB / AniList / TVmaze have
     sources.py install <folder | git URL>    {"ok", "id", "error"}
+    sources.py update <id>                   {"ok", "name", "from", "to", "error"}: again from its git link
     sources.py remove <id>                   {"ok", "error"}
 
 Plugins live in ~/.local/share/caelestia-tv-mode/sources/<id>/ (source.json + whatever
@@ -25,6 +26,7 @@ code TV mode can explain (offline, timeout, auth ...). The catalog and item page
 cached: when a source can't be reached, the last copy comes back marked stale.
 """
 
+import glob
 import hashlib
 import json
 import os
@@ -105,7 +107,18 @@ def manifest(folder):
     return {"id": pid, "name": name.strip()[:40], "icon": icon,
             "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
             "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True, "rows": m.get("rows") is True,
-            "settings": choices(m.get("settings")), "filters": choices(m.get("filters")), "command": cmd, "dir": folder}, None
+            "settings": choices(m.get("settings")), "filters": choices(m.get("filters")), "command": cmd, "dir": folder,
+            "origin": origin(folder)}, None
+
+
+def origin(folder):
+    """The git link a plugin was added from ("" if from a folder): Update pulls from it."""
+    try:
+        with open(os.path.join(folder, ".origin"), encoding="utf-8") as f:
+            link = f.read().strip()
+        return link if re.match(r"^(https?|ssh|git)://|^git@", link) else ""
+    except OSError:
+        return ""
 
 
 def plugins():
@@ -529,33 +542,57 @@ def cmd_lookup():
 # ===================================================================== installing
 
 def cmd_install(src):
+    out(install(src))
+
+
+def install(src):
     os.makedirs(SOURCES, exist_ok=True)
     tmp = None
+    link = src if re.match(r"^(https?|ssh|git)://|^git@", src) else ""
     try:
-        if re.match(r"^(https?|ssh|git)://|^git@", src):
+        if link:
             tmp = tempfile.mkdtemp(prefix=".incoming-", dir=SOURCES)
             r = subprocess.run(["git", "clone", "--depth", "1", "--", src, os.path.join(tmp, "src")],
                                capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
             if r.returncode != 0:
                 why = (r.stderr.strip().splitlines() or ["git clone failed"])[-1]
-                out({"ok": False, "error": error("offline" if not online() else "failed", "The plugin", why)})
-                return
+                return {"ok": False, "error": error("offline" if not online() else "failed", "The plugin", why)}
             src = os.path.join(tmp, "src")
         src = os.path.abspath(os.path.expanduser(src))
         p, why = manifest(src)
         if not p:
-            out({"ok": False, "error": {"code": "broken", "title": "That isn't a TV mode source plugin.", "message": why}})
-            return
+            return {"ok": False, "error": {"code": "broken", "title": "That isn't a TV mode source plugin.", "message": why}}
         dest = os.path.join(SOURCES, p["id"])
         if os.path.realpath(src) != os.path.realpath(dest):
             # Over an older copy: its own files (a login it saved, say) stay.
             shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
-        out({"ok": True, "id": p["id"], "name": p["name"]})
+        if link:
+            with open(os.path.join(dest, ".origin"), "w", encoding="utf-8") as f:
+                f.write(link + "\n")
+        return {"ok": True, "id": p["id"], "name": p["name"], "version": p["version"]}
     except (OSError, subprocess.SubprocessError) as e:
-        out({"ok": False, "error": {"code": "failed", "title": "The plugin couldn't be added.", "message": str(e)[:300]}})
+        return {"ok": False, "error": {"code": "failed", "title": "The plugin couldn't be added.", "message": str(e)[:300]}}
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+def cmd_update(pid):
+    """The newest copy from the link it came from. {"ok", "name", "from", "to"}."""
+    p = find(pid)
+    if not p or not p["origin"]:
+        out({"ok": False, "error": {"code": "failed", "title": "It wasn't added from a link.", "message": ""}})
+        return
+    r = install(p["origin"])
+    if r["ok"] and r["id"] != pid:
+        r = {"ok": False, "error": {"code": "broken", "title": "The link now has a different plugin.", "message": r["id"]}}
+    if r["ok"]:
+        # TV mode's saved answers go (they may not fit the new version); the plugin's own
+        # cache ("own": a login, say) stays.
+        for f in glob.glob(os.path.join(CACHE, pid, "*.json")):
+            os.remove(f)
+        r.update({"from": p["version"], "to": r["version"]})
+    out(r)
 
 
 def cmd_remove(pid):
@@ -587,6 +624,8 @@ def main():
         cmd_lookup()
     elif cmd == "install" and len(a) == 2:
         cmd_install(a[1])
+    elif cmd == "update" and len(a) == 2:
+        cmd_update(a[1])
     elif cmd == "remove" and len(a) == 2:
         cmd_remove(a[1])
     else:

@@ -20,6 +20,11 @@ see it in the plugin's own tab.
 plugin's folder (the one with `source.json` in it). TV mode copies it to
 `~/.local/share/caelestia-tv-mode/sources/<id>/` and its tab appears in Watch.
 
+**Add one from a link:** **Add a plugin from a link**, then type or paste its git link
+(`https://github.com/someone/my-plugin`). A plugin added that way gets an **Update** row
+under it: press it to get the newest version from the same link. Its own files (a login
+it saved) stay.
+
 Only add plugins you trust. A plugin is a program that runs on your computer, as you.
 
 **Remove a plugin:** Settings → **Source plugins**, pick it and press **A** twice. Its
@@ -31,8 +36,18 @@ more as you scroll. **Search** (top right, or **/** on a keyboard) searches the 
 whole library online, not just what's loaded. A plugin that can't search says so.
 **Filter** (top right, or **X**) narrows the tab without searching: movies or TV shows,
 plus whatever the plugin offers (a language, a genre ...). **Left/right** or **A**
-changes one, the tab loads again, and the button shows how many are set. Your picks
-stay for next time.
+changes one, the tab loads again, and the button shows what's set ("Newest first ·
+English"). Your picks stay for next time.
+
+A plugin can also give its tab **rows** of its own ("Trending", "New episodes" ...),
+laid out like Home: **up/down** moves between rows, **left/right** along one. Its whole
+list is the last row, *Everything*. Set a filter and the tab goes back to the plain list.
+
+**Downloading:** on a show, **Download** asks for the whole show, a season, or the
+episodes you pick. In the episode list, **Y** (or **Ctrl+A**) ticks them all, so you can
+tick everything and untick the ones you already have. When the plugin offers more than
+one resolution, it then asks which one, with your last pick marked; movies go straight to
+that question.
 
 **Its settings:** a plugin can have settings of its own (an order, a quality, a server).
 They're under it in Settings → Source plugins; **left/right** changes one, and its tab
@@ -131,6 +146,7 @@ my-plugin/
 | `icon` | | The plugin's own picture: a `.png`, `.svg`, `.jpg` or `.webp` file in its folder (square, 64 px or bigger; `icon.png`, or a path like `art/logo.svg`). Or a [Material Symbols](https://fonts.google.com/icons) name, like `movie` or `dns`. Shown on its tab and in Settings. |
 | `version`, `description` | | Shown in Settings. |
 | `search` | | `true` if it answers `search` (below). Without it, Search on its tab says it can't. |
+| `rows` | | `true` if it answers `rows` (below): its tab then shows them like Home. |
 | `settings` | | Choices that apply to the whole plugin, shown under it in Settings (up to 8). See [Settings and options](#settings-and-options). |
 | `filters` | | Choices that narrow the plugin's tab (a language, a genre ...), in the tab's Filter menu (up to 8). See [Filters](#filters). |
 | `protocol` | | `1`, the version described here. |
@@ -150,6 +166,7 @@ episode.
 | `stream movie <id>` | Where to play a movie from: `{"url": ..., "headers": {...}, "subtitles": [...], "qualities": [...]}` |
 | `stream episode <id>` | The same for an episode (by the episode's id) |
 | `search <words> [<page>]` | What matches, movies and shows together: `{"items": [...], "next": <page> \| null}`. Each item says its `"kind"`: `"movie"` or `"show"`. Only asked if `"search": true`. |
+| `rows` | The rows for its tab: `{"rows": [{"title": "Trending", "items": [...]}, ...]}`, items like in `search` (each with its `"kind"`). Up to 12 rows of 40. Only asked if `"rows": true`, and only while no filter is set. |
 
 `<page>` is whatever you sent as `next` last time; the first page is asked for without
 one. Send `"next": null` on the last page. Twenty or so items per page works well.
@@ -243,7 +260,8 @@ and reloads the video where it was when you change it:
 ]
 ```
 
-Ask the site for each resolution yourself and only list the ones it really has. Labels
+Downloads use them too: TV mode asks which one before it downloads, and the job fetches
+that `url`. Ask the site for each resolution yourself and only list the ones it really has. Labels
 are up to 20 characters, up to 12 of them; `headers` apply to all.
 
 `url` can be a video file, an HLS (`.m3u8`) or DASH playlist, an absolute path or a
@@ -316,8 +334,9 @@ picked. Your own filters come after it. They have the same shape as settings:
 What's picked comes in `TV_OPTIONS` with `movies`, `shows` and `search` (beside your
 settings, so give them different ids), and the tab loads again whenever a filter
 changes. Narrow the list on your side, or better, ask the site for exactly that. Make the
-default the choice that filters nothing. Picks are remembered per plugin. The example
-plugin has a *Released* filter.
+default the choice that filters nothing. Picks are remembered per plugin. A sort order is
+just another filter (give it the id `sort` or `order` and it gets a sort icon). The
+example plugin has *Order* and *Released*.
 
 ### Errors
 
@@ -381,11 +400,13 @@ python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py call my
 ```
 
 To update a plugin you've added, add its folder again: the new files replace the old
-ones, and anything your program saved in its folder stays. The helper can also install
-straight from a git repository:
+ones, and anything your program saved in its folder stays. Put it in a git repository
+with `source.json` at the root and people can add it by its link and update it from
+Settings; the helper does the same:
 
 ```bash
 python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py install https://github.com/you/my-plugin.git
+python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py update my-plugin
 ```
 
 ### Making one with an AI assistant

@@ -19,6 +19,9 @@ TvPage {
     property int index: 0
     // Text being edited with the on-screen keyboard (row id), "" when none.
     property string editing: ""
+    // What adding from a link / updating a plugin said.
+    property string linkMsg: ""
+    property var updateMsg: ({})
     property string draft: ""
     property string confirm: ""
     // How adding a source went.
@@ -143,6 +146,9 @@ TvPage {
         for (const src of SourcePlugins.list)
         {
             action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.") : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
+            // Added from a link: the newest copy from there.
+            if (src.origin)
+                action("update:" + src.id, src.name + " · " + qsTr("Update"), root.updateMsg[src.id] || qsTr("From %1").arg(src.origin), "update", { update: src.id, lead: "sync" });
             // Its own settings, under it.
             for (const o of src.settings ?? [])
                 r.push({ kind: "choice", id: "plug:" + src.id + ":" + o.id, label: src.name + " · " + o.label, sub: o.sub, value: SourcePlugins.chosen(o, cfg.pluginSettings?.[src.id]?.[o.id] ?? o.default) });
@@ -150,6 +156,7 @@ TvPage {
         for (const pr of SourcePlugins.problems)
             action("problem:" + pr.dir, qsTr("Not a plugin: %1").arg(pr.dir.split("/").pop()), pr.message, "warning", { lead: "extension_off" });
         action("addSource", qsTr("Add a plugin"), root.sourceMsg || qsTr("A folder with a source.json (see the docs to make one). Only add plugins you trust: they run on this computer."), "add", { lead: "extension" });
+        action("addSourceLink", qsTr("Add a plugin from a link"), root.linkMsg || qsTr("Its git link, like https://github.com/someone/my-plugin. It can be updated from here later."), "add", { lead: "link", key: "pluginLink" });
 
         sec("music", qsTr("Music"));
         action("musicFolder", qsTr("Music folder"), (root.cfg.musicFolder ? root.cfg.musicFolder : qsTr("Your Music folder: %1").arg(Music.folder)) + " · " + (Music.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(Music.tracks.length)), "folder_open", { folderKey: "musicFolder" });
@@ -330,7 +337,11 @@ TvPage {
     }
 
     function finishEdit(save: bool): void {
-        if (save)
+        // A plugin's link isn't a setting: it's added from it.
+        if (save && root.editing === "pluginLink" && root.draft.trim()) {
+            root.linkMsg = qsTr("Adding…");
+            SourcePlugins.install(root.draft.trim(), (ok, msg) => root.linkMsg = msg);
+        } else if (save && root.editing !== "pluginLink")
             root.setKey(root.editing, root.draft.trim());
         root.editing = "";
     }
@@ -350,6 +361,14 @@ TvPage {
         case "text":
             root.draft = root.cfg[r.key] ?? "";
             keyboard.text = root.draft;
+            keyboard.row = 1;
+            keyboard.col = 0;
+            root.editing = r.key;
+            return;
+        }
+        if (r.id === "addSourceLink") {
+            root.draft = "";
+            keyboard.text = "";
             keyboard.row = 1;
             keyboard.col = 0;
             root.editing = r.key;
@@ -377,6 +396,9 @@ TvPage {
                 root.sourceMsg = qsTr("Adding…");
                 SourcePlugins.install(path, (ok, msg) => root.sourceMsg = msg);
             }, "");
+        } else if (r.update !== undefined) {
+            root.updateMsg = Object.assign({}, root.updateMsg, { [r.update]: qsTr("Updating…") });
+            SourcePlugins.update(r.update, (ok, msg) => root.updateMsg = Object.assign({}, root.updateMsg, { [r.update]: msg }));
         } else if (r.source !== undefined) {
             if (was === r.id)
                 SourcePlugins.remove(r.source, (ok, msg) => root.sourceMsg = ok ? qsTr("%1 removed").arg(r.label) : msg);

@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-2.8.5-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-2.9.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -75,9 +75,11 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
   percentage, and you pick. Plays them in its own player, subtitles and all.
 - **Online libraries, as plugins.** A [source plugin](docs/source-plugins.md) adds a site
   or a server of your own as a tab in Watch: open anything on it, play it, add it to your
-  library, search it, or download a whole show, a season or the episodes you pick. A
-  plugin can bring its own icon, settings, filters for its tab (movies or shows, a
-  language ...) and per-title choices (a language, a version).
+  library, search it, or download a whole show, a season or the episodes you pick (tick
+  all, untick the ones you have), at the resolution you pick. A plugin can bring its own
+  icon, settings, rows for its tab like Home, filters and sort orders (movies or shows, a
+  language ...) and per-title choices (a language, a version). Add one from its git link
+  and update it from Settings.
   Making one is a small program and a `source.json`; the docs walk you through it.
 - **Music with lyrics.** Your library by album and artist, synced lyrics, a mini player
   that stays with you.

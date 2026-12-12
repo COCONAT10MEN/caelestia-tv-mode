@@ -579,6 +579,18 @@ Singleton {
         });
     }
 
+    // Again from the git link it was added from; its tab loads again.
+    function update(id: string, done: var): void {
+        root.call(["update", id], j => {
+            root.refresh();
+            if (j?.ok) {
+                root.setCatalog(id, { items: [], next: {}, more: false });
+                root.reload(id);
+            }
+            done?.(!!j?.ok, j?.ok ? (j.from === j.to ? qsTr("%1 is up to date (%2)").arg(j.name).arg(j.to || "?") : qsTr("%1 updated: %2 → %3").arg(j.name).arg(j.from || "?").arg(j.to || "?")) : (j?.error ? j.error.title + (j.error.message ? " " + j.error.message : "") : qsTr("That couldn't be updated.")));
+        });
+    }
+
     // To the trash (it may hold a login of its own). What you added from it stays in
     // your library, as do the files you downloaded.
     function remove(id: string, done: var): void {
