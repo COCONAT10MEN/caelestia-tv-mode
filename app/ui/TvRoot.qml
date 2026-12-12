@@ -1074,6 +1074,7 @@ FocusScope {
             onPlay: card => root.play(card)
             onPlayFromStart: card => root.playFromStart(card)
             onSecondary: card => root.secondary(card)
+            onOpenDownload: movie => root.openPage(downloadPopup, { show: movie, morphFrom: null })
         }
     }
 

@@ -16,7 +16,7 @@ It only gets asked for the kinds its source.json lists. The full protocol is in
 docs/source-plugins.md in TV mode's repository.
 
 Settings (source.json), the tab's filters and a title's options come in TV_OPTIONS, as
-JSON: here "order" sorts the library, the "released" filter narrows lists and search,
+JSON: here the "order" filter sorts the library, "released" narrows lists and search,
 and "subtitles" picks a title's subtitles.
 """
 
@@ -49,7 +49,7 @@ def load():
 
 def summary(item):
     # The list only needs what a cover shows; seasons come with "show".
-    return {k: v for k, v in item.items() if k not in ("seasons", "url", "subtitles")}
+    return {k: v for k, v in item.items() if k not in ("seasons", "url", "subtitles", "qualities")}
 
 
 def filtered(items):
@@ -85,7 +85,10 @@ def video(v):
         fail("not_found", "No such video.")
     pick = OPTIONS.get("subtitles")
     subs = [s for s in v.get("subtitles", []) if pick in (None, s["lang"])]
-    answer({"url": v["url"], "headers": {}, "subtitles": subs, "intro": v.get("intro")})
+    # Other resolutions, each its own file (Elephants Dream has three): the player and
+    # downloads let you pick one.
+    answer({"url": v["url"], "headers": {}, "subtitles": subs, "intro": v.get("intro"),
+            "qualities": v.get("qualities", [])})
 
 
 def search(movies, shows, words, arg):
@@ -94,6 +97,16 @@ def search(movies, shows, words, arg):
             for i in filtered(items) if all(w in i["title"].lower() for w in words)]
     page = int(arg) if arg and arg.isdigit() else 0
     answer({"items": hits[page * PAGE:(page + 1) * PAGE], "next": page + 1 if (page + 1) * PAGE < len(hits) else None})
+
+
+def rows(movies, shows):
+    # The tab's rows, each item with its kind (like search).
+    every = [dict(summary(i), kind="movie") for i in movies] + [dict(summary(i), kind="show") for i in shows]
+    answer({"rows": [
+        {"title": "Newest", "items": sorted(every, key=lambda i: -i.get("year", 0))[:10]},
+        {"title": "Series", "items": [i for i in every if i["kind"] == "show"]},
+        {"title": "Films", "items": [i for i in every if i["kind"] == "movie"]},
+    ]})
 
 
 def main():
@@ -114,6 +127,8 @@ def main():
         video(next((m for m in movies if m["id"] == b), None))
     if cmd == "stream" and a == "episode":
         video(next((e for s in shows for se in s.get("seasons", []) for e in se["episodes"] if e["id"] == b), None))
+    if cmd == "rows":
+        rows(movies, shows)
     if cmd == "search":
         search(movies, shows, a, b)
     fail("failed", f"Unknown command: {' '.join(sys.argv[1:])}")

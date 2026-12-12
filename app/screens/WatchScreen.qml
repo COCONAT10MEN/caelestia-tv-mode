@@ -51,8 +51,40 @@ Item {
         const _ = TvConfig.data.pluginFilters;
         return root.plugin ? SourcePlugins.filtersOn(root.plugin) : 0;
     }
+    readonly property string filterSummary: {
+        const _ = TvConfig.data.pluginFilters;
+        return root.plugin ? SourcePlugins.filterSummary(root.plugin) : "";
+    }
     readonly property bool hasAction: !root.plugin || root.filterRows.length > 0
-    readonly property var menu: root.plugin ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.plugin, r))?.label ?? "", stepper: true })) : [
+
+    // A source with rows of its own ("Trending" ...), while no filter is set: they stack
+    // under the details like Home, its whole list as the last row ("Everything").
+    readonly property var rowsData: {
+        const _ = SourcePlugins.rows;
+        return root.plugin ? (SourcePlugins.rows[root.plugin] ?? null) : null;
+    }
+    readonly property bool rowsMode: root.plugin !== "" && root.filtersOn === 0 && (root.rowsData?.rows?.length ?? 0) > 0
+    readonly property var rowList: {
+        const _ = History.items;
+        if (!root.rowsMode)
+            return [];
+        return root.rowsData.rows.map(r => ({ title: r.title, cards: r.items.map(e => Media.card(Media.find(e.id) ?? e)) })).concat(root.cards.length ? [{ title: qsTr("Everything"), cards: root.cards, all: true }] : []);
+    }
+    property int rowAt: 0
+    // The column each row was left at.
+    property var colAt: ({})
+    function col(r: int): int {
+        return Math.min(root.colAt[r] ?? 0, Math.max(0, (root.rowList[r]?.cards.length ?? 1) - 1));
+    }
+    function setCol(r: int, c: int): void {
+        const m = Object.assign({}, root.colAt);
+        m[r] = c;
+        root.colAt = m;
+        // Near the end of everything loaded: the next page.
+        if (root.rowList[r]?.all && c >= root.rowList[r].cards.length - 12 && root.catalog?.more)
+            SourcePlugins.loadCatalog(root.plugin, true);
+    }
+    readonly property var menu: root.plugin ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : r.id === "sort" || r.id === "order" ? "sort" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.plugin, r))?.label ?? "", stepper: true })) : [
         { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
         { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") }
     ]
@@ -76,7 +108,7 @@ Item {
     // the bar have the focus; the first one if none was, or it's gone.
     property int lastIndex: 0
     readonly property int shownIndex: cards.length ? Math.min(index >= 0 ? index : lastIndex, cards.length - 1) : -1
-    readonly property var focused: shownIndex >= 0 ? cards[shownIndex] : null
+    readonly property var focused: root.rowsMode ? (root.rowList[root.rowAt]?.cards[root.col(root.rowAt)] ?? null) : shownIndex >= 0 ? cards[shownIndex] : null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
     // Only a poster to show (no wide picture): blurred and dimmed, like album covers.
     readonly property bool softBackdrop: !!focused && !focused.hero && !!focused.cover
@@ -136,9 +168,13 @@ Item {
     onFilterChanged: {
         grid.contentY = -grid.topMargin;
         root.index = root.inTop || !root.cards.length ? -1 : 0;
+        root.rowAt = 0;
+        root.colAt = ({});
         // (From filter itself: `plugin` may not have caught up yet in here.)
-        if (root.filter.startsWith("src:"))
+        if (root.filter.startsWith("src:")) {
             SourcePlugins.loadCatalog(root.filter.slice(4), false);
+            SourcePlugins.loadRows(root.filter.slice(4));
+        }
     }
     // A source taken away while its tab was open.
     onSourceTabsChanged: if (root.plugin && !SourcePlugins.source(root.plugin)) root.filter = "all"
@@ -173,7 +209,8 @@ Item {
 
     // "home": the details on top, one row of covers along the bottom. "grid": a grid of
     // covers beside the details (on the side picked in Settings).
-    readonly property bool home: TvConfig.data.watchLayout === "home"
+    // (A source's rows always look like Home.)
+    readonly property bool home: TvConfig.data.watchLayout === "home" || root.rowsMode
     readonly property bool detailsLeft: TvConfig.data.detailsSide === "left"
     // Where the covers (and the row of kinds above them) go.
     readonly property real coversX: root.home || !root.detailsLeft ? 96 : 1920 - 96 - 1080
@@ -253,6 +290,34 @@ Item {
                 return false;
             }
             return false;
+        }
+        if (root.rowsMode) {
+            const n = root.rowList[root.rowAt]?.cards.length ?? 0;
+            const c = root.col(root.rowAt);
+            switch (a) {
+            case "up":
+                if (root.rowAt > 0) {
+                    root.rowAt--;
+                } else {
+                    root.topFocus = root.filter;
+                    root.index = -1;
+                    root.inTop = true;
+                }
+                return true;
+            case "down":
+                if (root.rowAt >= root.rowList.length - 1)
+                    return false;
+                root.rowAt++;
+                return true;
+            case "left":
+            case "right": {
+                const to = Math.max(0, Math.min(n - 1, c + (a === "left" ? -1 : 1)));
+                if (to === c)
+                    return false;
+                root.setCol(root.rowAt, to);
+                return true;
+            }
+            }
         }
         switch (a) {
         case "up":
@@ -452,9 +517,12 @@ Item {
                     color: newBtn.ink
                 }
 
+                // On a source's tab: what the filters are set to, once any is.
                 TText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: !root.plugin ? qsTr("New") : root.filtersOn ? qsTr("Filter · %1").arg(root.filtersOn) : qsTr("Filter")
+                    width: Math.min(implicitWidth, 420)
+                    elide: Text.ElideRight
+                    text: !root.plugin ? qsTr("New") : root.filterSummary || qsTr("Filter")
                     font.pixelSize: 19
                     font.weight: 600
                     color: newBtn.ink
@@ -611,6 +679,7 @@ Item {
     CoverGrid {
         id: grid
 
+        visible: !root.rowsMode
         x: root.coversX - pad
         y: root.home ? 1080 - Math.max(96, TvState.bottomInset) - rowHeight - topMargin : 244
         width: root.home ? 1920 - x : root.coversW + 2 * pad + 28
@@ -650,11 +719,71 @@ Item {
         }
     }
 
+    // A source's own rows, the focused one where Home has its row.
+    ListView {
+        id: rowsView
+
+        readonly property real lift: TvState.bottomInset > 0 ? 44 : 0
+
+        y: 648 - lift
+        width: parent.width
+        height: 1080 - y
+        visible: root.rowsMode
+        interactive: false
+        spacing: 12
+        model: root.rowList
+        currentIndex: root.rowAt
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: 1
+        highlightMoveDuration: 420
+        highlightMoveVelocity: -1
+        opacity: root.menuOpen ? 0.35 : 1
+
+        delegate: TileRow {
+            id: tr
+
+            required property var modelData
+            required property int index
+
+            width: rowsView.width
+            title: modelData.title
+            items: modelData.cards
+            size: TvConfig.data.homeCovers === "landscape" ? "landscape" : "cover"
+            mixed: TvConfig.data.homeCovers === "mixed"
+            current: root.col(index)
+            active: root.active && root.rowAt === index && root.index >= 0 && !root.menuOpen
+            // The row last in has its tile framed while the focus is elsewhere.
+            held: root.rowAt === index && (TvState.zone !== "content" || root.index < 0 || root.menuOpen)
+            pixelScale: root.pixelScale
+            // One row at a time (the next would run under the bar); beside its title,
+            // which one comes next.
+            subtitle: root.rowList.length < 2 ? "" : index < root.rowList.length - 1 ? qsTr("%1 of %2 · next: %3").arg(index + 1).arg(root.rowList.length).arg(root.rowList[index + 1].title) : qsTr("%1 of %2").arg(index + 1).arg(root.rowList.length)
+            opacity: index === root.rowAt ? 1 : 0
+            onActivated: i => {
+                root.setCol(index, i);
+                root.activate(modelData.cards[i]);
+            }
+            onFocusRequested: i => {
+                root.rowAt = index;
+                root.setCol(index, i);
+                root.index = 0;
+                TvState.zone = "content";
+            }
+
+            Behavior on opacity {
+                Anim {
+                    type: Anim.DefaultEffects
+                }
+            }
+        }
+    }
+
     // Home-like: the focused one's details above the row.
     Hero {
         x: 96
         // Its buttons end well above the row (a focused cover grows up toward them).
-        y: Math.min(240, grid.y - 28 - height)
+        y: Math.min(240, (root.rowsMode ? rowsView.y : grid.y) - 28 - height)
         width: 1000
         visible: root.home
         opacity: root.focused !== null && !root.menuOpen ? 1 : 0

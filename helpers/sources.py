@@ -7,6 +7,7 @@ shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plu
     sources.py call <id> movie|show <id>             {"ok", "data": <item>, "error", "stale"}
     sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro", "qualities"}, "error"}
     sources.py call <id> search <query> [<page>]     {"ok", "data": {"items", "next"}, "error"}
+    sources.py call <id> rows                        {"ok", "data": {"rows": [{"title", "items"}]}, "error", "stale"}
     sources.py call <id> --options <json> ...        the same, with the plugin's settings and the
                                                      title's options (TV_OPTIONS for the plugin)
 
@@ -43,7 +44,7 @@ DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.lo
 SOURCES = os.path.join(DATA, "sources")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "caelestia-tv-mode", "sources")
 UA = "caelestia-tv-mode/2.7"
-TIMEOUT = {"movies": 40, "shows": 40, "movie": 40, "show": 40, "search": 40, "stream": 60}
+TIMEOUT = {"movies": 40, "shows": 40, "movie": 40, "show": 40, "search": 40, "rows": 40, "stream": 60}
 # What each command needs the plugin to have ("stream" depends on what's streamed).
 NEEDS = {"movies": "movie", "movie": "movie", "shows": "show", "show": "show"}
 IMAGES = (".png", ".svg", ".jpg", ".jpeg", ".webp")
@@ -103,7 +104,7 @@ def manifest(folder):
         icon = path if path.startswith(os.path.realpath(folder) + os.sep) and os.path.isfile(path) else "live_tv"
     return {"id": pid, "name": name.strip()[:40], "icon": icon,
             "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
-            "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True,
+            "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True, "rows": m.get("rows") is True,
             "settings": choices(m.get("settings")), "filters": choices(m.get("filters")), "command": cmd, "dir": folder}, None
 
 
@@ -225,6 +226,19 @@ def clean(cmd, data, kinds=("movie", "show")):
                  for x in data["items"])
         return {"items": [i for i in found if i and i["kind"] in kinds],
                 "next": ident(nxt) if nxt not in (None, "", False) else ""}
+    if cmd == "rows":
+        # Rows for its tab ("Trending", "New episodes" ...): each item says its kind.
+        if not isinstance(data.get("rows"), list):
+            return None
+        rows = []
+        for r in data["rows"][:12]:
+            if not isinstance(r, dict) or not text(r.get("title"), 60) or not isinstance(r.get("items"), list):
+                continue
+            found = (clean_item(x, False, x.get("kind") if isinstance(x, dict) else "") for x in r["items"][:40])
+            items = [i for i in found if i and i["kind"] in kinds]
+            if items:
+                rows.append({"title": text(r.get("title"), 60), "items": items})
+        return {"rows": rows}
     if cmd in ("movie", "show"):
         return clean_item(data, True, cmd)
     if cmd == "stream":
@@ -306,6 +320,8 @@ def usable(p, args):
         return "stream needs movie or episode, then an id."
     if args[0] in ("movie", "show") and len(args) != 2:
         return f"{args[0]} needs an id."
+    if args[0] == "rows":
+        return "" if p["rows"] and len(args) == 1 else "It has no rows."
     if args[0] == "search":
         return "It can't search." if not p["search"] else "" if len(args) in (2, 3) and args[1].strip() else "search needs what to look for."
     need = "movie" if args[0] == "stream" and args[1] == "movie" else "show" if args[0] == "stream" else NEEDS[args[0]]
@@ -391,7 +407,7 @@ def remux(url, dest, headers, report):
 
 
 def cmd_download():
-    """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file", "options"}]}
+    """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file", "options", "quality"}]}
     (file: where to put it, without
     an extension). Out, per job: {"e": "progress", "key", "progress": 0..1 | -1},
     {"e": "done", "key", "path", "subs": [{"path", "lang"}]} or {"e": "error", "key",
@@ -417,7 +433,8 @@ def cmd_download():
         if err:
             out({"e": "error", "key": key, "error": err})
             continue
-        url = s["url"]
+        # The resolution picked for it, if the source still offers it.
+        url = next((q["url"] for q in s.get("qualities") or [] if q["label"] == job.get("quality")), s["url"])
         if url.startswith("file://"):
             url = urllib.parse.unquote(url[7:])
         ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()

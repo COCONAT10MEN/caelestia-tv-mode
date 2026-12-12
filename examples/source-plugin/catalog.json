@@ -57,7 +57,21 @@
       ],
       "cover": "https://upload.wikimedia.org/wikipedia/commons/0/0c/ElephantsDreamPoster.jpg",
       "runtime": 654,
-      "url": "https://download.blender.org/ED/ED_1024.avi"
+      "url": "https://download.blender.org/ED/ED_1024.avi",
+      "qualities": [
+        {
+          "label": "Large (1024)",
+          "url": "https://download.blender.org/ED/elephantsdream-1024-h264-st-aac.mov"
+        },
+        {
+          "label": "Medium (720)",
+          "url": "https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov"
+        },
+        {
+          "label": "Small (480)",
+          "url": "https://download.blender.org/ED/elephantsdream-480-h264-st-aac.mov"
+        }
+      ]
     }
   ],
   "shows": [

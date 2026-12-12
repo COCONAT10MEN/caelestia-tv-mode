@@ -143,6 +143,11 @@ Singleton {
         return root.filterRows(plugin).filter(r => root.filterValue(plugin, r) !== r.default).length;
     }
 
+    // What they're set to, for the Filter button ("Movies · Japanese").
+    function filterSummary(plugin: string): string {
+        return root.filterRows(plugin).filter(r => root.filterValue(plugin, r) !== r.default).map(r => r.choices.find(c => c.id === root.filterValue(plugin, r))?.label ?? "").join(" · ");
+    }
+
     // One step through a filter's choices; the tab loads again with it.
     function stepFilter(plugin: string, key: string, d: int): void {
         const r = root.filterRows(plugin).find(x => x.id === key);
@@ -285,7 +290,33 @@ Singleton {
         }
     }
 
+    // A plugin's own rows for its tab ("rows": true): { "<plugin>": { rows: [{ title,
+    // items: [entry] }], loading, error } }. Asked once, again with reload().
+    property var rows: ({})
+
+    function loadRows(id: string): void {
+        if (!root.source(id)?.rows || root.rows[id]?.loading || (root.rows[id] && !root.rows[id].fresh))
+            return;
+        const set = f => {
+            const r = Object.assign({}, root.rows);
+            r[id] = Object.assign({ rows: [], loading: false, error: null }, r[id] ?? {}, f);
+            root.rows = r;
+        };
+        set({ loading: true, fresh: false });
+        root.call(root.args(id, "", ["rows"]), j => set({
+                loading: false,
+                error: j?.ok ? null : (j?.error ?? null),
+                rows: (j?.data?.rows ?? []).map(r => ({ title: r.title, items: r.items.map(it => root.toEntry(id, it.kind, it, false)) }))
+            }));
+    }
+
     function reload(id: string): void {
+        if (root.rows[id]) {
+            const r = Object.assign({}, root.rows);
+            r[id] = Object.assign({}, r[id], { fresh: true });
+            root.rows = r;
+            root.loadRows(id);
+        }
         root.setCatalog(id, { fresh: true, error: null });
         root.loadCatalog(id, false);
     }
@@ -424,8 +455,10 @@ Singleton {
     }
 
     // Episodes (or the movie itself, with no list) to download. The show or movie joins
-    // your library first: that's where the files go.
-    function download(entry: var, episodes: var): void {
+    // your library first: that's where the files go. quality: one of the labels the
+    // source's stream offers ("" its own pick); left out, the last one picked for it.
+    function download(entry: var, episodes: var, quality: var): void {
+        const q = typeof quality === "string" ? quality : String(PlayerPrefs.all()["dl:" + entry.plugin] ?? "");
         root.add(entry, ok => {
             const m = ok ? Media.find(entry.id) : null;
             if (!m)
@@ -433,7 +466,7 @@ Singleton {
             const base = root.downloadsDir + "/" + root.fileName(root.name(m.plugin)) + "/" + root.fileName(m.title + (m.year ? " (" + m.year + ")" : ""));
             const wanted = m.kind === "movie" ? [m] : Media.episodes(m).filter(e => (episodes ?? []).some(x => x.id === e.id));
             const jobs = wanted.filter(v => !v.path && !root.downloads[v.id]).map(v => ({
-                        key: v.id, show: m.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote, options: root.optionsFor(m.plugin, m.id),
+                        key: v.id, show: m.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote, options: root.optionsFor(m.plugin, m.id), quality: q,
                         file: m.kind === "movie" ? base + "/" + root.fileName(m.title) : base + "/" + qsTr("Season %1").arg(v.season) + "/" + root.fileName(m.title + " - S" + String(v.season).padStart(2, "0") + "E" + String(v.number).padStart(2, "0") + (v.title ? " - " + v.title : ""))
                     }));
             if (!jobs.length)
@@ -506,7 +539,7 @@ Singleton {
         command: root.helper.concat(["download"])
         stdinEnabled: true
         onStarted: {
-            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file, options: j.options })) }) + "\n");
+            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file, options: j.options, quality: j.quality })) }) + "\n");
             stdinEnabled = false;
         }
         stdout: SplitParser {

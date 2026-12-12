@@ -9,11 +9,16 @@
     "show"
   ],
   "search": true,
-  "settings": [
+  "rows": true,
+  "protocol": 1,
+  "command": [
+    "python3",
+    "source.py"
+  ],
+  "filters": [
     {
       "id": "order",
       "label": "Order",
-      "sub": "How the library is sorted",
       "choices": [
         {
           "id": "az",
@@ -25,14 +30,7 @@
         }
       ],
       "default": "az"
-    }
-  ],
-  "protocol": 1,
-  "command": [
-    "python3",
-    "source.py"
-  ],
-  "filters": [
+    },
     {
       "id": "released",
       "label": "Released",

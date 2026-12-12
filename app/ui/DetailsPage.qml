@@ -29,6 +29,8 @@ TvPage {
     signal playFromStart(var card)
     signal secondary(var card)
     signal edit(var card)
+    // A movie from an online source: which resolution (DownloadPopup).
+    signal openDownload(var movie)
 
     readonly property bool isMedia: card?.type === "media"
     // The movie (as in your library when it's there).
@@ -174,7 +176,7 @@ TvPage {
         } else if (id === "addLib")
             SourcePlugins.add(root.fetched ?? root.movie, null);
         else if (id === "download")
-            SourcePlugins.download(root.movie, null);
+            root.openDownload(root.movie);
         else if (id === "stop")
             SourcePlugins.cancel(root.movie.id);
         else if (id === "secondary")

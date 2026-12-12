@@ -2,15 +2,26 @@ import QtQuick
 import qs.services
 import qs.components
 
-// Download on a show from an online source: the whole show, one season, or episodes
-// you tick. What's already downloaded (or on its way) is left out.
+// Download from an online source: on a show the whole show, one season, or episodes you
+// tick (Y or Ctrl+A ticks them all); then, if the source has more than one, which
+// resolution. A movie only asks that. What's already downloaded is left out.
 TvPage {
     id: root
 
     readonly property bool overlay: true
     property var show: null
-    // "what" | "season" | "episodes"
-    property string step: "what"
+    readonly property bool movie: show?.kind === "movie"
+    // "what" | "season" | "episodes" | "res"
+    property string step: movie ? "res" : "what"
+    // The step "res" goes back to, and what it downloads (episodes; null for the movie).
+    property string before: "what"
+    property var pending: null
+    // What the source's stream offers ([{ label, url }]); null while it's asked.
+    property var qualities: null
+    readonly property string lastRes: {
+        const _ = PlayerPrefs.data;
+        return String(PlayerPrefs.all()["dl:" + (root.show?.plugin ?? "")] ?? "");
+    }
     property int index: 0
     // Ticked episode ids.
     property var picked: ({})
@@ -24,6 +35,25 @@ TvPage {
         return root.all.filter(e => e.season === s.number);
     }
     readonly property int pickedCount: Object.keys(root.picked).length
+    readonly property var pickable: root.notYet(root.all)
+    readonly property bool allPicked: root.pickable.length > 0 && root.pickable.every(e => root.picked[e.id])
+
+    // Everything not downloaded yet, or nothing if that's already so.
+    function toggleAll(): void {
+        const p = {};
+        if (!root.allPicked)
+            for (const e of root.pickable)
+                p[e.id] = true;
+        root.picked = p;
+    }
+
+    function key(event: var): bool {
+        if (root.step === "episodes" && event.key === Qt.Key_A && (event.modifiers & Qt.ControlModifier)) {
+            root.toggleAll();
+            return true;
+        }
+        return false;
+    }
 
     readonly property var rows: {
         if (root.step === "what") {
@@ -40,10 +70,16 @@ TvPage {
                 const n = root.notYet(eps).length;
                 return { id: "s" + s.number, season: s, icon: n ? "folder" : "download_done", label: s.name || qsTr("Season %1").arg(s.number), sub: n ? (n === eps.length ? (n === 1 ? qsTr("1 episode") : qsTr("%1 episodes").arg(n)) : qsTr("%1 of %2 left to download").arg(n).arg(eps.length)) : qsTr("All downloaded"), off: !n };
             });
-        return root.all.map(e => {
+        if (root.step === "res") {
+            if (root.qualities === null)
+                return [{ id: "wait", icon: "hourglass_empty", label: qsTr("Checking which resolutions there are…"), sub: "", off: true }];
+            return [""].concat(root.qualities.map(q => q.label)).map(l => ({ id: "q:" + l, icon: "high_quality", label: l || qsTr("Auto"), sub: l === root.lastRes ? qsTr("Last time") : l ? "" : qsTr("The source picks") }));
+        }
+        const some = root.pickedCount > 0 && !root.allPicked;
+        return [{ id: "allEps", icon: root.allPicked ? "check_box" : some ? "indeterminate_check_box" : "check_box_outline_blank", label: root.allPicked ? qsTr("Untick all") : qsTr("Tick all"), sub: root.pickable.length === 1 ? qsTr("1 not downloaded") : qsTr("%1 not downloaded").arg(root.pickable.length), off: !root.pickable.length }].concat(root.all.map(e => {
             const d = SourcePlugins.downloads[e.id];
             return { id: e.id, ep: e, icon: e.path ? "download_done" : d ? "downloading" : root.picked[e.id] ? "check_box" : "check_box_outline_blank", label: Media.epLabel(e) + (e.title ? "  " + e.title : ""), sub: e.path ? qsTr("Downloaded") : d ? qsTr("Downloading") : "", off: !!(e.path || d) };
-        });
+        }));
     }
 
     scrim: "none"
@@ -52,7 +88,25 @@ TvPage {
     outDuration: 240
     hints: []
 
-    Component.onCompleted: root.shown = 1
+    Component.onCompleted: {
+        root.shown = 1;
+        // Ask the source once what it offers, from the movie or the first episode to get.
+        const first = root.movie ? root.show : root.notYet(root.all)[0];
+        if (!first?.remote) {
+            root.qualities = [];
+            return;
+        }
+        SourcePlugins.stream(root.show.plugin, root.movie ? "movie" : "episode", first.remote, s => root.qualities = s?.qualities ?? [], first.id);
+    }
+    // Nothing to choose from: straight on with what was picked.
+    onQualitiesChanged: {
+        if (root.step !== "res" || !root.qualities)
+            return;
+        if (!root.qualities.length)
+            root.start("");
+        else
+            root.index = Math.max(0, root.rows.findIndex(r => r.id === "q:" + root.lastRes));
+    }
     onLeave: shown = 0
 
     Behavior on shown {
@@ -64,14 +118,29 @@ TvPage {
     }
 
     function go(step: string): void {
+        if (step === "res")
+            root.before = root.step;
         root.step = step;
-        root.index = 0;
+        root.index = step === "res" && root.qualities ? Math.max(0, root.rows.findIndex(r => r.id === "q:" + root.lastRes)) : 0;
         list.positionViewAtBeginning();
     }
 
+    // What to download: then its resolution, if there's a choice.
     function get(list: var): void {
-        if (list.length)
-            SourcePlugins.download(root.show, list);
+        if (!list.length)
+            return root.closed();
+        root.pending = list;
+        if (root.qualities && !root.qualities.length)
+            root.start("");
+        else
+            root.go("res");
+    }
+
+    function start(q: string): void {
+        if (root.movie || root.pending?.length) {
+            PlayerPrefs.setAll({ ["dl:" + root.show.plugin]: q });
+            SourcePlugins.download(root.show, root.movie ? null : root.pending, q);
+        }
         root.closed();
     }
 
@@ -79,7 +148,11 @@ TvPage {
         const r = root.rows[i];
         if (!r || r.off)
             return;
-        if (r.id === "all")
+        if (r.id.startsWith("q:"))
+            root.start(r.id.slice(2));
+        else if (r.id === "allEps")
+            root.toggleAll();
+        else if (r.id === "all")
             root.get(root.notYet(root.all));
         else if (r.id === "season" || r.id === "episodes")
             root.go(r.id);
@@ -110,11 +183,15 @@ TvPage {
             if (root.step === "episodes" && root.pickedCount)
                 root.get(root.all.filter(e => root.picked[e.id]));
             return true;
+        case "details":
+            if (root.step === "episodes")
+                root.toggleAll();
+            return true;
         case "back":
-            if (root.step === "what")
+            if (root.step === "what" || root.movie)
                 root.closed();
             else
-                root.go("what");
+                root.go(root.step === "res" ? root.before : "what");
             return true;
         case "left":
         case "right":
@@ -157,7 +234,7 @@ TvPage {
             TText {
                 width: parent.width
                 elide: Text.ElideRight
-                text: root.step === "season" ? qsTr("Which season?") : root.step === "episodes" ? (root.pickedCount ? qsTr("%1 picked").arg(root.pickedCount) : qsTr("Which episodes?")) : qsTr("Download %1").arg(root.show?.title ?? "")
+                text: root.step === "res" ? qsTr("Which resolution?") : root.step === "season" ? qsTr("Which season?") : root.step === "episodes" ? (root.pickedCount ? qsTr("%1 picked").arg(root.pickedCount) : qsTr("Which episodes?")) : qsTr("Download %1").arg(root.show?.title ?? "")
                 font.pixelSize: 34
                 font.weight: 700
             }
@@ -243,7 +320,7 @@ TvPage {
             Hints {
                 anchors.right: parent.right
                 showHome: false
-                hints: (root.step === "episodes" ? [{ button: "accept", label: qsTr("Tick") }].concat(root.pickedCount ? [{ button: "x", label: qsTr("Download %1").arg(root.pickedCount) }] : []) : [{ button: "accept", label: qsTr("Choose") }]).concat([{ button: "back", label: root.step === "what" ? qsTr("Cancel") : qsTr("Back") }])
+                hints: (root.step === "episodes" ? [{ button: "accept", label: qsTr("Tick") }, { button: "details", label: root.allPicked ? qsTr("Untick all") : qsTr("Tick all") }].concat(root.pickedCount ? [{ button: "x", label: qsTr("Download %1").arg(root.pickedCount) }] : []) : [{ button: "accept", label: qsTr("Choose") }]).concat([{ button: "back", label: root.step === "what" || root.movie ? qsTr("Cancel") : qsTr("Back") }])
             }
         }
     }
