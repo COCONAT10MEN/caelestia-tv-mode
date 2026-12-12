@@ -11,6 +11,8 @@ Item {
 
     property string title
     property string cover
+    // A poster in a wide tile (nothing wide to show): whole, over a blurred copy of itself.
+    property bool fit: false
     // An app's icon, drawn in the middle (pinned apps on Home).
     property string icon
     property string badge
@@ -98,11 +100,27 @@ Item {
         }
 
         Image {
+            anchors.fill: parent
+            visible: root.fit && coverImg.status === Image.Ready
+            source: root.fit ? coverImg.source : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 160
+            layer.enabled: visible
+            layer.effect: MultiEffect {
+                blurEnabled: true
+                blur: 1
+                blurMax: 48
+                brightness: -0.25
+            }
+        }
+
+        Image {
             id: coverImg
 
             anchors.fill: parent
             source: root.cover ? (root.cover.startsWith("/") ? "file://" + root.cover : root.cover) : ""
-            fillMode: Image.PreserveAspectCrop
+            fillMode: root.fit ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             asynchronous: true
             smooth: true
             mipmap: true

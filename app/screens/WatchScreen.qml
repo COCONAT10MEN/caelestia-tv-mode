@@ -21,6 +21,7 @@ Item {
     signal openEdit(var card)
     signal openImport(string kind)
     signal openReview
+    signal search
 
     // all | show | movie | continue | "src:<source id>"
     property string filter: "all"
@@ -40,7 +41,7 @@ Item {
     // One tab per online source.
     readonly property var sourceTabs: SourcePlugins.list.map(s => ({ id: "src:" + s.id, plugin: s.id, icon: s.icon, label: s.name, count: 0 }))
     readonly property var tabs: filters.concat(sourceTabs)
-    readonly property var topRow: tabs.map(f => f.id).concat(Media.review.length ? ["review"] : []).concat(["new"])
+    readonly property var topRow: tabs.map(f => f.id).concat(["search"]).concat(Media.review.length ? ["review"] : []).concat(["new"])
     readonly property var menu: [
         { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
         { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") }
@@ -63,6 +64,8 @@ Item {
     }
     readonly property var focused: index >= 0 && index < cards.length ? cards[index] : null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
+    // Only a poster to show (no wide picture): blurred and dimmed, like album covers.
+    readonly property bool softBackdrop: !!focused && !focused.hero && !!focused.cover
 
     readonly property var notice: {
         if (SourcePlugins.lastError)
@@ -205,6 +208,8 @@ Item {
                 if (root.topFocus === "new") {
                     root.menuIndex = 0;
                     root.menuOpen = true;
+                } else if (root.topFocus === "search") {
+                    root.search();
                 } else if (root.topFocus === "review") {
                     root.openReview();
                 } else if (root.plugin && root.catalog?.error) {
@@ -295,10 +300,10 @@ Item {
                     anchors.centerIn: parent
                     spacing: 10
 
-                    Symbol {
+                    Glyph {
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: text !== ""
-                        text: chip.modelData.icon ?? ""
+                        visible: icon !== ""
+                        icon: chip.modelData.icon ?? ""
                         size: 23
                         fill: chip.chosen ? 1 : 0
                         color: chip.chosen ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
@@ -468,6 +473,49 @@ Item {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.openReview()
+            }
+        }
+
+        // Search: this tab's things (on a plugin's tab, its library online).
+        Rectangle {
+            width: searchRow.implicitWidth + 40
+            height: 54
+            radius: 27
+            color: Qt.alpha(Colours.palette.m3onSurface, searchArea.containsMouse ? 0.14 : 0.08)
+
+            FocusRing {
+                anchors.fill: parent
+                radius: height / 2
+                shown: root.topActive && root.topFocus === "search"
+            }
+
+            Row {
+                id: searchRow
+
+                anchors.centerIn: parent
+                spacing: 8
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "search"
+                    size: 24
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Search")
+                    font.pixelSize: 18
+                    font.weight: 600
+                }
+            }
+
+            MouseArea {
+                id: searchArea
+
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.search()
             }
         }
 

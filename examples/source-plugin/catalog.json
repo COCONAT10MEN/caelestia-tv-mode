@@ -11,7 +11,29 @@
       ],
       "cover": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg",
       "runtime": 888,
-      "url": "https://download.blender.org/demo/movies/Sintel.2010.1080p.mkv"
+      "url": "https://download.blender.org/demo/movies/Sintel.2010.1080p.mkv",
+      "subtitles": [
+        {
+          "url": "https://durian.blender.org/wp-content/content/subtitles/sintel_en.srt",
+          "lang": "en"
+        },
+        {
+          "url": "https://durian.blender.org/wp-content/content/subtitles/sintel_de.srt",
+          "lang": "de"
+        },
+        {
+          "url": "https://durian.blender.org/wp-content/content/subtitles/sintel_fr.srt",
+          "lang": "fr"
+        },
+        {
+          "url": "https://durian.blender.org/wp-content/content/subtitles/sintel_es.srt",
+          "lang": "es"
+        }
+      ],
+      "intro": {
+        "start": 0,
+        "end": 30
+      }
     },
     {
       "id": "tears-of-steel",

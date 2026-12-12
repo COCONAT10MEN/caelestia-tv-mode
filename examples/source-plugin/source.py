@@ -10,9 +10,13 @@ commands and their own ids (a movie and a show may both be "1"). TV mode runs:
     python3 source.py show <id>            -> one show, with its seasons and episodes
     python3 source.py stream movie <id>    -> {"url": ..., "headers": {}, "subtitles": []}
     python3 source.py stream episode <id>  -> the same, for an episode
+    python3 source.py search <words> [<page>] -> {"items": [movie or show, each with its "kind"], "next": ...}
 and reads one JSON object from stdout. Errors: {"error": {"code": ..., "message": ...}}.
 It only gets asked for the kinds its source.json lists. The full protocol is in
 docs/source-plugins.md in TV mode's repository.
+
+Settings (source.json) and a title's options come in TV_OPTIONS, as JSON: here "order"
+sorts the library and "subtitles" picks a title's subtitles.
 """
 
 import json
@@ -21,6 +25,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = 20
+OPTIONS = json.loads(os.environ.get("TV_OPTIONS") or "{}")
 
 
 def answer(obj):
@@ -47,15 +52,37 @@ def summary(item):
 
 
 def page_of(items, arg):
+    if OPTIONS.get("order") == "new":
+        items = sorted(items, key=lambda i: -i.get("year", 0))
     page = int(arg) if arg and arg.isdigit() else 0
     chunk = items[page * PAGE:(page + 1) * PAGE]
     answer({"items": [summary(i) for i in chunk], "next": page + 1 if (page + 1) * PAGE < len(items) else None})
 
 
+def full(item):
+    # A title's own options: TV mode shows them on its page and sends the choice back.
+    langs = sorted({s["lang"] for v in [item] + [e for se in item.get("seasons", []) for e in se["episodes"]]
+                    for s in v.get("subtitles", [])})
+    options = [{"id": "subtitles", "label": "Subtitles",
+                "choices": [{"id": "off", "label": "Off"}] + [{"id": l, "label": l.upper()} for l in langs],
+                "default": "en" if "en" in langs else langs[0]}] if langs else []
+    return dict({k: v for k, v in item.items() if k not in ("url", "subtitles")}, options=options)
+
+
 def video(v):
     if not v or not v.get("url"):
         fail("not_found", "No such video.")
-    answer({"url": v["url"], "headers": {}, "subtitles": v.get("subtitles", [])})
+    pick = OPTIONS.get("subtitles")
+    subs = [s for s in v.get("subtitles", []) if pick in (None, s["lang"])]
+    answer({"url": v["url"], "headers": {}, "subtitles": subs, "intro": v.get("intro")})
+
+
+def search(movies, shows, words, arg):
+    words = words.lower().split()
+    hits = [dict(summary(i), kind=kind) for kind, items in (("movie", movies), ("show", shows))
+            for i in items if all(w in i["title"].lower() for w in words)]
+    page = int(arg) if arg and arg.isdigit() else 0
+    answer({"items": hits[page * PAGE:(page + 1) * PAGE], "next": page + 1 if (page + 1) * PAGE < len(hits) else None})
 
 
 def main():
@@ -68,14 +95,16 @@ def main():
         page_of(shows, a)
     if cmd == "movie":
         found = next((m for m in movies if m["id"] == a), None)
-        answer({k: v for k, v in found.items() if k != "url"}) if found else fail("not_found", "No such movie.")
+        answer(full(found)) if found else fail("not_found", "No such movie.")
     if cmd == "show":
         found = next((s for s in shows if s["id"] == a), None)
-        answer(found) if found else fail("not_found", "No such show.")
+        answer(full(found)) if found else fail("not_found", "No such show.")
     if cmd == "stream" and a == "movie":
         video(next((m for m in movies if m["id"] == b), None))
     if cmd == "stream" and a == "episode":
         video(next((e for s in shows for se in s.get("seasons", []) for e in se["episodes"] if e["id"] == b), None))
+    if cmd == "search":
+        search(movies, shows, a, b)
     fail("failed", f"Unknown command: {' '.join(sys.argv[1:])}")
 
 

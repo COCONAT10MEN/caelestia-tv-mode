@@ -102,9 +102,10 @@ TvPage {
         if (root.remote) {
             // Nothing left to download: no button for it.
             const dl = Object.keys(root.downloads).length ? [{ id: "stop", label: qsTr("Stop downloads"), icon: "stop_circle" }] : Media.episodes(root.show).some(e => !e.path) ? [{ id: "download", label: qsTr("Download"), icon: "download" }] : [];
+            const opts = SourcePlugins.optionButtons(root.show.id, root.show.options);
             if (!root.inLibrary)
-                return [play, { id: "addLib", label: qsTr("Add to library"), icon: "library_add" }].concat(dl);
-            return [play].concat(dl, [{ id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove from library"), icon: "delete" }]);
+                return [play].concat(opts, [{ id: "addLib", label: qsTr("Add to library"), icon: "library_add" }], dl);
+            return [play].concat(opts, dl, [{ id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove from library"), icon: "delete" }]);
         }
         return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show"), icon: "delete" }];
     }
@@ -147,6 +148,7 @@ TvPage {
     }
 
     backdrop: show?.backdrop || show?.cover || ""
+    readonly property bool softBackdrop: !show?.backdrop && !!show?.cover
     backLabel: qsTr("Back to Watch")
     hints: [
         { button: "accept", label: zone === 2 ? qsTr("Play") : qsTr("Select") }
@@ -193,6 +195,13 @@ TvPage {
             root.openDownload(root.show);
         } else if (id === "stop") {
             SourcePlugins.cancel(root.show.id);
+        } else if (id.startsWith("opt:")) {
+            // A language, a version ...: its episodes may differ, so they're asked for again.
+            SourcePlugins.nextOption(root.show.id, root.show.options, id);
+            if (root.inLibrary)
+                SourcePlugins.sync(root.show.id);
+            else
+                root.fetch();
         } else if (id === "edit") {
             root.edit(root.show);
         } else if (id === "remove") {

@@ -18,6 +18,7 @@ mouse's back button) to go back, and scroll to move up and down.
 | Home / PS (tap) | Home | Your menu too (if Steam doesn't keep the button for itself) |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
 | X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
+| (Search button) | / or Ctrl+F | Search the tab you're on (Games, Watch, Music; a plugin's tab searches it online) |
 
 On **Now playing**: **A** the focused control, **left/right/up/down** move (left from the
 controls goes to the queue, lyrics or artist), **LB/RB** switch between Up next, Lyrics
@@ -26,7 +27,13 @@ Music tab, **right** goes into the mini player, **≡** opens More on a song, al
 artist, **Y** pauses or resumes and **X** shuffles everything.
 
 In a source plugin's tab in Watch, **Y** adds the show or movie to your library. On a show
-from a plugin, **Y** downloads the focused episode and **≡** its whole season.
+from a plugin, **Y** downloads the focused episode and **≡** its whole season. A plugin's
+choices for a title (Language, Subtitles ...) are buttons on its page: **A** on one picks
+the next choice.
+
+Search is a button at the top of Games, Watch and Music. Type with the on-screen keyboard
+(or a real one), then move off the keyboard (or press **≡**) to reach the results; **B**
+goes back to the keyboard, and **B** again closes search.
 
 In the file picker: **A** opens or chooses, **B** goes up (or clears the search), **X**
 uses the folder you're in, **Y** searches, **≡** changes the view (list/grid, sort,

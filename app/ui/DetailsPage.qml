@@ -36,6 +36,23 @@ TvPage {
     // The movie (as in your library when it's there).
     readonly property var movie: root.isMedia ? (Media.find(card?.id ?? "") ?? card?.item ?? null) : null
     readonly property bool inLibrary: root.isMedia && Media.find(card?.id ?? "") !== null
+    // A plugin's movie in full (for its options), when it isn't in your library.
+    property var fetched: null
+    readonly property var titleOptions: root.movie?.source === "plugin" ? ((root.inLibrary ? root.movie.options : root.fetched?.options) ?? []) : []
+
+    function refreshMovie(): void {
+        if (root.movie?.source !== "plugin")
+            return;
+        if (root.inLibrary)
+            SourcePlugins.sync(root.movie.id);
+        else
+            SourcePlugins.fetchItem(root.movie.plugin, "movie", root.movie.remote, entry => {
+                if (entry)
+                    root.fetched = entry;
+            });
+    }
+
+    Component.onCompleted: root.refreshMovie()
     // Downloading it, or why that or adding it failed.
     readonly property string status: {
         if (root.movie?.source !== "plugin")
@@ -51,6 +68,7 @@ TvPage {
     property bool confirmRemove: false
 
     backdrop: c ? (c.hero || c.cover || "") : ""
+    readonly property bool softBackdrop: !!c && !c.hero && !!c.cover
     backLabel: qsTr("Back")
 
     readonly property var actions: {
@@ -62,6 +80,8 @@ TvPage {
             // A movie from an online source.
             if ((card?.progress ?? 0) > 0)
                 a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
+            for (const o of SourcePlugins.optionButtons(root.movie.id, root.titleOptions))
+                a.push(o);
             if (!root.inLibrary)
                 a.push({ id: "addLib", label: qsTr("Add to library"), icon: "library_add" });
             if (!root.movie.path)
@@ -158,8 +178,11 @@ TvPage {
             }
         } else if (id === "play")
             root.play(root.card);
-        else if (id === "addLib")
-            SourcePlugins.add(root.movie, null);
+        else if (id.startsWith("opt:")) {
+            SourcePlugins.nextOption(root.movie.id, root.titleOptions, id);
+            root.refreshMovie();
+        } else if (id === "addLib")
+            SourcePlugins.add(root.fetched ?? root.movie, null);
         else if (id === "download")
             SourcePlugins.download(root.movie, null);
         else if (id === "stop")

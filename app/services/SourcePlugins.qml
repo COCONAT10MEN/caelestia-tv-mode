@@ -57,6 +57,8 @@ Singleton {
             genres: it.genres, cover: it.cover, backdrop: it.backdrop, runtime: it.runtime,
             source: "plugin", plugin: plugin, remote: it.id, info: "source", seasonArt: 3
         };
+        if (full)
+            e.options = it.options ?? [];
         if (kind === "show") {
             e.seasons = (it.seasons ?? []).map(s => ({
                         number: s.number, name: s.name, poster: s.poster,
@@ -67,6 +69,84 @@ Singleton {
                 e.partial = true;
         }
         return e;
+    }
+
+    // ------------------------------------------------------------------ settings and options
+
+    // What the plugin is told: its settings, then the title's own options (by entry id;
+    // an episode's is its show's).
+    function optionsFor(plugin: string, titleId: string): var {
+        return Object.assign({}, TvConfig.data.pluginSettings?.[plugin] ?? {}, titleId ? (TvConfig.data.pluginOptions?.[titleId.split("|")[0]] ?? {}) : {});
+    }
+
+    function chosen(o: var, value: string): string {
+        return o.choices.find(c => c.id === value)?.label ?? o.choices.find(c => c.id === o.default)?.label ?? "";
+    }
+
+    // A plugin setting (Settings → Source plugins): its library loads again with it.
+    function setSetting(plugin: string, key: string, value: string): void {
+        const all = Object.assign({}, TvConfig.data.pluginSettings ?? {});
+        all[plugin] = Object.assign({}, all[plugin] ?? {}, { [key]: value });
+        TvConfig.data.pluginSettings = all;
+        TvConfig.save();
+        if (root.catalogs[plugin])
+            root.reload(plugin);
+        root.searches = ({});
+    }
+
+    // One of a title's options (a language, a version ...).
+    function setOption(titleId: string, key: string, value: string): void {
+        const all = Object.assign({}, TvConfig.data.pluginOptions ?? {});
+        all[titleId] = Object.assign({}, all[titleId] ?? {}, { [key]: value });
+        TvConfig.data.pluginOptions = all;
+        TvConfig.save();
+    }
+
+    // A title's options as page buttons ("Language: Dubbed"), and pressing one: the next
+    // choice. (Bindings read TvConfig.data.pluginOptions, so labels follow.)
+    function optionButtons(titleId: string, options: var): var {
+        const picked = TvConfig.data.pluginOptions?.[titleId] ?? {};
+        return (options ?? []).map(o => ({ id: "opt:" + o.id, label: o.label + ": " + root.chosen(o, picked[o.id] ?? o.default), icon: "tune" }));
+    }
+
+    function nextOption(titleId: string, options: var, key: string): void {
+        const o = (options ?? []).find(x => "opt:" + x.id === key);
+        if (!o)
+            return;
+        const i = Math.max(0, o.choices.findIndex(c => c.id === (TvConfig.data.pluginOptions?.[titleId]?.[o.id] ?? o.default)));
+        root.setOption(titleId, o.id, o.choices[(i + 1) % o.choices.length].id);
+    }
+
+    function args(plugin: string, titleId: string, rest: var): var {
+        const o = root.optionsFor(plugin, titleId);
+        return ["call", plugin].concat(Object.keys(o).length ? ["--options", JSON.stringify(o)] : []).concat(rest);
+    }
+
+    // ------------------------------------------------------------------ search
+
+    // Results by plugin and words: { "<plugin>\n<words>": { items, error, loading } }.
+    property var searches: ({})
+
+    function searchKey(plugin: string, words: string): string {
+        return plugin + "\n" + words.trim().toLowerCase();
+    }
+
+    // The plugin's own search, online (only plugins with "search": true).
+    function search(plugin: string, words: string): void {
+        const key = root.searchKey(plugin, words);
+        if (!words.trim() || root.searches[key])
+            return;
+        const set = v => {
+            const s = Object.assign({}, root.searches);
+            s[key] = v;
+            root.searches = s;
+        };
+        set({ items: [], error: null, loading: true });
+        root.call(root.args(plugin, "", ["search", words.trim()]), j => set({
+                items: (j?.data?.items ?? []).map(it => root.toEntry(plugin, it.kind, it, false)),
+                error: j?.ok ? null : (j?.error ?? null),
+                loading: false
+            }));
     }
 
     // ------------------------------------------------------------------ calls
@@ -114,7 +194,7 @@ Singleton {
         root.setCatalog(id, { loading: true });
         const got = {};
         for (const k of kinds) {
-            root.call(["call", id, k + "s"].concat(more ? [String(cur.next[k])] : []), j => {
+            root.call(root.args(id, "", [k + "s"].concat(more ? [String(cur.next[k])] : [])), j => {
                 got[k] = j;
                 if (Object.keys(got).length < kinds.length)
                     return;
@@ -152,13 +232,14 @@ Singleton {
 
     // One show or movie in full. done(entry | null, error, stale)
     function fetchItem(plugin: string, kind: string, remote: string, done: var): void {
-        root.call(["call", plugin, kind, remote], j => done(j?.data ? root.toEntry(plugin, kind, j.data, true) : null, j?.ok ? null : (j?.error ?? null), j?.stale ?? 0));
+        root.call(root.args(plugin, root.entryId(plugin, kind, remote), [kind, remote]), j => done(j?.data ? root.toEntry(plugin, kind, j.data, true) : null, j?.ok ? null : (j?.error ?? null), j?.stale ?? 0));
     }
 
     // Where to play a video from right now (kind: "movie" or "episode").
-    // done({ url, headers, subtitles } | null, error)
-    function stream(plugin: string, kind: string, remote: string, done: var): void {
-        root.call(["call", plugin, "stream", kind, remote], j => done(j?.ok ? j.data : null, j?.ok ? null : (j?.error ?? { code: "failed", title: qsTr("That couldn't be played."), message: "" })));
+    // titleId: the movie's or the episode's id (for the title's options).
+    // done({ url, headers, subtitles, intro } | null, error)
+    function stream(plugin: string, kind: string, remote: string, done: var, titleId: string): void {
+        root.call(root.args(plugin, titleId ?? "", ["stream", kind, remote]), j => done(j?.ok ? j.data : null, j?.ok ? null : (j?.error ?? { code: "failed", title: qsTr("That couldn't be played."), message: "" })));
     }
 
     // ------------------------------------------------------------------ library
@@ -200,7 +281,7 @@ Singleton {
             for (const e of Media.episodes(cur))
                 old[e.id] = e;
             const own = cur.info === "lookup";
-            const fields = own ? {} : { title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
+            const fields = own ? { options: full.options } : { options: full.options, title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
             if (cur.kind === "show") {
                 fields.seasons = (full.seasons ?? []).map(s => {
                     const was = (cur.seasons ?? []).find(x => x.number === s.number) ?? {};
@@ -286,7 +367,7 @@ Singleton {
             const base = root.downloadsDir + "/" + root.fileName(root.name(m.plugin)) + "/" + root.fileName(m.title + (m.year ? " (" + m.year + ")" : ""));
             const wanted = m.kind === "movie" ? [m] : Media.episodes(m).filter(e => (episodes ?? []).some(x => x.id === e.id));
             const jobs = wanted.filter(v => !v.path && !root.downloads[v.id]).map(v => ({
-                        key: v.id, show: m.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote,
+                        key: v.id, show: m.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote, options: root.optionsFor(m.plugin, m.id),
                         file: m.kind === "movie" ? base + "/" + root.fileName(m.title) : base + "/" + qsTr("Season %1").arg(v.season) + "/" + root.fileName(m.title + " - S" + String(v.season).padStart(2, "0") + "E" + String(v.number).padStart(2, "0") + (v.title ? " - " + v.title : ""))
                     }));
             if (!jobs.length)
@@ -359,7 +440,7 @@ Singleton {
         command: root.helper.concat(["download"])
         stdinEnabled: true
         onStarted: {
-            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file })) }) + "\n");
+            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file, options: j.options })) }) + "\n");
             stdinEnabled = false;
         }
         stdout: SplitParser {

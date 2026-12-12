@@ -13,7 +13,7 @@ FocusScope {
 
     readonly property real s: Math.min(width / 1920, height / 1080)
     readonly property real pixelScale: s * (Window.window?.devicePixelRatio ?? 1)
-    readonly property var screens: [home, games, watch, music, apps, search]
+    readonly property var screens: [home, games, watch, music]
     readonly property Item currentScreen: screens[TvState.tab]
     readonly property Item topPage: pageStack.children.length > 0 ? pageStack.children[pageStack.children.length - 1] : null
     // Overlay pages (the link sheet) keep what's behind them, backdrop included. The tabs
@@ -191,7 +191,13 @@ FocusScope {
             event.accepted = true;
             return;
         }
-        // A text field is open: the keyboard types into it (a page's, or the Search tab's).
+        // / or Ctrl+F: the tab's search.
+        if (!root.topPage && root.currentScreen?.search && (event.key === Qt.Key_Slash || (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)))) {
+            root.currentScreen.search();
+            event.accepted = true;
+            return;
+        }
+        // A text field is open: the keyboard types into it (a page's).
         const typer = root.topPage ? root.topPage : root.currentScreen;
         if (typer?.typing) {
             if (event.key === Qt.Key_Backspace) {
@@ -434,6 +440,11 @@ FocusScope {
             root.openPage(detailsPage, { card: card });
     }
 
+    // A tab's search (Games, Watch, or a plugin's library online, Music).
+    function openSearch(scope: string, plugin: string): void {
+        root.openPage(searchPage, { scope: scope, plugin: plugin, morphFrom: null });
+    }
+
     function addMedia(props: var): void {
         root.openPage(addSheet, props ?? {});
     }
@@ -584,7 +595,7 @@ FocusScope {
                 }
 
                 Repeater {
-                    model: [homeComp, gamesComp, watchComp, musicComp, appsComp, searchComp]
+                    model: [homeComp, gamesComp, watchComp, musicComp]
 
                     Item {
                         id: tabItem
@@ -933,7 +944,6 @@ FocusScope {
     property GamesScreen games
     property WatchScreen watch
     property MusicScreen music
-    property AppsScreen apps
 
     Component {
         id: homeComp
@@ -970,6 +980,7 @@ FocusScope {
             onSecondary: card => root.secondary(card)
             onOpenDetails: card => root.openPage(detailsPage, { card: card })
             onMore: card => root.openPage(detailsPage, { card: card })
+            onSearch: root.openSearch("games", "")
         }
     }
 
@@ -986,6 +997,7 @@ FocusScope {
             onOpenEdit: card => root.edit(card)
             onOpenImport: kind => root.importMedia({ kind: kind })
             onOpenReview: root.importMedia({ kind: "auto" })
+            onSearch: root.openSearch("watch", root.watch?.plugin ?? "")
         }
     }
 
@@ -999,6 +1011,7 @@ FocusScope {
             onOpenNowPlaying: root.openPage(nowPlayingPage, {})
             onOpenNowPlayingAt: tab => root.openPage(nowPlayingPage, { tab: tab, zone: tab === "queue" ? "deck" : "side" })
             onOpenCollection: c => root.openPage(musicListPage, { collection: c })
+            onSearch: root.openSearch("music", "")
         }
     }
 
@@ -1023,35 +1036,6 @@ FocusScope {
 
         MusicListPage {
             onOpenNowPlaying: root.openPage(nowPlayingPage, {})
-        }
-    }
-
-    Component {
-        id: appsComp
-
-        AppsScreen {
-            pixelScale: root.pixelScale
-            active: root.showsTab(4)
-            Component.onCompleted: root.apps = this
-            onSearch: {
-                TvState.setTab(5);
-                TvState.zone = "content";
-            }
-        }
-    }
-
-    property SearchScreen search
-
-    Component {
-        id: searchComp
-
-        SearchScreen {
-            pixelScale: root.pixelScale
-            active: root.showsTab(5)
-            Component.onCompleted: root.search = this
-            onPlay: card => root.play(card)
-            onOpenDetails: card => root.details(card)
-            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
         }
     }
 
@@ -1135,7 +1119,7 @@ FocusScope {
                 // New here: the tour, which asks the look questions as it goes.
                 root.startTour();
             } else if (!root.topPage) {
-                const set = ({ 0: "home", 1: "games", 2: "watch", 3: "music", 5: "search" })[TvState.tab];
+                const set = ({ 0: "home", 1: "games", 2: "watch", 3: "music" })[TvState.tab];
                 if (set && !root.askOnce(set) && TvState.tab === 0)
                     root.teaseRecap();
             } else if (root.topPage.objectName === "showPage" && !root.topPage.leaving) {
@@ -1366,6 +1350,7 @@ FocusScope {
         SearchPage {
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
+            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
         }
     }
 }

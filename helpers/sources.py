@@ -5,7 +5,10 @@ shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plu
     sources.py list                          {"sources": [...], "problems": [...]}
     sources.py call <id> movies|shows [<page>]       {"ok", "data": {"items", "next"}, "error", "stale"}
     sources.py call <id> movie|show <id>             {"ok", "data": <item>, "error", "stale"}
-    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles"}, "error"}
+    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro"}, "error"}
+    sources.py call <id> search <query> [<page>]     {"ok", "data": {"items", "next"}, "error"}
+    sources.py call <id> --options <json> ...        the same, with the plugin's settings and the
+                                                     title's options (TV_OPTIONS for the plugin)
 
 Movies and shows are kept apart all the way (their own commands, their own ids), so a
 plugin can have both without a movie and a show, or a movie and an episode, mixing up.
@@ -39,10 +42,11 @@ PROTOCOL = 1
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "caelestia-tv-mode")
 SOURCES = os.path.join(DATA, "sources")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "caelestia-tv-mode", "sources")
-UA = "caelestia-tv-mode/2.6"
-TIMEOUT = {"movies": 40, "shows": 40, "movie": 40, "show": 40, "stream": 60}
+UA = "caelestia-tv-mode/2.7"
+TIMEOUT = {"movies": 40, "shows": 40, "movie": 40, "show": 40, "search": 40, "stream": 60}
 # What each command needs the plugin to have ("stream" depends on what's streamed).
 NEEDS = {"movies": "movie", "movie": "movie", "shows": "show", "show": "show"}
+IMAGES = (".png", ".svg", ".jpg", ".jpeg", ".webp")
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".mpg", ".mpeg", ".ogv"}
 
 MESSAGES = {
@@ -91,9 +95,16 @@ def manifest(folder):
     if int(m.get("protocol") or 1) > PROTOCOL:
         return None, "It needs a newer TV mode."
     name = m.get("name") if isinstance(m.get("name"), str) and m.get("name").strip() else pid
-    return {"id": pid, "name": name.strip()[:40], "icon": str(m.get("icon") or "live_tv")[:40],
+    # An icon is a picture in the plugin's folder (icon.png, logo.svg ...) or the name of
+    # a Material Symbols icon.
+    icon = str(m.get("icon") or "live_tv")[:200]
+    if icon.lower().endswith(IMAGES):
+        path = os.path.realpath(os.path.join(folder, icon))
+        icon = path if path.startswith(os.path.realpath(folder) + os.sep) and os.path.isfile(path) else "live_tv"
+    return {"id": pid, "name": name.strip()[:40], "icon": icon,
             "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
-            "kinds": [k for k in ("show", "movie") if k in kinds], "command": cmd, "dir": folder}, None
+            "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True,
+            "settings": choices(m.get("settings")), "command": cmd, "dir": folder}, None
 
 
 def plugins():
@@ -155,8 +166,27 @@ def art(v):
     return s if s.startswith(("http://", "https://", "/")) else ""
 
 
+def choices(v):
+    """Settings (source.json) or a title's options: [{"id", "label", "sub", "choices":
+    [{"id", "label"}], "default"}], each picked from its list of choices."""
+    found = []
+    for o in v if isinstance(v, list) else []:
+        if not isinstance(o, dict) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(o.get("id") or "")):
+            continue
+        cs = [{"id": ident(c.get("id"))[:100], "label": text(c.get("label"), 60) or ident(c.get("id"))[:60]}
+              for c in o.get("choices") or [] if isinstance(c, dict) and ident(c.get("id"))][:30] \
+            if isinstance(o.get("choices"), list) else []
+        if len(cs) < 2:
+            continue
+        d = ident(o.get("default"))
+        found.append({"id": o["id"], "label": text(o.get("label"), 60) or o["id"], "sub": text(o.get("sub"), 120),
+                      "choices": cs, "default": d if any(c["id"] == d for c in cs) else cs[0]["id"]})
+    return found[:8]
+
+
 def clean_item(it, full, kind):
-    """kind comes from the command asked, never from what the plugin says."""
+    """kind comes from the command asked, never from what the plugin says (search sends
+    each one's, checked against what the plugin has)."""
     if not isinstance(it, dict) or not ident(it.get("id")) or not text(it.get("title")):
         return None
     out_ = {"id": ident(it["id"]), "kind": kind, "title": text(it["title"], 200), "year": num(it.get("year")),
@@ -178,18 +208,22 @@ def clean_item(it, full, kind):
                 seasons.append({"number": num(s.get("number")), "name": text(s.get("name"), 100),
                                 "poster": art(s.get("poster")), "episodes": eps})
         out_["seasons"] = seasons
+    if full:
+        out_["options"] = choices(it.get("options"))
     return out_
 
 
-def clean(cmd, data):
+def clean(cmd, data, kinds=("movie", "show")):
     """What the plugin sent, checked (None: not what the protocol says)."""
     if not isinstance(data, dict):
         return None
-    if cmd in ("movies", "shows"):
+    if cmd in ("movies", "shows", "search"):
         if not isinstance(data.get("items"), list):
             return None
         nxt = data.get("next")
-        return {"items": [i for i in (clean_item(x, False, cmd[:-1]) for x in data["items"]) if i],
+        found = (clean_item(x, False, cmd[:-1] if cmd != "search" else x.get("kind") if isinstance(x, dict) else "")
+                 for x in data["items"])
+        return {"items": [i for i in found if i and i["kind"] in kinds],
                 "next": ident(nxt) if nxt not in (None, "", False) else ""}
     if cmd in ("movie", "show"):
         return clean_item(data, True, cmd)
@@ -202,17 +236,25 @@ def clean(cmd, data):
             if isinstance(data.get("headers"), dict) else {}
         subs = [{"url": art(s.get("url")), "lang": text(s.get("lang"), 20)} for s in data.get("subtitles") or []
                 if isinstance(s, dict) and art(s.get("url"))] if isinstance(data.get("subtitles"), list) else []
-        return {"url": url, "headers": headers, "subtitles": subs[:20]}
+        # Where the opening starts and ends, in seconds: the player offers Skip intro.
+        intro = data.get("intro") if isinstance(data.get("intro"), dict) else {}
+        start, end = num(intro.get("start")), num(intro.get("end"))
+        return {"url": url, "headers": headers, "subtitles": subs[:20],
+                "intro": {"start": start, "end": end} if end > start else None}
     return None
 
 
 # ===================================================================== calling a plugin
 
-def run(p, args, timeout):
+def run(p, args, timeout, options=None):
     """(data, error): the plugin's answer, or why there isn't one."""
     cache = os.path.join(CACHE, p["id"], "own")
     os.makedirs(cache, exist_ok=True)
-    env = dict(os.environ, TV_PROTOCOL=str(PROTOCOL), TV_SOURCE_DIR=p["dir"], TV_SOURCE_CACHE=cache)
+    # Its settings, then the title's options: every one has a value (its default at first).
+    opts = {o["id"]: o["default"] for o in p["settings"]}
+    opts.update({str(k)[:40]: ident(v) for k, v in (options or {}).items()} if isinstance(options, dict) else {})
+    env = dict(os.environ, TV_PROTOCOL=str(PROTOCOL), TV_SOURCE_DIR=p["dir"], TV_SOURCE_CACHE=cache,
+               TV_OPTIONS=json.dumps(opts))
     env.pop("STEAM_API_KEY", None)
     try:
         r = subprocess.run(p["command"] + args, cwd=p["dir"], env=env, capture_output=True, text=True,
@@ -240,7 +282,7 @@ def run(p, args, timeout):
             return None, error("offline", p["name"])
         why = (r.stderr.strip().splitlines() or [""])[-1][:300]
         return None, error("failed" if r.returncode != 0 else "broken", p["name"], why)
-    checked = clean(args[0], data)
+    checked = clean(args[0], data, p["kinds"])
     if checked is None:
         return None, error("broken", p["name"], f"Its {args[0]} answer doesn't follow the protocol.")
     return checked, None
@@ -254,6 +296,8 @@ def usable(p, args):
         return "stream needs movie or episode, then an id."
     if args[0] in ("movie", "show") and len(args) != 2:
         return f"{args[0]} needs an id."
+    if args[0] == "search":
+        return "It can't search." if not p["search"] else "" if len(args) in (2, 3) and args[1].strip() else "search needs what to look for."
     need = "movie" if args[0] == "stream" and args[1] == "movie" else "show" if args[0] == "stream" else NEEDS[args[0]]
     if need not in p["kinds"]:
         return f"It has no {need}s."
@@ -261,6 +305,13 @@ def usable(p, args):
 
 
 def cmd_call(pid, args):
+    options = {}
+    if args[:1] == ["--options"] and len(args) > 2:
+        try:
+            options = json.loads(args[1])
+        except ValueError:
+            pass
+        args = args[2:]
     p = find(pid)
     if not p:
         out({"ok": False, "error": error("missing", pid)})
@@ -269,10 +320,10 @@ def cmd_call(pid, args):
     if why:
         out({"ok": False, "error": error("failed", p["name"], why)})
         return
-    path = os.path.join(CACHE, pid, h("\0".join(args)) + ".json")
-    data, err = run(p, args, TIMEOUT[args[0]])
+    path = os.path.join(CACHE, pid, h("\0".join(args) + "\0" + json.dumps(options, sort_keys=True)) + ".json")
+    data, err = run(p, args, TIMEOUT[args[0]], options)
     if data is not None:
-        if args[0] != "stream":
+        if args[0] not in ("stream", "search"):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".part", "w", encoding="utf-8") as f:
                 json.dump({"at": int(time.time()), "data": data}, f)
@@ -330,7 +381,7 @@ def remux(url, dest, headers, report):
 
 
 def cmd_download():
-    """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file"}]}
+    """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file", "options"}]}
     (file: where to put it, without
     an extension). Out, per job: {"e": "progress", "key", "progress": 0..1 | -1},
     {"e": "done", "key", "path", "subs": [{"path", "lang"}]} or {"e": "error", "key",
@@ -352,7 +403,7 @@ def cmd_download():
             continue
         args = ["stream", job.get("kind") if job.get("kind") in ("movie", "episode") else "", str(job.get("remote") or "")]
         why = usable(p, args)
-        s, err = (None, error("failed", p["name"], why)) if why else run(p, args, TIMEOUT["stream"])
+        s, err = (None, error("failed", p["name"], why)) if why else run(p, args, TIMEOUT["stream"], job.get("options"))
         if err:
             out({"e": "error", "key": key, "error": err})
             continue

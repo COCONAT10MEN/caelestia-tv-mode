@@ -22,11 +22,12 @@ Item {
         const games = Library.recentGames.slice(0, 12).map(g => Shared.gameCard(g));
         const media = Media.continueItems.map(m => Shared.mediaCard(m));
         const recent = games.concat(media).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)).slice(0, 14);
-        // Apps pinned from the Apps tab follow what you were in the middle of.
+        // Apps you pinned (from an app's details) follow what you were in the middle of.
         return recent.concat(Apps.pinned);
     }
     readonly property var focused: row.currentItem
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
+    readonly property bool softBackdrop: !!focused && !focused.hero && !!focused.cover
 
     // The hero's own buttons say what A and Y do.
     readonly property var hints: []

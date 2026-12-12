@@ -60,7 +60,7 @@ Singleton {
             SourcePlugins.stream(first.plugin, first.remoteKind, first.remote, s => {
                 if (s)
                     root.play(Object.assign({}, playlist, { items: [Object.assign({}, first, { source: s.url, subs: s.subtitles.map(x => x.url) })], index: 0 }));
-            });
+            }, first.id);
             return;
         }
         root.current = playlist.items[playlist.index ?? 0];

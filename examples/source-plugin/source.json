@@ -1,12 +1,31 @@
 {
   "id": "open-movies",
   "name": "Open Movies",
-  "icon": "movie",
-  "version": "1.0",
+  "icon": "icon.svg",
+  "version": "1.1",
   "description": "Blender's free open movies. An example to build your own plugin from.",
   "kinds": [
     "movie",
     "show"
+  ],
+  "search": true,
+  "settings": [
+    {
+      "id": "order",
+      "label": "Order",
+      "sub": "How the library is sorted",
+      "choices": [
+        {
+          "id": "az",
+          "label": "A to Z"
+        },
+        {
+          "id": "new",
+          "label": "Newest first"
+        }
+      ],
+      "default": "az"
+    }
   ],
   "protocol": 1,
   "command": [

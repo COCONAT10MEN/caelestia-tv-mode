@@ -42,7 +42,8 @@ GridView {
     readonly property real tileH: root.single ? (root.wideCovers ? 200 : 260) : (root.wideCovers ? Math.round((root.cellW - 28) * 9 / 16) : 290)
     readonly property real posterW: Math.round(tileH * 2 / 3)
     readonly property real wideW: Math.round(tileH * 16 / 9)
-    readonly property int openIndex: root.mixedCovers && root.shown && root.index >= 0 && !!root.cards[root.index]?.wideCover ? root.index : -1
+    // (A poster alone opens out too, shown whole in the wide tile.)
+    readonly property int openIndex: root.mixedCovers && root.shown && root.index >= 0 && !!(root.cards[root.index]?.wideCover || root.cards[root.index]?.cover) ? root.index : -1
     // Mixed: rows are filled by width, the open one wide. One that only partly fits stays
     // at the end (fading out, so you can tell there's more); what comes after it starts
     // the next row, so nothing is ever pushed out of reach. The open one never wraps: if
@@ -220,7 +221,9 @@ GridView {
 
         readonly property int col: root.single ? index : index % root.cols
         readonly property bool open: root.openIndex === index
-        readonly property bool wide: root.wideCovers || (open && !!cell.card?.wideCover)
+        readonly property bool wide: root.wideCovers || (open && !!(cell.card?.wideCover || cell.card?.cover))
+        // Wide, with only a poster.
+        readonly property bool fitPoster: wide && !cell.card?.wideCover && !!cell.card?.cover
         // Where the tile starts along its row.
         readonly property real leftAt: {
             if (!root.places)
@@ -265,8 +268,9 @@ GridView {
             radius: root.mixedCovers ? 22 : (width >= 200 ? 24 : 20)
             height: root.tileH
             title: cell.card?.title ?? ""
-            cover: (cell.wide ? cell.card?.wideCover : cell.card?.cover) ?? ""
-            icon: cell.card && !(cell.wide ? cell.card.wideCover : cell.card.cover) ? root.iconFor(cell.card) : ""
+            cover: (cell.wide && !cell.fitPoster ? cell.card?.wideCover : cell.card?.cover) ?? ""
+            fit: cell.fitPoster
+            icon: cell.card && !(cell.card.wideCover || cell.card.cover) ? root.iconFor(cell.card) : ""
             badge: root.badges ? (cell.card?.badge ?? "") : ""
             progress: cell.card?.progress ?? 0
             focused: cell.on

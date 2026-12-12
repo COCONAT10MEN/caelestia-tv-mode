@@ -18,15 +18,13 @@ Item {
     readonly property real meSize: 96
 
     readonly property var items: [
-        { id: "search", tab: 5, icon: "search" },
         { id: "home", tab: 0, icon: "home" },
         { id: "games", tab: 1, icon: "sports_esports" },
         { id: "profile", kind: "profile" },
         { id: "watch", tab: 2, icon: "smart_display" },
-        { id: "music", tab: 3, icon: "music_note" },
-        { id: "apps", tab: 4, icon: "apps" }
+        { id: "music", tab: 3, icon: "music_note" }
     ]
-    readonly property int meIndex: 3
+    readonly property int meIndex: 2
     // Where LB / RB stop: every item (you included) or just the tabs.
 
     property int index: indexOfTab(TvState.tab)

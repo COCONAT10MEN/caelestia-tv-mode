@@ -13,9 +13,7 @@ Singleton {
         { key: "home", label: qsTr("Home"), icon: "home" },
         { key: "games", label: qsTr("Games"), icon: "sports_esports" },
         { key: "watch", label: qsTr("Watch"), icon: "smart_display" },
-        { key: "music", label: qsTr("Music"), icon: "music_note" },
-        { key: "apps", label: qsTr("Apps"), icon: "apps" },
-        { key: "search", label: qsTr("Search"), icon: "search" }
+        { key: "music", label: qsTr("Music"), icon: "music_note" }
     ]
 
     property int tab: 0

@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// The Apps tab: the same .desktop apps as the desktop launcher (Waydroid's Android apps
+// Apps (pinned and recent ones on Home): the same .desktop apps as the desktop launcher (Waydroid's Android apps
 // included), sorted into TV categories. Favourites are shared with Caelestia's launcher
 // (shell.json -> launcher.favouriteApps) and apps hidden there stay hidden here.
 // "Pin to Home" and "Hide on TV" are TV-only (tv-mode.json).

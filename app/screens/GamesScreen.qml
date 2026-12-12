@@ -16,6 +16,7 @@ Item {
     signal secondary(var item)
     signal more(var item)
     signal addGame
+    signal search
 
     // all | installed | favorites
     property string filter: "all"
@@ -80,6 +81,7 @@ Item {
     readonly property Item currentRowItem: rowRepeater.count > 0 ? rowRepeater.itemAt(rowShown) : null
     readonly property var focused: root.home ? (currentRowItem?.currentItem ?? null) : (root.rowIndex >= 0 ? root.gridCards[root.gridIndex] ?? null : null)
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
+    readonly property bool softBackdrop: !!focused && !focused.hero && !!focused.cover
 
     onRowsChanged: if (rowIndex >= rows.length) rowIndex = Math.max(0, rows.length - 1)
 
@@ -88,7 +90,8 @@ Item {
         { id: "all", type: "chip", label: qsTr("All") + "  " + Library.games.length, selected: root.filter === "all" },
         { id: "installed", type: "chip", icon: "download_done", label: qsTr("Installed"), selected: root.filter === "installed" },
         { id: "favorites", type: "chip", icon: "favorite", label: qsTr("Favorites"), selected: root.filter === "favorites" },
-        { id: "source", type: "chip", icon: "filter_list", label: root.sourceText + " ▾", selected: root.source !== "" }
+        { id: "source", type: "chip", icon: "filter_list", label: root.sourceText + " ▾", selected: root.source !== "" },
+        { id: "search", type: "chip", icon: "search", label: qsTr("Search"), selected: false }
     ].concat(root.home ? [] : [{ id: "add", type: "chip", icon: "add", label: qsTr("Add a game"), selected: false }])
 
     // Home: the hero's own buttons say what A and Y do.
@@ -99,6 +102,10 @@ Item {
     ] : []
 
     function headerAction(id: string): void {
+        if (id === "search") {
+            root.search();
+            return;
+        }
         if (id === "add") {
             root.addGame();
             return;

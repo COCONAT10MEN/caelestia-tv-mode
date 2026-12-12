@@ -142,7 +142,12 @@ TvPage {
         // Each one an online library, as a tab in Watch.
         sec("plugins", qsTr("Source plugins"));
         for (const src of SourcePlugins.list)
+        {
             action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.") : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
+            // Its own settings, under it.
+            for (const o of src.settings ?? [])
+                r.push({ kind: "choice", id: "plug:" + src.id + ":" + o.id, label: src.name + " · " + o.label, sub: o.sub, value: SourcePlugins.chosen(o, cfg.pluginSettings?.[src.id]?.[o.id] ?? o.default) });
+        }
         for (const pr of SourcePlugins.problems)
             action("problem:" + pr.dir, qsTr("Not a plugin: %1").arg(pr.dir.split("/").pop()), pr.message, "warning", { lead: "extension_off" });
         action("addSource", qsTr("Add a plugin"), root.sourceMsg || qsTr("A folder with a source.json (see the docs to make one). Only add plugins you trust: they run on this computer."), "add", { lead: "extension" });
@@ -293,7 +298,14 @@ TvPage {
 
     function cycle(id: string, step: int): void {
         const lists = { navMouse: ["edges", "bar"], coverStyle: ["portrait", "mixed", "landscape"], gamesCovers: ["portrait", "mixed", "landscape"], homeCovers: ["portrait", "mixed", "landscape"], searchCovers: ["portrait", "mixed", "landscape"], watchLayout: ["grid", "home"], gamesLayout: ["home", "grid"], searchLayout: ["grid", "home"], detailsSide: ["right", "left"], seasonLayout: ["tabs", "stacked"], libraryUpdates: ["ask", "off"] };
-        if (lists[id]) {
+        if (id.startsWith("plug:")) {
+            const [, pid, key] = id.split(":");
+            const o = (SourcePlugins.source(pid)?.settings ?? []).find(x => x.id === key);
+            if (!o)
+                return;
+            const i = Math.max(0, o.choices.findIndex(c => c.id === (TvConfig.data.pluginSettings?.[pid]?.[key] ?? o.default)));
+            SourcePlugins.setSetting(pid, key, o.choices[(i + step + o.choices.length) % o.choices.length].id);
+        } else if (lists[id]) {
             const v = lists[id];
             TvConfig.data[id] = v[(Math.max(0, v.indexOf(TvConfig.data[id] ?? v[0])) + step + v.length) % v.length];
             TvConfig.save();
@@ -787,11 +799,11 @@ TvPage {
                         }
 
                         // A plugin's own icon, in front.
-                        Symbol {
+                        Glyph {
                             visible: !!row.modelData.lead
-                            x: 26
+                            x: 26 + (32 - width) / 2
                             anchors.verticalCenter: parent.verticalCenter
-                            text: row.modelData.lead ?? ""
+                            icon: row.modelData.lead ?? ""
                             size: 32
                             color: Colours.palette.m3primary
                         }

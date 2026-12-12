@@ -6,8 +6,10 @@ own. Each plugin gets its own tab in Watch, after *All*, *TV shows*, *Movies* an
 
 - open any show or movie and see its details, seasons and episodes,
 - play any episode or movie straight from the plugin,
+- search everything it has (if the plugin can search),
 - add a show or movie to your library, where it sits with your own files,
-- download a whole show, one season, the episodes you pick, or a movie.
+- download a whole show, one season, the episodes you pick, or a movie,
+- pick the plugin's own choices: its settings, and per-title options like a language.
 
 Nothing from a plugin shows up in your library until you add it. Before that, you only
 see it in the plugin's own tab.
@@ -25,7 +27,12 @@ folder goes to the trash. Anything you added from it stays in your library, and
 downloaded files stay where they are.
 
 **In its tab:** **A** opens a show or movie, **Y** adds it to your library. The list loads
-more as you scroll.
+more as you scroll. **Search** (top right, or **/** on a keyboard) searches the plugin's
+whole library online, not just what's loaded. A plugin that can't search says so.
+
+**Its settings:** a plugin can have settings of its own (an order, a quality, a server).
+They're under it in Settings → Source plugins; **left/right** changes one, and its tab
+loads again with the new choice.
 
 **On a show:**
 - **Play** works straight away; nothing needs to be added or downloaded first.
@@ -36,6 +43,14 @@ more as you scroll.
 - **Stop downloads** stops whatever is waiting or going for that show.
 
 **On a movie:** Play, Add to library and Download.
+
+**Options for a title:** a plugin can offer choices for one show or movie, like
+*Language: Subbed / Dubbed* or *Subtitles: EN*. They're buttons beside Play; pressing one
+moves to the next choice, and the episodes are asked for again with it. Each title keeps
+its own choice, and it's used for playing and downloading too.
+
+**Skip intro:** when the plugin says where an episode's opening is, the player offers
+**Skip intro** there, like it does for videos with chapters.
 
 **Downloads** go to `~/Videos/TV mode/<Plugin>/<Show (Year)>/Season N/` unless you pick
 another folder in Settings → Watch → **Downloads go to**. Once an episode is downloaded,
@@ -83,10 +98,20 @@ my-plugin/
 {
   "id": "my-server",
   "name": "My Server",
-  "icon": "dns",
+  "icon": "icon.png",
   "version": "1.0",
   "description": "Everything on my home server.",
   "kinds": ["movie", "show"],
+  "search": true,
+  "settings": [
+    {
+      "id": "quality",
+      "label": "Quality",
+      "sub": "For playing and downloading",
+      "choices": [ { "id": "1080", "label": "1080p" }, { "id": "720", "label": "720p" } ],
+      "default": "1080"
+    }
+  ],
   "protocol": 1,
   "command": ["python3", "source.py"]
 }
@@ -98,8 +123,10 @@ my-plugin/
 | `command` | required | What to run, as a list. It runs inside the plugin's folder. |
 | `kinds` | required | What it has: `["movie"]`, `["show"]` or `["movie", "show"]`. TV mode only asks for these. |
 | `name` | | Shown on the tab and in Settings. The id if you leave it out. |
-| `icon` | | A [Material Symbols](https://fonts.google.com/icons) name, like `movie`, `live_tv` or `dns`. |
+| `icon` | | The plugin's own picture: a `.png`, `.svg`, `.jpg` or `.webp` file in its folder (square, 64 px or bigger; `icon.png`, or a path like `art/logo.svg`). Or a [Material Symbols](https://fonts.google.com/icons) name, like `movie` or `dns`. Shown on its tab and in Settings. |
 | `version`, `description` | | Shown in Settings. |
+| `search` | | `true` if it answers `search` (below). Without it, Search on its tab says it can't. |
+| `settings` | | Choices that apply to the whole plugin, shown under it in Settings (up to 8). See [Settings and options](#settings-and-options). |
 | `protocol` | | `1`, the version described here. |
 
 ### The commands
@@ -116,6 +143,7 @@ episode.
 | `show <id>` | One show, with its seasons and episodes |
 | `stream movie <id>` | Where to play a movie from: `{"url": ..., "headers": {...}, "subtitles": [...]}` |
 | `stream episode <id>` | The same for an episode (by the episode's id) |
+| `search <words> [<page>]` | What matches, movies and shows together: `{"items": [...], "next": <page> \| null}`. Each item says its `"kind"`: `"movie"` or `"show"`. Only asked if `"search": true`. |
 
 `<page>` is whatever you sent as `next` last time; the first page is asked for without
 one. Send `"next": null` on the last page. Twenty or so items per page works well.
@@ -161,6 +189,30 @@ picture (16:9). Pictures can be `http(s)` links or absolute paths on this comput
 Episode ids must be unique among all your episodes, and must never change: TV mode
 remembers where you stopped watching by them.
 
+`movie <id>` and `show <id>` may also send `"options"`, choices for that one title. See
+[Settings and options](#settings-and-options).
+
+### What shows where
+
+Everything TV mode shows for a show or movie from a plugin comes from these fields. Send
+what you have; anything left out is simply not shown, and nothing breaks.
+
+| Field | Where it shows |
+| --- | --- |
+| `title` | Tiles, the details, the show or movie page, Continue watching, the player |
+| `year` | Under the title (left out, or `0`: not shown) |
+| `description` | The details at the top of the tab, the show or movie page |
+| `genres` | After the year, up to three |
+| `runtime` (movies) | After the year, like *1h 32m* |
+| `cover` | Portrait tiles, the movie page's poster. With no `backdrop`, also a soft, blurred background, and the wide tile shows the whole poster |
+| `backdrop` | The background behind the details, landscape tiles, and the focused tile in *mixed* covers. Send one if you can: it's what makes a plugin look like the rest of Watch |
+| season `name` | The season tabs or rows (else *Season N*) |
+| season `poster` | Beside its episodes, when Settings → Watch → Season posters is on |
+| episode `title`, `description` | The episode cards (titles only when Episode names is on) |
+| episode `thumb` | The episode card's picture (16:9); without one the card is plain |
+| episode `runtime` | How long, on the episode card and in the player |
+| `options` | Buttons beside Play on the title's page |
+
 A stream:
 
 ```json
@@ -171,10 +223,57 @@ A stream:
 }
 ```
 
+A stream may also say where the opening is, in seconds, so the player offers **Skip
+intro**: `"intro": { "start": 62, "end": 151 }`.
+
 `url` can be a video file, an HLS (`.m3u8`) or DASH playlist, an absolute path or a
 `file://` link. `headers` are sent with the video, for links that need a login or a
 token. Both are optional. Hand out links that work for a while: TV mode asks again
 whenever it plays, and for each download.
+
+### Settings and options
+
+Some things only your plugin knows about: a show that comes subbed or dubbed, a server to
+use, a quality. Two kinds of choices cover them, both in the same shape:
+
+```json
+{
+  "id": "language",
+  "label": "Language",
+  "sub": "Shown under the label (optional)",
+  "choices": [ { "id": "sub", "label": "Subbed" }, { "id": "dub", "label": "Dubbed" } ],
+  "default": "sub"
+}
+```
+
+- **Settings** go in `source.json` (`"settings": [...]`) and apply to everything. They
+  show under the plugin in Settings → Source plugins.
+- **Options** come with a title, in what `movie <id>` or `show <id>` prints
+  (`"options": [...]`), and can be different for every title. They show as buttons on its
+  page, like *Language: Subbed*.
+
+Each needs at least two choices (up to 30), and up to 8 of each are shown. An id is
+letters, numbers, `-` and `_`.
+
+Whatever is picked comes back to you in every call, in the `TV_OPTIONS` environment
+variable, as JSON: your settings, then the title's options on top (every one has a value,
+its `default` until someone picks another):
+
+```python
+import json, os
+options = json.loads(os.environ.get("TV_OPTIONS") or "{}")
+if options.get("language") == "dub":
+    ...
+```
+
+The title's options come with every call about that title: `show <id>` and `movie <id>`
+(so the episodes can follow the choice), and `stream` and downloads of it or its
+episodes. Lists and search only get the settings. When a title's option changes, TV mode
+asks for the title again; when a setting changes, it loads the plugin's tab again.
+Answers are saved per choice, so offline you still get the last copy for that choice.
+
+The example plugin uses both: an *Order* setting for its lists, and a *Subtitles* option
+on Sintel that picks which subtitles `stream` sends.
 
 ### Errors
 
@@ -200,7 +299,7 @@ catch everything. TV mode also handles these on its own:
 - an answer that doesn't follow the shapes above (it shows "sent back something TV mode
   can't read"),
 - no internet (it checks before blaming the plugin),
-- a plugin that takes too long: 40 seconds for lists and pages, 60 for streams.
+- a plugin that takes too long: 40 seconds for lists, pages and search, 60 for streams.
 
 ### What TV mode gives you
 
@@ -208,8 +307,10 @@ catch everything. TV mode also handles these on its own:
 - `TV_SOURCE_DIR` is the plugin's folder, and `TV_SOURCE_CACHE` a folder of its own for
   logins, tokens or a cache. It's kept until the plugin is removed.
 - `TV_PROTOCOL` is `1`.
+- `TV_OPTIONS` is what's picked in its settings and the title's options, as JSON (see
+  above).
 
-TV mode keeps a copy of every list and page you send. That's what it shows while you're
+TV mode keeps a copy of every list and page you send (not search results or streams). That's what it shows while you're
 offline, so you don't need offline handling of your own.
 
 ### Trying it out
@@ -222,6 +323,10 @@ python3 source.py shows
 
 ```bash
 python3 source.py stream episode 7-1-1
+```
+
+```bash
+TV_OPTIONS='{"language": "dub"}' python3 source.py show 7
 ```
 
 Then add it in Settings → Source plugins. To see exactly what TV mode makes of it, with
@@ -247,8 +352,10 @@ like:
 > Write a TV mode source plugin for my service, following docs/source-plugins.md and
 > starting from examples/source-plugin. My API is at https://..., it lists movies at
 > /api/movies?page=N and shows at /api/shows, a show's episodes are at /api/shows/ID,
-> and a video's stream link is at /api/play/ID. Log in with the token in token.txt.
-> Use the error codes from the docs for failed logins and missing items.
+> and a video's stream link is at /api/play/ID. Search is /api/search?q=WORDS. Shows come
+> subbed or dubbed (?lang=sub|dub): make that a per-show option. Log in with the token in
+> token.txt. Use the error codes from the docs for failed logins and missing items, and
+> include a backdrop and episode thumbnails where the API has them.
 
 Then try each command from a terminal as shown above before adding it.
 

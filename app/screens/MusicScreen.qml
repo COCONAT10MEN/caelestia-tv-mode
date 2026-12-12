@@ -16,6 +16,7 @@ Item {
     signal openNowPlaying
     signal openNowPlayingAt(string tab)
     signal openCollection(var collection)
+    signal search
 
     // songs | liked | playlists | albums | artists
     property string filter: "songs"
@@ -35,7 +36,7 @@ Item {
         { id: "albums", label: qsTr("Albums"), count: Music.albums.length },
         { id: "artists", label: qsTr("Artists"), count: Music.artists.length }
     ]
-    readonly property var topRow: filters.map(f => f.id).concat(Music.tracks.length ? ["shuffle"] : []).concat(Music.now ? ["now"] : [])
+    readonly property var topRow: filters.map(f => f.id).concat(Music.tracks.length ? ["search", "shuffle"] : []).concat(Music.now ? ["now"] : [])
     readonly property var items: filter === "songs" ? Music.tracks : filter === "liked" ? Music.liked : filter === "playlists" ? Music.playlistCards : filter === "albums" ? Music.albums : Music.artists
     readonly property bool listMode: filter === "songs" || filter === "liked"
     readonly property var focused: index >= 0 ? (items[index] ?? null) : null
@@ -82,6 +83,8 @@ Item {
         if (root.index < 0) {
             if (root.topFocus === "now")
                 root.openNowPlaying();
+            else if (root.topFocus === "search")
+                root.search();
             else if (root.topFocus === "shuffle")
                 Music.shuffleAll(Music.tracks);
             else if (root.items.length)
@@ -420,6 +423,7 @@ Item {
 
         Repeater {
             model: [
+                { id: "search", icon: "search", label: qsTr("Search"), shown: Music.tracks.length > 0 },
                 { id: "shuffle", icon: "shuffle", label: qsTr("Shuffle all"), shown: Music.tracks.length > 0 },
                 { id: "now", icon: "graphic_eq", label: qsTr("Now playing"), shown: Music.now !== null }
             ]

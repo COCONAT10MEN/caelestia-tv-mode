@@ -149,6 +149,10 @@ Singleton {
             property string showsFolder: ""
             // Where episodes and movies downloaded from online sources go ("": ~/Videos/TV mode).
             property string downloadsFolder: ""
+            // Source plugins: their settings ({ <plugin>: { <setting>: <choice> } }) and the
+            // options picked for a title ({ <entry id>: { <option>: <choice> } }).
+            property var pluginSettings: ({})
+            property var pluginOptions: ({})
             property string lastImportFolder: ""
             // Music: "" is your Music folder (XDG_MUSIC_DIR, usually ~/Music).
             property string musicFolder: ""

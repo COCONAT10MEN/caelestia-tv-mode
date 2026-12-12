@@ -40,6 +40,8 @@ TvPage {
     property string errorDetail: ""
     // Subtitles an online source sent with the video (added once it has loaded).
     property var streamSubs: []
+    // From a source plugin: where its opening is ({ start, end } in seconds, or null).
+    property var streamIntro: null
     property real speed: 1
     property var tracks: []
     property var chapters: []
@@ -182,6 +184,7 @@ TvPage {
         root.mpv.setProperty("pause", false);
         root.errorDetail = "";
         root.streamSubs = [];
+        root.streamIntro = null;
         // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
         root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
         if (!root.item.source && root.item.plugin) {
@@ -199,8 +202,9 @@ TvPage {
                 for (const k of Object.keys(s.headers))
                     root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
                 root.streamSubs = s.subtitles;
+                root.streamIntro = s.intro ?? null;
                 root.mpv.command(["loadfile", String(s.url)]);
-            });
+            }, it.id);
         } else {
             root.mpv.command(["loadfile", String(root.item.source)]);
         }
@@ -357,6 +361,9 @@ TvPage {
     // ------------------------------------------------------------------ skip / up next
 
     readonly property real introEnd: {
+        const si = root.streamIntro;
+        if (si && root.pos >= si.start && root.pos < si.end)
+            return si.end;
         const c = root.chapters;
         for (let i = 0; i < c.length; i++) {
             if (/^(intro|opening|op|title sequence)\b/i.test(String(c[i].title ?? "").trim())) {

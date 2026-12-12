@@ -22,7 +22,9 @@ Everything is in *Settings → Display & Sound → TV Mode*:
   ([what they are, and how to make one](source-plugins.md))
 - **Music:** which folder the Music tab plays from (your Music folder unless you pick
   another), and whether missing details are looked up online.
-- **Apps:** open apps full screen, and bring back apps you hid on the TV
+- **Search:** the layout and covers of the search each tab opens
+- **Apps:** open apps full screen, and bring back apps you hid on the TV (apps show on
+  Home: open one's details there to pin or unpin it)
 
 The same settings are inside TV mode too (your picture → **Settings**, or **Start/≡** on
 Home), laid out for the controller in tabs: **LB / RB** switch tab, or go up from the
@@ -86,13 +88,13 @@ Look → **Take the tour**.
 
 ## Layouts
 
-Watch, Games and Search each have two layouts, set apart in Settings:
+Watch, Games and search each have two layouts, set apart in Settings:
 
 - **Cozy:** laid out like Home, the focused item's details on top and a row of covers
   along the bottom. On Games, up and down go from row to row (Recently played, Steam,
-  Wishlist ...). On Search the bar sits in the middle with the keyboard under it.
+  Wishlist ...). In search the bar sits in the middle with the keyboard under it.
 - **Compact:** a grid of covers beside a details panel. **Details side** (Settings → Look)
-  puts that panel on the left or the right for all three; on Search the bar sits on top
+  puts that panel on the left or the right for all three; in search the bar sits on top
   of it.
 
 Covers can be portrait, landscape or mixed (posters, the focused one opening out into

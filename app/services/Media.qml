@@ -166,7 +166,8 @@ Singleton {
         }
         for (const g of m.genres ?? [])
             meta.push(g);
-        const sub = isShow ? [qsTr("Show"), seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons)] : [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).concat([m.source === "plugin" ? SourcePlugins.name(m.plugin) : m.source === "link" ? qsTr("stream") : qsTr("local")]);
+        // (A plugin's show from its list: its seasons aren't known yet.)
+        const sub = isShow && m.partial ? [qsTr("Show")].concat(m.year ? [String(m.year)] : []).concat([SourcePlugins.name(m.plugin)]) : isShow ? [qsTr("Show"), seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons)] : [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).concat([m.source === "plugin" ? SourcePlugins.name(m.plugin) : m.source === "link" ? qsTr("stream") : qsTr("local")]);
         return {
             id: m.id,
             type: "media",
