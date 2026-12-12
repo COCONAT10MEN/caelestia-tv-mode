@@ -75,7 +75,8 @@ ShellRoot {
     Timer {
         id: quitTimer
 
-        interval: 560
+        // The fade-out, and the closing sound (0.6 s) to its end.
+        interval: 650
         onTriggered: shell.quit()
     }
 

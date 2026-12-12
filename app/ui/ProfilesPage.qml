@@ -106,6 +106,7 @@ TvPage {
         const src = root.picRect(i) ?? Morph.source(root);
         root.flying = t.id;
         root.picked = true;
+        Sounds.play("profile");
         Profiles.switchTo(t.id);
         if (root.remember)
             Profiles.setDefault(t.id);

@@ -89,9 +89,11 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 - **Downloads, all in one place.** Your menu → Downloads lists episodes and movies coming
   from plugins and the games Steam is installing or updating, with progress and speed,
   and what finished before. A note pops up when one is done.
-- **Sound effects.** Caelestia's own clicks as you move, pick and go back, plus a few
-  more in the same style for tabs, your menu, volume and warnings. Off in Settings if you
-  like it quiet; never over a video or a game.
+- **Sound effects and vibration.** Caelestia's own clicks as you move, pick and go back,
+  plus a few more in the same style: a start-up chime with the logo, one for picking a
+  profile, one for closing, and for tabs, your menu, volume and warnings. The controller
+  buzzes along, growing as you hold Home. Each has its own switch in Settings; no sounds
+  over a video or a game, no buzzing during a game.
 - **Power, a screensaver, and sleep.** Sleep, restart or shut down from your menu. Leave
   it alone and the Caelestia logo drifts around the screen like an old DVD player, and if
   you like, the PC goes to sleep after a while.

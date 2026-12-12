@@ -5,20 +5,24 @@ import QtMultimedia
 import Quickshell
 import Quickshell.Io
 
-// Sound effects as you move around (Settings -> TV -> Sound effects). Moving, picking
-// and going back use Caelestia's own sounds, from the installed shell (so they match the
-// desktop's); the rest are TV mode's own in the same style (tools/make-sounds.py). Quiet
-// over a video or a game. With TV_DRY_RUN (the test copy) nothing plays: `last` and
-// `played` say what would have.
+// Sound effects and controller vibration as you move around (Settings -> TV -> Sound
+// effects / Controller vibration). Moving, picking and going back use Caelestia's own
+// sounds, from the installed shell (so they match the desktop's); the rest are TV mode's
+// own in the same style (tools/make-sounds.py). Sounds stay quiet over a video or a game,
+// vibration over a game. With TV_DRY_RUN (the test copy) nothing plays or buzzes: `last`,
+// `played` and `buzzed` say what would have.
 Singleton {
     id: root
 
     readonly property bool dry: (Quickshell.env("TV_DRY_RUN") || "") !== ""
     readonly property string shellSounds: "file://" + (Quickshell.env("CAELESTIA_SHELL_DIR") || (Quickshell.env("HOME") + "/.config/quickshell/caelestia")) + "/assets/sounds/"
-    readonly property bool on: TvConfig.data.sounds && TvState.onScreen && !TvState.steppedAside && !Player.running && !TvState.booting
+    readonly property bool allowed: TvConfig.data.sounds && TvState.onScreen && !TvState.steppedAside && !Player.running
+    readonly property bool on: allowed && !TvState.booting
+    readonly property bool rumbleOn: TvConfig.data.rumble && Input.usingPad && Input.pads > 0 && TvState.onScreen && !TvState.steppedAside
 
     property string last: ""
     property int played: 0
+    property int buzzed: 0
     property real lastMove: 0
 
     // The chime picked in Caelestia's settings (Settings -> Sounds), if any.
@@ -33,12 +37,29 @@ Singleton {
             volume: volumeFx,
             warn: warnFx,
             error: errorFx,
-            notify: notifyFx
+            notify: notifyFx,
+            boot: bootFx,
+            shutdown: shutdownFx,
+            profile: profileFx
+        })
+
+    // Vibration for each: steps of [low motor, high motor (0-65535), ms, pause after ms].
+    readonly property var buzzes: ({
+            move: [[0, 9000, 22, 0]],
+            select: [[12000, 22000, 40, 0]],
+            back: [[7000, 12000, 32, 0]],
+            tab: [[5000, 18000, 28, 0]],
+            open: [[10000, 18000, 35, 50], [10000, 22000, 45, 0]],
+            volume: [[0, 8000, 20, 0]],
+            warn: [[22000, 26000, 90, 60], [22000, 26000, 120, 0]],
+            error: [[34000, 30000, 80, 50], [34000, 30000, 140, 0]],
+            notify: [[6000, 16000, 60, 0]],
+            boot: [[6000, 3000, 140, 0], [14000, 8000, 160, 0], [24000, 16000, 260, 0]],
+            shutdown: [[26000, 14000, 160, 0], [12000, 6000, 160, 0], [5000, 2000, 160, 0]],
+            profile: [[16000, 26000, 60, 70], [20000, 30000, 110, 0]]
         })
 
     function play(name: string): void {
-        if (!root.on)
-            return;
         // Holding a direction repeats fast: a tick at most every 45 ms.
         if (name === "move") {
             const now = Date.now();
@@ -46,10 +67,24 @@ Singleton {
                 return;
             root.lastMove = now;
         }
+        root.buzz(name);
+        if (!(name === "boot" || name === "shutdown" ? root.allowed : root.on))
+            return;
         root.last = name;
         root.played++;
+        if (name === "profile")
+            selectFx.stop(); // the chord instead of the plain "pick"
         if (!root.dry)
-            root.effects[name]?.play();
+            root.effects[name]?.go();
+    }
+
+    function buzz(name: string): void {
+        const steps = root.buzzes[name];
+        if (!steps || !root.rumbleOn)
+            return;
+        root.buzzed++;
+        buzzer.steps = steps.slice();
+        buzzer.next();
     }
 
     // What a button press sounds like (TvRoot, before it acts on it).
@@ -84,66 +119,163 @@ Singleton {
         }
     }
 
-    SoundEffect {
+    // The controller is found a moment after the logo shows: its buzz then.
+    property bool bootBuzzed: false
+
+    Connections {
+        target: Input
+
+        function onPadsChanged(): void {
+            if (TvState.booting && Input.pads > 0 && !root.bootBuzzed) {
+                root.bootBuzzed = true;
+                root.buzz("boot");
+            }
+        }
+    }
+
+    Connections {
+        target: TvState
+
+        function onExitRequested(): void {
+            root.play("shutdown");
+        }
+    }
+
+    // A vibration pattern, a step at a time.
+    Timer {
+        id: buzzer
+
+        property var steps: []
+
+        function next(): void {
+            const s = buzzer.steps.shift();
+            if (!s)
+                return;
+            if (!root.dry)
+                Input.rumble(s[0], s[1], s[2]);
+            buzzer.interval = s[2] + s[3];
+            buzzer.restart();
+        }
+
+        onTriggered: next()
+    }
+
+    // Holding Home: a buzz that grows until the hold counts (0.8 s), then a thump.
+    Timer {
+        id: holdRamp
+
+        property real from: 0
+
+        interval: 90
+        repeat: true
+        running: Input.homeDown && root.rumbleOn
+        onRunningChanged: from = Date.now()
+        onTriggered: {
+            const k = Math.min(1, (Date.now() - from) / 800);
+            if (k < 1 && !root.dry)
+                Input.rumble(Math.round(4000 + k * 22000), Math.round(2000 + k * 12000), 120);
+        }
+    }
+
+    // Loads early; a sound asked for before it's loaded plays once it is.
+    component Fx: SoundEffect {
+        property bool want: false
+
+        function go(): void {
+            if (status === SoundEffect.Ready)
+                play();
+            else
+                want = true;
+        }
+
+        volume: 0.6
+        onStatusChanged: if (want && status === SoundEffect.Ready) {
+            want = false;
+            play();
+        }
+    }
+
+    Fx {
         id: moveFx
 
         source: root.shellSounds + "Effect_Tick.wav"
         volume: 0.25
     }
 
-    SoundEffect {
+    Fx {
         id: selectFx
 
         source: root.shellSounds + "Unlock.wav"
         volume: 0.9
     }
 
-    SoundEffect {
+    Fx {
         id: backFx
 
         source: root.shellSounds + "Lock.wav"
         volume: 0.7
     }
 
-    SoundEffect {
+    Fx {
         id: notifyFx
 
         source: root.shellSounds + "notifications/" + root.chime
         volume: 0.6
     }
 
-    SoundEffect {
+    Fx {
         id: tabFx
 
         source: Qt.resolvedUrl("../assets/sounds/tab.wav")
         volume: 0.6
     }
 
-    SoundEffect {
+    Fx {
         id: openFx
 
         source: Qt.resolvedUrl("../assets/sounds/open.wav")
         volume: 0.6
     }
 
-    SoundEffect {
+    Fx {
         id: volumeFx
 
         source: Qt.resolvedUrl("../assets/sounds/volume.wav")
         volume: 0.6
     }
 
-    SoundEffect {
+    Fx {
         id: warnFx
 
         source: Qt.resolvedUrl("../assets/sounds/warn.wav")
         volume: 0.6
     }
 
-    SoundEffect {
+    Fx {
         id: errorFx
 
         source: Qt.resolvedUrl("../assets/sounds/error.wav")
+        volume: 0.6
+    }
+
+    Fx {
+        id: bootFx
+
+        source: Qt.resolvedUrl("../assets/sounds/boot.wav")
+        volume: 0.6
+    }
+
+    Fx {
+        id: shutdownFx
+
+        source: Qt.resolvedUrl("../assets/sounds/shutdown.wav")
+        volume: 0.6
+    }
+
+    Fx {
+        id: profileFx
+
+        source: Qt.resolvedUrl("../assets/sounds/profile.wav")
         volume: 0.6
     }
 

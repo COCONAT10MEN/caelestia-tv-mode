@@ -13,6 +13,9 @@ nothing needs compiling) and prints one JSON object per line on stdout:
   {"e": "pads", "count": 1, "name": "DualSense Wireless Controller",
    "type": "ps5", "battery": 82, "charging": false}
 
+stdin, one JSON object per line (not with --watch):
+  {"rumble": [low, high, ms]}        vibrate the controller used last (motors 0-65535)
+
 Background events are on, so the controller keeps working while another window
 (a game) has focus. The process exits when its parent does.
 
@@ -28,6 +31,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 
 # --------------------------------------------------------------------------- SDL3
@@ -138,6 +142,8 @@ def main():
     sdl.SDL_GetGamepadPowerInfo.restype = ctypes.c_int
     sdl.SDL_WaitEventTimeout.argtypes = [ctypes.POINTER(Event), ctypes.c_int32]
     sdl.SDL_WaitEventTimeout.restype = ctypes.c_bool
+    sdl.SDL_RumbleGamepad.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32]
+    sdl.SDL_RumbleGamepad.restype = ctypes.c_bool
     for f in ("SDL_GetGamepadVendorForID", "SDL_GetGamepadProductForID"):
         getattr(sdl, f).argtypes = [ctypes.c_uint32]
         getattr(sdl, f).restype = ctypes.c_uint16
@@ -189,6 +195,22 @@ def main():
         if len(dirs) == 2:
             dirs = {("left" if x < 0 else "right")} if abs(x) > abs(y) else {("up" if y < 0 else "down")}
         return dirs
+
+    def rumble_reader():
+        # shortcut: rumbles from this thread while the main one reads events; SDL3 locks
+        # its joysticks inside each call, and a pad closed meanwhile only loses one buzz.
+        for line in sys.stdin:
+            try:
+                low, high, ms = (int(v) for v in json.loads(line)["rumble"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            pid = next((p for p in list(order) if p in pads), None)
+            gp = pads.get(pid) if pid is not None else None
+            if gp:
+                sdl.SDL_RumbleGamepad(gp, max(0, min(65535, low)), max(0, min(65535, high)), max(0, min(2000, ms)))
+
+    if not watch:
+        threading.Thread(target=rumble_reader, daemon=True).start()
 
     stick_held = set()
     ev = Event()

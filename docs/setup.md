@@ -98,8 +98,13 @@ Shut down ask for a second press.
 Moving, picking and going back make Caelestia's own sounds (from your installed shell,
 so they match the desktop), and a finished download plays the notification chime you
 picked in Caelestia's settings. Switching tabs, opening your menu, changing the volume,
-warnings and errors have sounds of their own in the same style. They never play over a
-video or a game. Settings → TV → **Sound effects** turns them off.
+warnings and errors have sounds of their own in the same style, and so do TV mode
+starting (with the logo), picking a profile and closing. They never play over a video or
+a game. Settings → TV → **Sound effects** turns them off.
+
+The controller vibrates along: a light tick as you move, a firmer one as you pick, and a
+buzz that grows while you hold Home until it lets go to the desktop. It never buzzes
+during a game. Settings → TV → **Controller vibration** turns it off.
 
 ## Screensaver and sleeping
 

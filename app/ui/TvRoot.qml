@@ -946,6 +946,8 @@ FocusScope {
     BootScreen {
         id: boot
 
+        Component.onCompleted: Sounds.play("boot")
+
         // (No anchors.fill: it would win over the size below, and on a screen that
         // isn't 1080p the scaled splash then covered only part of it.)
         x: 0

@@ -91,11 +91,18 @@ Singleton {
 
     readonly property string helper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/gamepad.py"
 
+    // Vibrate the controller used last: motor strengths 0-65535, for `ms` (Sounds.qml).
+    function rumble(low: int, high: int, ms: int): void {
+        if (pad.running)
+            pad.write(JSON.stringify({ rumble: [low, high, ms] }) + "\n");
+    }
+
     Process {
         id: pad
 
         running: Quickshell.env("TV_PLUGIN_DIR") !== ""
         command: ["python3", "-I", root.helper]
+        stdinEnabled: true
         stdout: SplitParser {
             onRead: line => {
                 let m;

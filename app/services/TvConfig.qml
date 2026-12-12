@@ -94,6 +94,8 @@ Singleton {
             property bool autoStart: true
             // Clicks and chimes as you move around (services/Sounds.qml).
             property bool sounds: true
+            // The controller buzzes as you move, pick and hold Home (services/Sounds.qml).
+            property bool rumble: true
             // Also start when a controller turns on, and the controller's logo button
             // (Xbox / PS) opens TV mode (main.qml watches while TV mode is closed).
             property bool padStart: false
