@@ -176,6 +176,13 @@ Item {
     }
 
     function nav(a: string): bool {
+        // LT / RT: All, Shows, Movies ... from anywhere, even while typing.
+        if (a === "prevPage" || a === "nextPage") {
+            const t = root.filters.map(f => f.id);
+            root.filter = t[(Math.max(0, t.indexOf(root.filter)) + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
+            root.index = 0;
+            return true;
+        }
         if (root.zone === "keys") {
             const lastRow = keyboard.row === keyboard.rows.length;
             const atRight = lastRow ? keyboard.col === keyboard.bottomKeys.length - 1 : keyboard.col === 9;
@@ -361,6 +368,10 @@ Item {
             }
         }
 
+        SubTabGlyph {
+            button: "prevPage"
+        }
+
         Repeater {
             model: root.filters
 
@@ -425,6 +436,10 @@ Item {
                     }
                 }
             }
+        }
+
+        SubTabGlyph {
+            button: "nextPage"
         }
     }
 

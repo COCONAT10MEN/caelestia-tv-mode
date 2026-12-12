@@ -123,6 +123,17 @@ Item {
     }
 
     function nav(a: string): bool {
+        // LT / RT: All, Installed, Favorites, from anywhere (where the focus is stays).
+        if (a === "prevPage" || a === "nextPage") {
+            const t = ["all", "installed", "favorites"];
+            const inChips = root.rowIndex < 0;
+            root.headerAction(t[(Math.max(0, t.indexOf(root.filter)) + (a === "nextPage" ? 1 : -1) + t.length) % t.length]);
+            if (inChips) {
+                root.rowIndex = -1;
+                root.chipIndex = root.chips.findIndex(c => c.id === root.filter);
+            }
+            return true;
+        }
         if (root.rowIndex < 0) {
             switch (a) {
             case "left":
@@ -230,14 +241,33 @@ Item {
             }
         }
 
+        SubTabGlyph {
+            button: "prevPage"
+        }
+
         Repeater {
-            model: root.chips
+            model: root.chips.slice(0, 3)
+            delegate: chipDelegate
+        }
+
+        SubTabGlyph {
+            button: "nextPage"
+        }
+
+        Repeater {
+            model: root.chips.slice(3)
+            delegate: chipDelegate
+        }
+
+        Component {
+            id: chipDelegate
 
             Item {
                 id: chip
 
                 required property var modelData
-                required property int index
+                // Its place in root.chips (two Repeaters share this).
+                readonly property int at: root.chips.findIndex(c => c.id === chip.modelData.id)
 
                 width: chipRow.implicitWidth + 40
                 height: 46
@@ -255,7 +285,7 @@ Item {
                 FocusRing {
                     anchors.fill: parent
                     radius: height / 2
-                    shown: root.active && TvState.zone === "content" && root.rowIndex === -1 && root.chipIndex === chip.index
+                    shown: root.active && TvState.zone === "content" && root.rowIndex === -1 && root.chipIndex === chip.at
                 }
 
                 Row {
@@ -289,7 +319,7 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        root.chipIndex = chip.index;
+                        root.chipIndex = chip.at;
                         root.headerAction(chip.modelData.id);
                         TvState.zone = "content";
                     }

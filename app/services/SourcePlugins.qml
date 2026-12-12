@@ -28,7 +28,7 @@ Singleton {
     // Downloads by video id (an episode's or a movie's): { progress: 0..1 | -1, error, waiting }
     property var downloads: ({})
     // One finished ("Sintel", "Blender Reels S1 E2"), for the notice.
-    signal downloaded(string title)
+    signal downloaded(string title, string show)
     property var queue: []
     // Entries being matched online right now (their ids).
     property var looking: []
@@ -533,11 +533,11 @@ Singleton {
         const s = (subs ?? []).map(x => x.path);
         if (m.kind === "movie") {
             Media.update(m.id, { path: path, subs: s });
-            root.downloaded(m.title);
+            root.downloaded(m.title, m.id);
             return;
         }
         const ep = Media.episodes(m).find(e => e.id === key);
-        root.downloaded(ep ? qsTr("%1 S%2 E%3").arg(m.title).arg(ep.season).arg(ep.number) : m.title);
+        root.downloaded(ep ? qsTr("%1 S%2 E%3").arg(m.title).arg(ep.season).arg(ep.number) : m.title, m.id);
         Media.update(m.id, { seasons: m.seasons.map(se => Object.assign({}, se, { episodes: se.episodes.map(e => e.id === key ? Object.assign({}, e, { path: path, subs: s }) : e) })) });
     }
 

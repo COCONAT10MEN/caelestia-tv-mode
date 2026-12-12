@@ -156,6 +156,17 @@ FocusScope {
             navBar.stepTab(a === "nextTab" ? 1 : -1);
             return;
         }
+        // R3: the tab's own search (Games, Watch, Music), or the Search tab from elsewhere.
+        if (a === "search") {
+            if (root.currentScreen?.search && TvState.tab !== 4) {
+                TvState.zone = "content";
+                root.currentScreen.search();
+            } else {
+                TvState.setTab(4);
+                TvState.zone = "content";
+            }
+            return;
+        }
         // "header" is the navigation bar.
         if (TvState.zone === "header") {
             navBar.nav(a);
@@ -697,6 +708,7 @@ FocusScope {
             TopCorners {
                 width: parent.width
                 onOpenNotifications: root.openNotifications()
+                onOpenDownloads: root.openDownloads()
                 // The tab's tips, by the bell and the clock.
                 tipsShown: !root.topPage
                 hints: root.currentScreen?.typing && !Input.usingPad ? [] : root.plainHints(root.currentScreen?.hints ?? []).concat([{ button: "quick", label: qsTr("Menu") }])
@@ -746,7 +758,6 @@ FocusScope {
             anchors.rightMargin: 96
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 34
-            showHome: false
             visible: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !root.topPage.leaving
             // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
             hints: root.plainHints(root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? []))
@@ -1158,6 +1169,14 @@ FocusScope {
         TvState.zone = "content";
     }
 
+    function openDownloads(): void {
+        if (root.topPage?.isDownloads ?? false)
+            return;
+        if (root.topPage?.isQuickMenu ?? false)
+            root.closePage();
+        root.openPage(downloadsPage, {});
+    }
+
     function openNotifications(): void {
         if (root.topPage?.isNotifs ?? false)
             return;
@@ -1320,10 +1339,7 @@ FocusScope {
             }
             onGoHome: root.goHome()
             onOpenNotifications: root.openNotifications()
-            onOpenDownloads: {
-                root.closePage();
-                root.openPage(downloadsPage, {});
-            }
+            onOpenDownloads: root.openDownloads()
         }
     }
 

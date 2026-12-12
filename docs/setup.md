@@ -83,7 +83,10 @@ like from it to your library or download it.
 and movies you're downloading from plugins, and the games Steam is installing or
 updating, with progress, speed and what's waiting. **A** on a plugin's download stops it
 (press twice); **A** on a Steam one opens Steam's own Downloads page. A note pops up in
-the corner when a download or a game update is done.
+the corner when a download or a game update is done, and it stays on the page under
+**Done** (the last 100, kept between sessions): **A** removes one, **X** clears them. While
+something is downloading, an icon with the count sits by the clock; clicking it opens
+the page.
 
 **Power**: **left/right** picks Sleep, Restart or Shut down, **A** does it. Restart and
 Shut down ask for a second press.

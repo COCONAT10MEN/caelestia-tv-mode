@@ -77,6 +77,7 @@ Singleton {
         case "nextTab": return ps ? "R1" : "RB";
         case "prevPage": return ps ? "L2" : "LT";
         case "nextPage": return ps ? "R2" : "RT";
+        case "search": return ps ? "R3" : "RS";
         // View / Create / Minus.
         case "view":
         case "quick": return sw ? "−" : "⧉";

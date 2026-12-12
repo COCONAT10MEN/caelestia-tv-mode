@@ -253,6 +253,14 @@ Item {
             }
             return true;
         }
+        // LT / RT: the next or previous kind (All, TV shows ... a plugin's tab), from anywhere.
+        if (a === "prevPage" || a === "nextPage") {
+            const t = root.tabs.map(f => f.id);
+            root.filter = t[(Math.max(0, t.indexOf(root.filter)) + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
+            if (root.index < 0)
+                root.topFocus = root.filter;
+            return true;
+        }
         if (a === "x") {
             if (!root.hasAction)
                 return true;
@@ -384,6 +392,10 @@ Item {
             }
         }
 
+        SubTabGlyph {
+            button: "prevPage"
+        }
+
         Repeater {
             model: root.tabs
 
@@ -469,6 +481,10 @@ Item {
                     }
                 }
             }
+        }
+
+        SubTabGlyph {
+            button: "nextPage"
         }
     }
 

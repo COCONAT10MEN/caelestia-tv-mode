@@ -48,6 +48,41 @@ Singleton {
     // A download is done ("Sintel", "Steam · Marvel Rivals is updated").
     signal finished(string text, string icon)
 
+    // What finished before, newest first (for the whole PC, not per profile):
+    // [{ title, type: own|steam, kind (Steam: install|update), cover, time (ms) }]
+    property var history: []
+    readonly property string historyPath: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode/downloads.json"
+
+    function remember(entry: var): void {
+        root.history = [Object.assign({ time: Date.now() }, entry)].concat(root.history).slice(0, 100);
+        Quickshell.execDetached(["mkdir", "-p", root.historyPath.replace(/\/[^/]*$/, "")]);
+        historyFile.setText(JSON.stringify(root.history, null, 1));
+    }
+
+    function forget(index: int): void {
+        root.history = root.history.filter((_, i) => i !== index);
+        historyFile.setText(JSON.stringify(root.history, null, 1));
+    }
+
+    function clearHistory(): void {
+        root.history = [];
+        historyFile.setText("[]");
+    }
+
+    FileView {
+        id: historyFile
+
+        path: root.historyPath
+        printErrors: false
+        onLoaded: {
+            try {
+                const j = JSON.parse(text());
+                if (Array.isArray(j))
+                    root.history = j;
+            } catch (e) {}
+        }
+    }
+
     // Bytes seen last time per appid, for the speed.
     property var last: ({})
 
@@ -81,8 +116,11 @@ Singleton {
                 const now = Date.now();
                 const last = {};
                 for (const id of j.finished ?? []) {
-                    const name = Library.games.find(x => x.appid === id)?.title ?? root.steam.find(x => x.appid === id)?.title;
+                    const g = Library.games.find(x => x.appid === id);
+                    const was = root.steam.find(x => x.appid === id);
+                    const name = g?.title ?? was?.title;
                     root.finished(qsTr("%1 is ready to play").arg(name || qsTr("Your game")), "sports_esports");
+                    root.remember({ title: name || qsTr("A game"), type: "steam", kind: was?.kind ?? "update", cover: g?.cover ?? was?.cover ?? "" });
                 }
                 root.steam = (j.steam ?? []).map(s => {
                     const before = root.last[s.appid];
@@ -110,8 +148,10 @@ Singleton {
     Connections {
         target: SourcePlugins
 
-        function onDownloaded(title: string): void {
+        function onDownloaded(title: string, show: string): void {
             root.finished(qsTr("%1 is downloaded").arg(title), "download_done");
+            const m = Media.find(show);
+            root.remember({ title: title, type: "own", cover: m?.cover ?? "", source: m ? SourcePlugins.name(m.plugin) : "" });
         }
     }
 }

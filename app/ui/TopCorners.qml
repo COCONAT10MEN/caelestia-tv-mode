@@ -15,6 +15,7 @@ Item {
 
     // The desktop's notifications (the bell beside the clock).
     signal openNotifications
+    signal openDownloads
 
     height: 140
 
@@ -83,7 +84,6 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.tipsShown
             hints: root.hints
-            showHome: false
         }
 
         Rectangle {
@@ -113,6 +113,50 @@ Item {
                 visible: Input.pads > 0 && Input.battery >= 0
                 text: Input.battery + "%"
                 color: Input.battery >= 0 && Input.battery <= 15 ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.8)
+            }
+        }
+
+        // Something downloading: how many, and how far the first one is.
+        Item {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: Downloads.count > 0
+            width: 34
+            height: 34
+
+            Symbol {
+                anchors.centerIn: parent
+                text: "download"
+                size: 28
+                color: Qt.alpha(Colours.palette.m3onSurface, dlArea.containsMouse ? 1 : 0.8)
+            }
+
+            Rectangle {
+                x: parent.width - width / 2 - 4
+                y: -4
+                width: Math.max(20, dlBadge.implicitWidth + 10)
+                height: 20
+                radius: 10
+                color: Colours.palette.m3primary
+
+                TText {
+                    id: dlBadge
+
+                    anchors.centerIn: parent
+                    text: Downloads.count
+                    font.pixelSize: 12
+                    font.weight: 700
+                    color: Colours.palette.m3onPrimary
+                }
+            }
+
+            MouseArea {
+                id: dlArea
+
+                anchors.fill: parent
+                anchors.margins: -8
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openDownloads()
             }
         }
 

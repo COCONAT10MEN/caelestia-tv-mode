@@ -283,6 +283,14 @@ Item {
             Music.shuffleAll(Music.tracks);
             return true;
         }
+        // LT / RT: Songs, Liked, Playlists, Albums, Artists, from anywhere.
+        if (a === "prevPage" || a === "nextPage") {
+            const t = root.filters.map(f => f.id);
+            root.filter = t[(Math.max(0, t.indexOf(root.filter)) + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
+            if (root.index < 0)
+                root.topFocus = root.filter;
+            return true;
+        }
         if (a === "details") {
             Music.toggle();
             return true;
@@ -334,10 +342,6 @@ Item {
             else if (root.grid && Math.floor(root.index / c) < Math.floor((root.items.length - 1) / c))
                 root.index = root.items.length - 1;
             return true;
-        case "prevPage":
-        case "nextPage":
-            root.index = Math.max(0, Math.min(root.items.length - 1, root.index + (a === "nextPage" ? 8 : -8) * c));
-            return true;
         case "accept":
             root.activate();
             return true;
@@ -362,6 +366,10 @@ Item {
                 duration: 220
                 easing.type: Easing.OutCubic
             }
+        }
+
+        SubTabGlyph {
+            button: "prevPage"
         }
 
         Repeater {
@@ -437,6 +445,10 @@ Item {
                     }
                 }
             }
+        }
+
+        SubTabGlyph {
+            button: "nextPage"
         }
 
         Repeater {

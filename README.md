@@ -87,8 +87,8 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
   music player, boosted past 100 like VLC. The volume keys (and + / −) work on every
   screen with a bar that pops up, and past 125% it checks with you once first.
 - **Downloads, all in one place.** Your menu → Downloads lists episodes and movies coming
-  from plugins and the games Steam is installing or updating, with progress and speed.
-  A note pops up when one is done.
+  from plugins and the games Steam is installing or updating, with progress and speed,
+  and what finished before. A note pops up when one is done.
 - **Power, a screensaver, and sleep.** Sleep, restart or shut down from your menu. Leave
   it alone and the Caelestia logo drifts around the screen like an old DVD player, and if
   you like, the PC goes to sleep after a while.
@@ -107,7 +107,8 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 - **Your year, in numbers.** Stats on what you watch, hear and play, kept on your
   computer only, and a recap every December.
 - **Made for a controller.** Xbox or PlayStation, the button hints follow whatever you
-  touched last. Keyboard and mouse work too.
+  touched last. Bumpers switch tabs, triggers switch what's inside a tab (Movies, Albums
+  ...), the right stick searches. Keyboard and mouse work too.
 - **Looks the way you want.** Material 3 Expressive, colours from the artwork, and a
   short tour on first start that asks how you like things.
 - **Light.** It sits at zero CPU when you're not doing anything, so an old laptop or a

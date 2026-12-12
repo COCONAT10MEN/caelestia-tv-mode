@@ -6,7 +6,8 @@ nothing needs compiling) and prints one JSON object per line on stdout:
 
   {"e": "nav", "k": "up"}            D-pad / left stick, with key repeat while held
   {"e": "btn", "k": "accept"}        a button press (accept, back, options, details,
-                                     x, view, prevTab, nextTab, prevPage, nextPage)
+                                     x, view, prevTab, nextTab, prevPage, nextPage,
+                                     search: pressing the right stick)
   {"e": "home", "k": "tap"|"hold"}   Home / PS button: a short press, or held for 0.8 s
   {"e": "home", "k": "down"|"up"}    raw Home state, for the hold-progress ring
   {"e": "pads", "count": 1, "name": "DualSense Wireless Controller",
@@ -90,6 +91,7 @@ BUTTONS = {
     SOUTH: "accept", EAST: "back", WEST: "x", NORTH: "details",
     START: "options", BACK: "view",
     LSHOULDER: "prevTab", RSHOULDER: "nextTab",
+    RSTICK: "search",
 }
 DPAD = {DUP: "up", DDOWN: "down", DLEFT: "left", DRIGHT: "right"}
 
