@@ -20,7 +20,11 @@
     environment, never on a command line.
   - `scan.py` reads folders into shows, seasons, episodes and movies, matches them with
     TMDB, and builds the entries you confirmed (ffprobe, ffmpegthumbnailer).
-  - `media.py` turns stream links into entries (yt-dlp).
+  - `media.py` turns stream links into entries (yt-dlp). Old ones still play; new online
+    shows and movies come from source plugins.
+  - `sources.py` runs [source plugins](source-plugins.md): their lists, shows, movies and
+    streams (checked, with time limits and a saved copy for offline), downloads (ffmpeg
+    for HLS/DASH), installing and removing them, and the online lookup for their details.
   - `music.py` reads your music's tags, covers and lyrics (ffprobe, ffmpeg) and looks up
     what's missing (Deezer, iTunes, LRCLIB, Wikipedia), and `music_player.py` plays it in
     the background with an audio-only mpv.

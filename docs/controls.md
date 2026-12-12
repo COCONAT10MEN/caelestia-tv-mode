@@ -25,6 +25,9 @@ and Artist, **LT/RT** jump 10 s, **X** like. In the queue, **X** takes a song ou
 Music tab, **right** goes into the mini player, **≡** opens More on a song, album or
 artist, **Y** pauses or resumes and **X** shuffles everything.
 
+In a source plugin's tab in Watch, **Y** adds the show or movie to your library. On a show
+from a plugin, **Y** downloads the focused episode and **≡** its whole season.
+
 In the file picker: **A** opens or chooses, **B** goes up (or clears the search), **X**
 uses the folder you're in, **Y** searches, **≡** changes the view (list/grid, sort,
 hidden files, every file type, type a path), **LB/RB** go back/forward and **LT/RT** a page

@@ -6,11 +6,12 @@ import Quickshell.Io
 
 // The Watch library (movies and shows): ~/.local/share/caelestia-tv-mode/media.json
 //   { "items": [{ id, kind: "movie" | "show", title, year, description, genres, cover,
-//                 backdrop, runtime, source: "local" | "link", path | url,
+//                 backdrop, runtime, source: "local" | "link" | "plugin", path | url,
 //                 seasons: [{ number, episodes: [{ id, number, title, path | url,
 //                                                  source, thumb, runtime }] }] }] }
-// Entries are built by helpers/scan.py (folders) and helpers/media.py (links); where
-// you stopped lives in History.
+// Entries are built by helpers/scan.py (folders), helpers/media.py (links) and
+// SourcePlugins (online sources: plugin, remote ids, a path once downloaded); where you
+// stopped lives in History.
 Singleton {
     id: root
 
@@ -118,6 +119,10 @@ Singleton {
 
     function mixedLabel(show: var): string {
         const eps = root.episodes(show);
+        if (show?.source === "plugin") {
+            const saved = eps.filter(e => e.path).length;
+            return SourcePlugins.name(show.plugin) + (saved === 0 ? "" : saved === eps.length ? qsTr(" · downloaded") : qsTr(" · %1 downloaded").arg(saved));
+        }
         const links = eps.filter(e => e.source === "link").length;
         if (links === 0)
             return qsTr("Local files");
@@ -147,7 +152,10 @@ Singleton {
         else if (!isShow && prog > 0)
             cta = qsTr("Resume");
         const meta = [];
-        if (isShow) {
+        if (isShow && m.partial) {
+            if (m.year)
+                meta.push(String(m.year));
+        } else if (isShow) {
             meta.push(seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons));
             meta.push(eps.length === 1 ? qsTr("1 episode") : qsTr("%1 episodes").arg(eps.length));
         } else {
@@ -158,7 +166,7 @@ Singleton {
         }
         for (const g of m.genres ?? [])
             meta.push(g);
-        const sub = isShow ? [qsTr("Show"), seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons)] : [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).concat([m.source === "link" ? qsTr("stream") : qsTr("local")]);
+        const sub = isShow ? [qsTr("Show"), seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons)] : [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).concat([m.source === "plugin" ? SourcePlugins.name(m.plugin) : m.source === "link" ? qsTr("stream") : qsTr("local")]);
         return {
             id: m.id,
             type: "media",
@@ -169,9 +177,9 @@ Singleton {
             // Covers are online art only (TMDB's poster, or its backdrop for landscape
             // covers), never a frame from the video; without one the tile shows an icon.
             cover: m.cover || "",
-            wideCover: root.onlineBackdrop(m),
+            wideCover: m.source === "plugin" ? (m.backdrop || "") : root.onlineBackdrop(m),
             hero: m.backdrop || "",
-            sourceLabel: isShow ? root.mixedLabel(m) : (m.source === "link" ? qsTr("Stream link") : qsTr("Local file")),
+            sourceLabel: isShow ? root.mixedLabel(m) : m.source === "plugin" ? SourcePlugins.name(m.plugin) + (m.path ? qsTr(" · downloaded") : "") : (m.source === "link" ? qsTr("Stream link") : qsTr("Local file")),
             meta: meta.join(" · "),
             sub: sub.join(" · "),
             description: m.description || "",
@@ -217,6 +225,10 @@ Singleton {
                         title: m.title,
                         subtitle: [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).join(" · "),
                         source: root.sourceOf(m),
+                        // From an online source and not downloaded: asked for when played.
+                        plugin: m.path ? "" : (m.plugin ?? ""),
+                        remoteKind: "movie",
+                        remote: m.remote ?? "",
                         subs: m.subs ?? [],
                         start: fromStart || !h || h.watched ? 0 : (h.position ?? 0)
                     }],
@@ -240,6 +252,9 @@ Singleton {
                     number: e.number,
                     show: m.title,
                     source: root.sourceOf(e),
+                    plugin: e.path ? "" : (m.plugin ?? ""),
+                    remoteKind: "episode",
+                    remote: e.remote ?? "",
                     subs: e.subs ?? [],
                     thumb: e.thumb ? (e.thumb.startsWith("/") ? "file://" + e.thumb : e.thumb) : "",
                     start: (k === i && fromStart) || !h || h.watched ? 0 : (h.position ?? 0)

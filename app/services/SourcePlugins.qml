@@ -1,0 +1,456 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Source plugins (helpers/sources.py, docs/source-plugins.md): online libraries, each
+// with its own tab in Watch. Their shows and movies look like library entries
+// (Media.card works on them), with source: "plugin", plugin: <plugin id> and remote:
+// <the plugin's own id>. Movies and shows stay apart: their own calls, and ids
+// "src:<plugin>:movie:<id>" / "src:<plugin>:show:<id>", so the same id can be both. Adding one to the library keeps it with your local ones;
+// downloading an episode gives it a path, and from then on it plays from the file.
+Singleton {
+    id: root
+
+    readonly property string pluginDir: Quickshell.env("TV_PLUGIN_DIR") || ""
+    readonly property var helper: ["python3", "-I", root.pluginDir + "/helpers/sources.py"]
+    readonly property string downloadsDir: TvConfig.data.downloadsFolder || ((Quickshell.env("XDG_VIDEOS_DIR") || Quickshell.env("HOME") + "/Videos") + "/TV mode")
+
+    // Installed: [{ id, name, icon, version, description, kinds: ["show", "movie"], dir }]
+    property var list: []
+    // Folders that aren't sources: [{ dir, message }]
+    property var problems: []
+    // Each source's library as far as it's loaded:
+    // { <id>: { items: [entry], next: { show: page, movie: page }, more, loading,
+    //          error: { code, title, message } | null, stale: time } }
+    property var catalogs: ({})
+    // Downloads by video id (an episode's or a movie's): { progress: 0..1 | -1, error, waiting }
+    property var downloads: ({})
+    property var queue: []
+    // Entries being matched online right now (their ids).
+    property var looking: []
+    property string lastError: ""
+
+    function source(id: string): var {
+        return root.list.find(s => s.id === id) ?? null;
+    }
+
+    function name(id: string): string {
+        return root.source(id)?.name ?? id;
+    }
+
+    function entryId(plugin: string, kind: string, remote: string): string {
+        return "src:" + plugin + ":" + kind + ":" + remote;
+    }
+
+    function inLibrary(id: string): bool {
+        return Media.find(id) !== null;
+    }
+
+    // What the source sent, as a library entry (episodes keep their ids for good: the
+    // source's own, so history follows them whatever their numbers become).
+    function toEntry(plugin: string, kind: string, it: var, full: bool): var {
+        const id = root.entryId(plugin, kind, it.id);
+        const e = {
+            id: id, kind: kind, title: it.title, year: it.year, description: it.description,
+            genres: it.genres, cover: it.cover, backdrop: it.backdrop, runtime: it.runtime,
+            source: "plugin", plugin: plugin, remote: it.id, info: "source", seasonArt: 3
+        };
+        if (kind === "show") {
+            e.seasons = (it.seasons ?? []).map(s => ({
+                        number: s.number, name: s.name, poster: s.poster,
+                        episodes: s.episodes.map(x => ({ id: id + "|" + x.id, remote: x.id, number: x.number, title: x.title || qsTr("Episode %1").arg(x.number), description: x.description, thumb: x.thumb, runtime: x.runtime, source: "plugin" }))
+                    }));
+            // From the library list: no seasons yet ("show" brings them).
+            if (!full)
+                e.partial = true;
+        }
+        return e;
+    }
+
+    // ------------------------------------------------------------------ calls
+
+    // done(reply): { ok, data, error, stale }; never throws, always answers.
+    function call(args: var, done: var): void {
+        if (!root.pluginDir) {
+            done({ ok: false, error: { code: "failed", title: qsTr("Plugins aren't available here."), message: "" } });
+            return;
+        }
+        const p = oneShot.createObject(root, { command: root.helper.concat(args) });
+        p.finished.connect(done);
+        p.running = true;
+    }
+
+    function refresh(): void {
+        root.call(["list"], j => {
+            root.list = j?.sources ?? [];
+            root.problems = j?.problems ?? [];
+            // Gone ones lose their tab's data.
+            const keep = {};
+            for (const s of root.list)
+                if (root.catalogs[s.id])
+                    keep[s.id] = root.catalogs[s.id];
+            root.catalogs = keep;
+        });
+    }
+
+    function setCatalog(id: string, fields: var): void {
+        const c = Object.assign({}, root.catalogs);
+        c[id] = Object.assign({ items: [], next: {}, more: false, loading: false, error: null, stale: 0 }, c[id] ?? {}, fields);
+        root.catalogs = c;
+    }
+
+    // The plugin's library: the first page of its shows and its movies (again, with
+    // fresh: true), or the next page of each that has more. Each page joins the end
+    // (shows and movies taking turns), so what's on screen never moves.
+    function loadCatalog(id: string, more: bool): void {
+        const cur = root.catalogs[id];
+        const kinds = (root.source(id)?.kinds ?? []).filter(k => !more || cur?.next?.[k]);
+        if (cur?.loading || !kinds.length)
+            return;
+        if (!more && cur && !cur.error && cur.items.length && !cur.fresh)
+            return;
+        root.setCatalog(id, { loading: true });
+        const got = {};
+        for (const k of kinds) {
+            root.call(["call", id, k + "s"].concat(more ? [String(cur.next[k])] : []), j => {
+                got[k] = j;
+                if (Object.keys(got).length < kinds.length)
+                    return;
+                const before = more ? (root.catalogs[id]?.items ?? []) : [];
+                const seen = new Set(before.map(e => e.id));
+                const lists = kinds.map(x => (got[x]?.data?.items ?? []).map(it => root.toEntry(id, x, it, false)));
+                const items = [];
+                for (let i = 0; i < Math.max(0, ...lists.map(l => l.length)); i++)
+                    for (const l of lists)
+                        if (l[i] && !seen.has(l[i].id))
+                            items.push(l[i]);
+                const next = Object.assign({}, more ? cur.next : {});
+                for (const x of kinds)
+                    next[x] = got[x]?.data ? (got[x].data.next ?? "") : (more ? next[x] : "");
+                const failed = kinds.map(x => got[x]).filter(r => !r?.ok);
+                const saved = failed.map(r => r?.stale ?? 0).filter(t => t);
+                root.setCatalog(id, {
+                    loading: false,
+                    fresh: false,
+                    items: before.concat(items),
+                    next: next,
+                    more: Object.values(next).some(v => v),
+                    error: failed.length ? (failed[0]?.error ?? null) : null,
+                    // The oldest saved copy shown, if any.
+                    stale: saved.length ? Math.min(...saved) : 0
+                });
+            });
+        }
+    }
+
+    function reload(id: string): void {
+        root.setCatalog(id, { fresh: true, error: null });
+        root.loadCatalog(id, false);
+    }
+
+    // One show or movie in full. done(entry | null, error, stale)
+    function fetchItem(plugin: string, kind: string, remote: string, done: var): void {
+        root.call(["call", plugin, kind, remote], j => done(j?.data ? root.toEntry(plugin, kind, j.data, true) : null, j?.ok ? null : (j?.error ?? null), j?.stale ?? 0));
+    }
+
+    // Where to play a video from right now (kind: "movie" or "episode").
+    // done({ url, headers, subtitles } | null, error)
+    function stream(plugin: string, kind: string, remote: string, done: var): void {
+        root.call(["call", plugin, "stream", kind, remote], j => done(j?.ok ? j.data : null, j?.ok ? null : (j?.error ?? { code: "failed", title: qsTr("That couldn't be played."), message: "" })));
+    }
+
+    // ------------------------------------------------------------------ library
+
+    // Into your library, beside your local shows and movies. A show from the list (no
+    // seasons yet) is fetched in full first. done(ok)
+    function add(entry: var, done: var): void {
+        if (root.inLibrary(entry.id)) {
+            done?.(true);
+            return;
+        }
+        if (!entry.partial && (entry.kind === "movie" || (entry.seasons ?? []).length)) {
+            Media.put(Object.assign({}, entry, { added: Math.floor(Date.now() / 1000) }));
+            done?.(true);
+            return;
+        }
+        root.fetchItem(entry.plugin, entry.kind, entry.remote, (full, error) => {
+            if (!full || error) {
+                root.lastError = error?.title ?? qsTr("That couldn't be added.");
+                done?.(false);
+                return;
+            }
+            Media.put(Object.assign({}, full, { added: Math.floor(Date.now() / 1000) }));
+            done?.(true);
+        });
+    }
+
+    // A show in your library, brought up to date with its source: new episodes join,
+    // ones already there keep their downloads, and details you chose to get online stay.
+    function sync(id: string): void {
+        const m = Media.find(id);
+        if (!m || m.source !== "plugin")
+            return;
+        root.fetchItem(m.plugin, m.kind, m.remote, full => {
+            const cur = Media.find(id);
+            if (!full || !cur)
+                return;
+            const old = {};
+            for (const e of Media.episodes(cur))
+                old[e.id] = e;
+            const own = cur.info === "lookup";
+            const fields = own ? {} : { title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
+            if (cur.kind === "show") {
+                fields.seasons = (full.seasons ?? []).map(s => {
+                    const was = (cur.seasons ?? []).find(x => x.number === s.number) ?? {};
+                    return Object.assign({}, s, own ? { name: was.name || s.name, poster: was.poster || s.poster } : {}, {
+                        episodes: s.episodes.map(e => {
+                            const o = old[e.id];
+                            if (!o)
+                                return e;
+                            // Kept from before: the file, and online names if chosen.
+                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path ? o.thumb : e.thumb }, own ? { title: o.title, description: o.description || e.description } : {});
+                        })
+                    });
+                });
+                // Downloaded episodes the source no longer lists stay (the file is yours).
+                for (const o of Object.values(old)) {
+                    if (!o.path || Media.episodes({ seasons: fields.seasons }).some(e => e.id === o.id))
+                        continue;
+                    let s = fields.seasons.find(x => x.number === o.season);
+                    if (!s) {
+                        s = { number: o.season, episodes: [] };
+                        fields.seasons.push(s);
+                    }
+                    s.episodes.push(Object.assign({}, o));
+                }
+                fields.seasons.sort((a, b) => a.number - b.number);
+            }
+            Media.update(id, fields);
+        });
+    }
+
+    // Details from the source ("source"), or matched on TMDB / AniList / TVmaze like a
+    // folder you add ("lookup"). Done shows the error, if any, in lastError.
+    function setInfo(id: string, mode: string): void {
+        const m = Media.find(id);
+        if (!m || root.looking.includes(id))
+            return;
+        root.lastError = "";
+        if (mode === "source") {
+            Media.update(id, { info: "source", tmdb: 0 });
+            root.sync(id);
+            return;
+        }
+        root.looking = root.looking.concat([id]);
+        const req = { kind: m.kind, title: m.title, year: m.year ?? 0, runtime: m.runtime ?? 0, key: TvConfig.data.metadataKey ?? "", seasons: (m.seasons ?? []).map(s => ({ number: s.number, episodes: s.episodes.map(e => ({ number: e.number, title: e.title })) })) };
+        const p = oneShot.createObject(root, { command: root.helper.concat(["lookup"]), request: req });
+        p.finished.connect(j => {
+            root.looking = root.looking.filter(x => x !== id);
+            const cur = Media.find(id);
+            if (!cur)
+                return;
+            if (!j?.ok) {
+                root.lastError = j?.error ? (j.error.title + (j.error.message ? " " + j.error.message : "")) : qsTr("Nothing came back. Try again.");
+                return;
+            }
+            const d = j.data;
+            const fields = { info: "lookup", title: d.title || cur.title, year: d.year || cur.year, description: d.description || cur.description, genres: d.genres?.length ? d.genres : cur.genres, cover: d.cover || cur.cover, backdrop: d.backdrop || cur.backdrop, tmdb: d.tmdb || 0 };
+            if (cur.kind === "show")
+                fields.seasons = cur.seasons.map(s => {
+                    const f = d.seasons?.[String(s.number)] ?? {};
+                    return Object.assign({}, s, { name: f.name || s.name, poster: f.poster || s.poster, episodes: s.episodes.map(e => {
+                                const fe = f.episodes?.[String(e.number)] ?? {};
+                                return Object.assign({}, e, { title: fe.title || e.title, description: fe.description || e.description });
+                            }) });
+                });
+            Media.update(id, fields);
+        });
+        p.running = true;
+    }
+
+    // ------------------------------------------------------------------ downloads
+
+    function fileName(s: string): string {
+        return (s || "").replace(/[\/\\:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Video";
+    }
+
+    // Episodes (or the movie itself, with no list) to download. The show or movie joins
+    // your library first: that's where the files go.
+    function download(entry: var, episodes: var): void {
+        root.add(entry, ok => {
+            const m = ok ? Media.find(entry.id) : null;
+            if (!m)
+                return;
+            const base = root.downloadsDir + "/" + root.fileName(root.name(m.plugin)) + "/" + root.fileName(m.title + (m.year ? " (" + m.year + ")" : ""));
+            const wanted = m.kind === "movie" ? [m] : Media.episodes(m).filter(e => (episodes ?? []).some(x => x.id === e.id));
+            const jobs = wanted.filter(v => !v.path && !root.downloads[v.id]).map(v => ({
+                        key: v.id, show: m.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote,
+                        file: m.kind === "movie" ? base + "/" + root.fileName(m.title) : base + "/" + qsTr("Season %1").arg(v.season) + "/" + root.fileName(m.title + " - S" + String(v.season).padStart(2, "0") + "E" + String(v.number).padStart(2, "0") + (v.title ? " - " + v.title : ""))
+                    }));
+            if (!jobs.length)
+                return;
+            const d = Object.assign({}, root.downloads);
+            for (const j of jobs)
+                d[j.key] = { progress: 0, waiting: true, error: null, show: m.id };
+            root.downloads = d;
+            root.queue = root.queue.concat(jobs);
+            root.nextDownload();
+        });
+    }
+
+    function setDownload(key: string, fields: var): void {
+        const d = Object.assign({}, root.downloads);
+        if (fields === null)
+            delete d[key];
+        else
+            d[key] = Object.assign({}, d[key] ?? {}, fields);
+        root.downloads = d;
+    }
+
+    function downloading(showId: string): bool {
+        return Object.values(root.downloads).some(d => d.show === showId && !d.error);
+    }
+
+    // Stops everything waiting or going for a show (or everything, with "").
+    function cancel(showId: string): void {
+        root.queue = root.queue.filter(j => showId !== "" && j.show !== showId);
+        const d = {};
+        for (const [k, v] of Object.entries(root.downloads))
+            if (showId !== "" && v.show !== showId)
+                d[k] = v;
+        root.downloads = d;
+        if (dl.running && (showId === "" || dl.jobs.some(j => j.show === showId)))
+            dl.signal(15);
+    }
+
+    function nextDownload(): void {
+        if (dl.running || !root.queue.length)
+            return;
+        // One show at a time, in order.
+        const show = root.queue[0].show;
+        dl.jobs = root.queue.filter(j => j.show === show);
+        root.queue = root.queue.filter(j => j.show !== show);
+        for (const j of dl.jobs)
+            root.setDownload(j.key, { waiting: false });
+        dl.running = true;
+    }
+
+    function finished(key: string, path: string, subs: var): void {
+        const job = dl.jobs.find(j => j.key === key);
+        root.setDownload(key, null);
+        const m = job ? Media.find(job.show) : null;
+        if (!m)
+            return;
+        const s = (subs ?? []).map(x => x.path);
+        if (m.kind === "movie") {
+            Media.update(m.id, { path: path, subs: s });
+            return;
+        }
+        Media.update(m.id, { seasons: m.seasons.map(se => Object.assign({}, se, { episodes: se.episodes.map(e => e.id === key ? Object.assign({}, e, { path: path, subs: s }) : e) })) });
+    }
+
+    Process {
+        id: dl
+
+        property var jobs: []
+
+        command: root.helper.concat(["download"])
+        stdinEnabled: true
+        onStarted: {
+            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file })) }) + "\n");
+            stdinEnabled = false;
+        }
+        stdout: SplitParser {
+            onRead: line => {
+                let m;
+                try {
+                    m = JSON.parse(line);
+                } catch (e) {
+                    return;
+                }
+                if (m.e === "progress" && root.downloads[m.key])
+                    root.setDownload(m.key, { progress: m.progress });
+                else if (m.e === "done")
+                    root.finished(m.key, m.path, m.subs);
+                else if (m.e === "error" && root.downloads[m.key])
+                    root.setDownload(m.key, { error: m.error, progress: 0 });
+            }
+        }
+        onExited: {
+            // Cut short (stopped, or the helper died): what didn't finish goes.
+            for (const j of dl.jobs)
+                if (root.downloads[j.key] && !root.downloads[j.key].error)
+                    root.setDownload(j.key, null);
+            dl.jobs = [];
+            dl.stdinEnabled = true;
+            Qt.callLater(root.nextDownload);
+        }
+    }
+
+    // ------------------------------------------------------------------ installing
+
+    // A folder (or a git link) with a source.json. done(ok, message)
+    function install(from: string, done: var): void {
+        root.call(["install", from], j => {
+            root.refresh();
+            done?.(!!j?.ok, j?.ok ? qsTr("%1 added").arg(j.name) : (j?.error ? j.error.title + (j.error.message ? " " + j.error.message : "") : qsTr("That couldn't be added.")));
+        });
+    }
+
+    // To the trash (it may hold a login of its own). What you added from it stays in
+    // your library, as do the files you downloaded.
+    function remove(id: string, done: var): void {
+        // Only its own downloads stop.
+        for (const show of new Set(Object.values(root.downloads).map(d => d.show)))
+            if (show.startsWith("src:" + id + ":"))
+                root.cancel(show);
+        root.call(["remove", id], j => {
+            root.refresh();
+            done?.(!!j?.ok, j?.ok ? "" : (j?.error?.title ?? "") + " " + (j?.error?.message ?? ""));
+        });
+    }
+
+    Component.onCompleted: root.refresh()
+
+    // A failure says so for a while, then goes.
+    onLastErrorChanged: if (root.lastError) clearError.restart()
+
+    Timer {
+        id: clearError
+
+        interval: 7000
+        onTriggered: root.lastError = ""
+    }
+
+    Component {
+        id: oneShot
+
+        Process {
+            id: proc
+
+            property var request: null
+
+            signal finished(var reply)
+
+            stdinEnabled: proc.request !== null
+            onStarted: {
+                if (proc.request !== null) {
+                    write(JSON.stringify(proc.request) + "\n");
+                    stdinEnabled = false;
+                }
+            }
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    let j = null;
+                    try {
+                        j = JSON.parse(text.trim().split("\n").pop());
+                    } catch (e) {}
+                    proc.finished(j ?? { ok: false, error: { code: "failed", title: qsTr("Something went wrong."), message: "" } });
+                    proc.destroy();
+                }
+            }
+        }
+    }
+}

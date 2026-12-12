@@ -57,7 +57,13 @@ TvPage {
         r.push({ id: "description", kind: "text", label: qsTr("Description") + (root.shown.description ? from("details") : ""), value: root.shown.description ?? "" });
         r.push({ id: "cover", kind: "image", label: qsTr("Cover") + from("cover"), sub: qsTr("A 2:3 picture (a poster)"), value: root.shown.cover ?? "" });
         r.push({ id: "backdrop", kind: "image", label: qsTr("Backdrop") + from("backdrop"), sub: qsTr("A 16:9 picture; it also sets the accent colour"), value: root.shown.backdrop ?? "" });
-        if (root.mode === "media" && root.media?.source !== "link") {
+        // From an online source: its own details, or matched like a folder you add.
+        if (root.mode === "media" && root.media?.source === "plugin") {
+            const src = SourcePlugins.name(root.media.plugin);
+            const busy = SourcePlugins.looking.includes(root.itemId);
+            r.push({ id: "info", kind: "action", icon: "travel_explore", label: busy ? qsTr("Looking it up…") : root.media.info === "lookup" ? qsTr("Details: online (TMDB, AniList, TVmaze)") : qsTr("Details: from %1").arg(src), sub: SourcePlugins.lastError || (root.media.info === "lookup" ? qsTr("Press to go back to %1's own").arg(src) : qsTr("Press to look it up online instead, like the shows and movies you add from folders")) });
+        }
+        if (root.mode === "media" && root.media?.source !== "link" && root.media?.source !== "plugin") {
             const ids = root.media?.ids ?? {};
             const on = root.media?.tmdb ? "TMDB" : ids.anilist ? "AniList" : ids.tvmaze ? "TVmaze" : "";
             r.push({ id: "match", kind: "action", icon: "travel_explore", label: root.rebuilding ? qsTr("Matching…") : qsTr("Change match"), sub: on ? qsTr("Matched on %1. Search TMDB, AniList and TVmaze for another.").arg(on) : qsTr("Not matched: from the file names") });
@@ -67,12 +73,13 @@ TvPage {
             if (lines.length)
                 r.push({ id: "sources", kind: "info", label: qsTr("Where the rest came from"), value: lines.map(l => l.label + ": " + l.value).join("\n") });
         }
-        if (root.mode === "media" && root.media?.kind === "show")
+        // (A source's own seasons come back as it lists them, so they aren't edited here.)
+        if (root.mode === "media" && root.media?.kind === "show" && root.media?.source !== "plugin")
             r.push({ id: "episodes", kind: "action", icon: "format_list_numbered", label: qsTr("Episodes and seasons"), sub: qsTr("Move, renumber, rename or remove episodes") });
         if (root.external)
             r.push({ id: "reset", kind: "action", icon: "restart_alt", label: qsTr("Reset to %1's").arg(root.sourceName), sub: Overrides.has(root.itemId) ? qsTr("Undo every edit made here") : qsTr("Nothing edited yet") });
         if (root.mode === "media")
-            r.push({ id: "remove", kind: "action", icon: "delete", danger: true, label: root.confirm === "remove" ? qsTr("Press again to remove") : (root.media?.kind === "show" ? qsTr("Remove show from library") : qsTr("Remove movie from library")), sub: qsTr("The files stay where they are") });
+            r.push({ id: "remove", kind: "action", icon: "delete", danger: true, label: root.confirm === "remove" ? qsTr("Press again to remove") : (root.media?.kind === "show" ? qsTr("Remove show from library") : qsTr("Remove movie from library")), sub: root.media?.source === "plugin" ? qsTr("Still on %1; downloaded files stay where they are").arg(SourcePlugins.name(root.media.plugin)) : qsTr("The files stay where they are") });
         return r;
     }
     readonly property var current: rows[index] ?? null
@@ -168,6 +175,8 @@ TvPage {
                 root.rebuilding = true;
                 Importer.rebuild(m, pick, () => root.rebuilding = false);
             });
+        } else if (r.id === "info") {
+            SourcePlugins.setInfo(root.itemId, root.media.info === "lookup" ? "source" : "lookup");
         } else if (r.id === "episodes") {
             root.openEpisodes(root.itemId);
         } else if (r.id === "reset") {

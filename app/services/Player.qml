@@ -53,6 +53,16 @@ Singleton {
     function play(playlist: var): void {
         if (!playlist?.items?.length || root.running)
             return;
+        // shortcut: plain mpv gets only the chosen video from an online source, without
+        // the source's headers; fine while the video module is the normal way to play.
+        const first = playlist.items[playlist.index ?? 0];
+        if (!root.embedded && !first.source && first.plugin) {
+            SourcePlugins.stream(first.plugin, first.remoteKind, first.remote, s => {
+                if (s)
+                    root.play(Object.assign({}, playlist, { items: [Object.assign({}, first, { source: s.url, subs: s.subtitles.map(x => x.url) })], index: 0 }));
+            });
+            return;
+        }
         root.current = playlist.items[playlist.index ?? 0];
         if (!playlist.trailer)
             Stats.videoStart(playlist);

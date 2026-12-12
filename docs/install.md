@@ -15,7 +15,7 @@ For movies and shows you also need:
   computer the first time TV mode opens (in the background, in a few seconds), so it always
   matches your Qt. Until then, or without them, videos still play in plain mpv.
 - `ffmpeg` and `ffmpegthumbnailer` for lengths and episode thumbnails.
-- `yt-dlp` for stream links.
+- `yt-dlp` for web videos (stream links you added before, and plugins that hand over a web page).
 
 On Arch and CachyOS:
 

@@ -18,7 +18,7 @@ Singleton {
         case "files": return qsTr("the file names");
         case "frame": return qsTr("the video");
         case "you": return qsTr("you");
-        default: return "";
+        default: return code.startsWith("plugin:") ? SourcePlugins.name(code.slice(7)) : "";
         }
     }
 
@@ -26,11 +26,18 @@ Singleton {
         return (path ?? "").indexOf("/caelestia-tv-mode/media/thumbs/") >= 0;
     }
 
+    // From a source plugin, with its own details: "plugin:<id>" for what has no code.
+    function plugin(m: var): string {
+        return m?.source === "plugin" && m.info !== "lookup" ? "plugin:" + m.plugin : "";
+    }
+
     // One field of an entry or candidate: "tmdb", "anilist" ... ("" when it has none).
     function of(m: var, field: string): string {
         const s = m?.src?.[field];
         if (s)
             return s;
+        if (root.plugin(m))
+            return field === "cover" && !m.cover || field === "backdrop" && !m.backdrop ? "" : root.plugin(m);
         if (field === "details")
             return m?.tmdb ? "tmdb" : "files";
         const pic = field === "cover" ? m?.cover : m?.backdrop;
@@ -59,21 +66,22 @@ Singleton {
     // The seasons and episodes of a show, line by line: [{label, value}].
     function showLines(m: var): var {
         const posters = {}, names = {}, titles = {}, pics = {}, descs = {};
+        const p = root.plugin(m);
         const add = (o, k) => {
             if (k)
                 o[k] = (o[k] ?? 0) + 1;
         };
         for (const s of m?.seasons ?? []) {
             if (s.poster || s.posterUrl)
-                add(posters, s.src?.poster ?? (m.tmdb ? "tmdb" : ""));
+                add(posters, s.src?.poster ?? (p || (m.tmdb ? "tmdb" : "")));
             if (s.name)
-                add(names, s.src?.name ?? (m.tmdb ? "tmdb" : ""));
+                add(names, s.src?.name ?? (p || (m.tmdb ? "tmdb" : "")));
             for (const e of s.episodes ?? []) {
-                add(titles, e.edited ? "you" : (e.src?.title ?? (root.generic(e.title) ? "files" : m.tmdb ? "tmdb" : "files")));
+                add(titles, e.edited ? "you" : (e.src?.title ?? (p || (root.generic(e.title) ? "files" : m.tmdb ? "tmdb" : "files"))));
                 const thumb = e.thumb ?? "";
-                add(pics, e.src?.thumb ?? (e.stillPath ? "tmdb" : e.thumbUrl ? "" : thumb && !root.isFrame(thumb) && m.tmdb ? "tmdb" : "frame"));
+                add(pics, e.src?.thumb ?? (p && e.thumbUrl ? p : null) ?? (e.stillPath ? "tmdb" : e.thumbUrl ? "" : thumb && !root.isFrame(thumb) && m.tmdb ? "tmdb" : "frame"));
                 if (e.description)
-                    add(descs, e.src?.description ?? (m.tmdb ? "tmdb" : ""));
+                    add(descs, e.src?.description ?? (p || (m.tmdb ? "tmdb" : "")));
             }
         }
         const out = [];
@@ -111,7 +119,7 @@ Singleton {
             for (const p of parts) {
                 const i = p.lastIndexOf(" ");
                 const n = p.slice(i + 1), who = p.slice(0, i);
-                const code = Object.keys({ tmdb: 1, anilist: 1, jikan: 1, tvmaze: 1, files: 1, frame: 1, you: 1 }).find(k => root.name(k) === who) ?? "";
+                const code = Object.keys({ tmdb: 1, anilist: 1, jikan: 1, tvmaze: 1, files: 1, frame: 1, you: 1, [root.plugin(m) || "-"]: 1 }).find(k => root.name(k) === who) ?? "";
                 put(code, parts.length > 1 ? n + " " + l.label.toLowerCase() : l.label.toLowerCase());
             }
         }

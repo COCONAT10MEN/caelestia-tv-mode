@@ -33,6 +33,20 @@ TvPage {
     signal edit(var card)
 
     readonly property bool isMedia: card?.type === "media"
+    // The movie (as in your library when it's there).
+    readonly property var movie: root.isMedia ? (Media.find(card?.id ?? "") ?? card?.item ?? null) : null
+    readonly property bool inLibrary: root.isMedia && Media.find(card?.id ?? "") !== null
+    // Downloading it, or why that or adding it failed.
+    readonly property string status: {
+        if (root.movie?.source !== "plugin")
+            return "";
+        const d = SourcePlugins.downloads[root.movie.id];
+        if (d?.error)
+            return qsTr("The download failed: %1").arg(d.error.title + (d.error.message ? " " + d.error.message : ""));
+        if (d)
+            return d.waiting ? qsTr("Waiting to download…") : d.progress > 0 ? qsTr("Downloading… %1%").arg(Math.round(d.progress * 100)) : qsTr("Downloading…");
+        return SourcePlugins.lastError;
+    }
     readonly property bool isApp: card?.type === "app"
     property bool confirmRemove: false
 
@@ -44,6 +58,20 @@ TvPage {
         // On your wishlist: just its store page (its trailers and news are below).
         if (card?.type === "wish")
             return a;
+        if (root.isMedia && root.movie?.source === "plugin") {
+            // A movie from an online source.
+            if ((card?.progress ?? 0) > 0)
+                a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
+            if (!root.inLibrary)
+                a.push({ id: "addLib", label: qsTr("Add to library"), icon: "library_add" });
+            if (!root.movie.path)
+                a.push(SourcePlugins.downloads[root.movie.id] ? { id: "stop", label: qsTr("Stop download"), icon: "stop_circle" } : { id: "download", label: qsTr("Download"), icon: "download" });
+            if (root.inLibrary) {
+                a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
+                a.push({ id: "remove", label: root.confirmRemove ? qsTr("Press again to remove") : qsTr("Remove from library"), icon: "delete" });
+            }
+            return a;
+        }
         if (root.isMedia) {
             if ((card?.progress ?? 0) > 0)
                 a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
@@ -72,6 +100,8 @@ TvPage {
         return a;
     }
     property int index: 0
+    // A button that went away (added to your library, say) doesn't leave the focus nowhere.
+    onActionsChanged: if (root.index >= root.actions.length) root.index = root.actions.length - 1
 
     // Steam games: below the buttons, their achievements, trailers, screenshots, news.
     readonly property int appid: (!root.isMedia && !root.isApp && root.game?.source === "steam") ? (root.game.appid ?? root.card?.appid ?? 0) : (root.card?.type === "wish" ? root.card.appid : 0)
@@ -128,6 +158,12 @@ TvPage {
             }
         } else if (id === "play")
             root.play(root.card);
+        else if (id === "addLib")
+            SourcePlugins.add(root.movie, null);
+        else if (id === "download")
+            SourcePlugins.download(root.movie, null);
+        else if (id === "stop")
+            SourcePlugins.cancel(root.movie.id);
         else if (id === "appFavourite" || id === "appPin") {
             const app = Apps.all.find(x => x.id === root.card.id);
             if (app && id === "appFavourite")
@@ -337,6 +373,16 @@ TvPage {
                         }
                     }
                 }
+            }
+
+            TText {
+                width: 820
+                visible: text !== ""
+                text: root.status
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                font.pixelSize: 19
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
             }
         }
     }

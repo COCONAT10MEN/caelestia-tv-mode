@@ -219,7 +219,7 @@ Singleton {
     property var repaired: []
 
     function needsRepair(m: var): bool {
-        if (m.kind !== "show" || m.source === "link")
+        if (m.kind !== "show" || m.source === "link" || m.source === "plugin")
             return false;
         return (m.seasons ?? []).some(s => {
             const seen = new Set();

@@ -11,7 +11,22 @@ TvPage {
     id: root
 
     property var card: null
-    readonly property var show: Media.find(card?.id ?? "") ?? card?.item ?? null
+    readonly property var show: Media.find(card?.id ?? "") ?? root.fetched ?? card?.item ?? null
+    // From an online source (SourcePlugins): the full show as it sent it, while it isn't
+    // in your library; how that went.
+    property var fetched: null
+    property bool fetching: false
+    property var fetchError: null
+    property real staleAt: 0
+    readonly property bool remote: root.show?.source === "plugin"
+    readonly property bool inLibrary: Media.find(root.show?.id ?? "") !== null
+    readonly property var downloads: {
+        const out = {};
+        for (const [k, v] of Object.entries(SourcePlugins.downloads))
+            if (v.show === root.show?.id)
+                out[k] = v;
+        return out;
+    }
     readonly property var live: {
         const _ = History.items;
         return root.show ? Media.card(root.show) : root.card;
@@ -53,11 +68,14 @@ TvPage {
     // 0 buttons, 1 season tabs, 2 episodes
     property int zone: 2
     property int button: 0
+    onButtonsChanged: if (root.button >= root.buttons.length) root.button = Math.max(0, root.buttons.length - 1)
     property bool confirmRemove: false
 
     signal play(var playlist)
     signal addEpisodes(var show)
     signal edit(var show)
+    // The whole show, a season or picked episodes (DownloadPopup).
+    signal openDownload(var show)
 
     readonly property var eps: seasons[season]?.episodes ?? []
     // Settings: one season at a time behind tabs, or every season's row under the last.
@@ -77,21 +95,69 @@ TvPage {
             easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
         }
     }
-    readonly property var buttons: [
-        { id: "resume", label: live?.cta ?? qsTr("Play"), primary: true },
-        { id: "add", label: qsTr("Add episodes"), icon: "add" },
-        { id: "edit", label: qsTr("Edit"), icon: "edit" },
-        { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show"), icon: "delete" }
-    ]
+    readonly property var buttons: {
+        if (root.remote && !root.seasons.length)
+            return root.fetchError ? [{ id: "retry", label: qsTr("Try again"), icon: "refresh", primary: true }] : [];
+        const play = { id: "resume", label: live?.cta ?? qsTr("Play"), primary: true };
+        if (root.remote) {
+            // Nothing left to download: no button for it.
+            const dl = Object.keys(root.downloads).length ? [{ id: "stop", label: qsTr("Stop downloads"), icon: "stop_circle" }] : Media.episodes(root.show).some(e => !e.path) ? [{ id: "download", label: qsTr("Download"), icon: "download" }] : [];
+            if (!root.inLibrary)
+                return [play, { id: "addLib", label: qsTr("Add to library"), icon: "library_add" }].concat(dl);
+            return [play].concat(dl, [{ id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove from library"), icon: "delete" }]);
+        }
+        return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show"), icon: "delete" }];
+    }
+    // Under the buttons: what's going on with the source (loading, failures, downloads).
+    readonly property string status: {
+        if (!root.remote)
+            return "";
+        if (root.fetching && !root.seasons.length)
+            return qsTr("Getting the episodes from %1…").arg(SourcePlugins.name(root.show.plugin));
+        if (root.fetchError)
+            return root.fetchError.title + (root.fetchError.message ? " " + root.fetchError.message : "") + (root.staleAt ? " " + qsTr("Showing what was saved %1.").arg(Qt.formatDateTime(new Date(root.staleAt * 1000), "d MMM, hh:mm")) : "");
+        if (SourcePlugins.lastError)
+            return SourcePlugins.lastError;
+        const d = Object.values(root.downloads);
+        const failed = d.filter(x => x.error);
+        if (failed.length)
+            return (failed.length === 1 ? qsTr("A download failed: %1") : qsTr("%2 downloads failed: %1").arg(failed.length)).arg(failed[0].error.title + (failed[0].error.message ? " " + failed[0].error.message : ""));
+        const going = d.filter(x => !x.waiting);
+        if (d.length)
+            return d.length === 1 ? qsTr("Downloading 1 episode") : qsTr("Downloading %1 episodes · %2 waiting").arg(d.length).arg(d.length - going.length);
+        return "";
+    }
+
+    function fetch(): void {
+        root.fetching = true;
+        root.fetchError = null;
+        SourcePlugins.fetchItem(root.show.plugin, "show", root.show.remote, (entry, error, stale) => {
+            root.fetching = false;
+            root.fetchError = error;
+            root.staleAt = stale;
+            if (entry)
+                root.fetched = entry;
+        });
+    }
+
+    function download(list: var): void {
+        const todo = (list ?? []).filter(e => !e.path);
+        if (todo.length)
+            SourcePlugins.download(root.show, todo);
+    }
 
     backdrop: show?.backdrop || show?.cover || ""
     backLabel: qsTr("Back to Watch")
     hints: [
-        { button: "accept", label: zone === 2 ? qsTr("Play") : qsTr("Select") },
-        { button: "back", label: qsTr("Back") }
-    ]
+        { button: "accept", label: zone === 2 ? qsTr("Play") : qsTr("Select") }
+    ].concat(root.remote && root.seasons.length && zone === 2 ? [{ button: "details", label: qsTr("Download episode") }, { button: "options", label: qsTr("Download season") }] : root.remote && zone === 1 ? [{ button: "details", label: qsTr("Download season") }] : []).concat([{ button: "back", label: qsTr("Back") }])
 
     Component.onCompleted: {
+        // From a source: in your library, brought up to date; otherwise fetched in full.
+        if (root.remote && root.inLibrary)
+            SourcePlugins.sync(root.show.id);
+        else if (root.remote)
+            root.fetch();
         // Start on the episode that is up next.
         const up = root.live?.upNext;
         if (up) {
@@ -119,6 +185,14 @@ TvPage {
                 root.play(Media.playlistFor(root.show, up, !root.live?.upNext));
         } else if (id === "add") {
             root.addEpisodes(root.show);
+        } else if (id === "retry") {
+            root.fetch();
+        } else if (id === "addLib") {
+            SourcePlugins.add(root.show, null);
+        } else if (id === "download") {
+            root.openDownload(root.show);
+        } else if (id === "stop") {
+            SourcePlugins.cancel(root.show.id);
         } else if (id === "edit") {
             root.edit(root.show);
         } else if (id === "remove") {
@@ -181,6 +255,16 @@ TvPage {
             if (root.zone === 2)
                 root.playEpisode(root.eps[root.episode], true);
             return true;
+        case "details":
+            if (root.remote && root.zone === 2)
+                root.download([Object.assign({ season: root.seasons[root.season].number }, root.eps[root.episode])]);
+            else if (root.remote && root.zone === 1)
+                root.download(root.eps.map(e => Object.assign({ season: root.seasons[root.season].number }, e)));
+            return root.remote;
+        case "options":
+            if (root.remote && root.zone === 2)
+                root.download(root.eps.map(e => Object.assign({ season: root.seasons[root.season].number }, e)));
+            return root.remote;
         case "prevTab":
             if (root.season > 0) {
                 root.season--;
@@ -272,6 +356,28 @@ TvPage {
                         root.run(modelData.id);
                     }
                 }
+            }
+        }
+
+        Row {
+            visible: root.status !== ""
+            spacing: 12
+
+            LoadingDots {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.fetching || (Object.keys(root.downloads).length > 0 && !root.fetchError)
+                scale: 0.6
+            }
+
+            TText {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 840
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                text: root.status
+                font.pixelSize: 19
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
             }
         }
     }
@@ -620,7 +726,14 @@ TvPage {
                                     id: srcText
 
                                     anchors.centerIn: parent
-                                    text: ep.modelData.source === "link" ? qsTr("STREAM") : qsTr("LOCAL")
+                                    text: {
+                                        const d = root.downloads[ep.modelData.id];
+                                        if (d)
+                                            return d.error ? qsTr("FAILED") : d.waiting ? qsTr("WAITING") : d.progress > 0 ? "↓ " + Math.round(d.progress * 100) + "%" : qsTr("DOWNLOADING");
+                                        if (ep.modelData.source === "plugin")
+                                            return ep.modelData.path ? qsTr("DOWNLOADED") : qsTr("STREAM");
+                                        return ep.modelData.source === "link" ? qsTr("STREAM") : qsTr("LOCAL");
+                                    }
                                     font.pixelSize: 11
                                     font.weight: 700
                                     font.letterSpacing: 1.3

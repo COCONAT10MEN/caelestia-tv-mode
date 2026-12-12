@@ -985,7 +985,6 @@ FocusScope {
             onOpenDetails: card => root.details(card)
             onOpenEdit: card => root.edit(card)
             onOpenImport: kind => root.importMedia({ kind: kind })
-            onOpenLink: root.addMedia({ source: "link" })
             onOpenReview: root.importMedia({ kind: "auto" })
         }
     }
@@ -1075,7 +1074,14 @@ FocusScope {
             onPlay: playlist => Player.play(playlist)
             onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
+            onOpenDownload: show => root.openPage(downloadPopup, { show: show, morphFrom: null })
         }
+    }
+
+    Component {
+        id: downloadPopup
+
+        DownloadPopup {}
     }
 
     function goHome(): void {

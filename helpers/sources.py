@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+"""Source plugins for Caelestia TV Mode: online libraries (a site, a server of your own)
+shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plugins.md.
+
+    sources.py list                          {"sources": [...], "problems": [...]}
+    sources.py call <id> movies|shows [<page>]       {"ok", "data": {"items", "next"}, "error", "stale"}
+    sources.py call <id> movie|show <id>             {"ok", "data": <item>, "error", "stale"}
+    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles"}, "error"}
+
+Movies and shows are kept apart all the way (their own commands, their own ids), so a
+plugin can have both without a movie and a show, or a movie and an episode, mixing up.
+    sources.py download                      jobs on stdin -> progress lines (see cmd_download)
+    sources.py lookup                        {"kind", "title", "year", "seasons", "key"} on stdin
+                                             -> the details TMDB / AniList / TVmaze have
+    sources.py install <folder | git URL>    {"ok", "id", "error"}
+    sources.py remove <id>                   {"ok", "error"}
+
+Plugins live in ~/.local/share/caelestia-tv-mode/sources/<id>/ (source.json + whatever
+they run). Every call has a time limit, and every failure comes back as an error with a
+code TV mode can explain (offline, timeout, auth ...). The catalog and item pages are
+cached: when a source can't be reached, the last copy comes back marked stale.
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+
+PROTOCOL = 1
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "caelestia-tv-mode")
+SOURCES = os.path.join(DATA, "sources")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "caelestia-tv-mode", "sources")
+UA = "caelestia-tv-mode/2.6"
+TIMEOUT = {"movies": 40, "shows": 40, "movie": 40, "show": 40, "stream": 60}
+# What each command needs the plugin to have ("stream" depends on what's streamed).
+NEEDS = {"movies": "movie", "movie": "movie", "shows": "show", "show": "show"}
+VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".mpg", ".mpeg", ".ogv"}
+
+MESSAGES = {
+    "offline": "You're offline",
+    "timeout": "{name} took too long to answer.",
+    "auth": "{name} needs you to sign in again.",
+    "not_found": "{name} doesn't have this any more.",
+    "unavailable": "{name} isn't working right now. Try again later.",
+    "broken": "{name} sent back something TV mode can't read.",
+    "missing": "This plugin isn't installed any more.",
+    "failed": "{name} couldn't do that.",
+}
+
+
+def out(obj):
+    sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def h(s):
+    return hashlib.sha1(s.encode()).hexdigest()[:16]
+
+
+# ===================================================================== plugins
+
+def manifest(folder):
+    """source.json, checked. Returns (plugin, problem)."""
+    try:
+        with open(os.path.join(folder, "source.json"), encoding="utf-8") as f:
+            m = json.load(f)
+    except FileNotFoundError:
+        return None, "There's no source.json in it."
+    except (OSError, ValueError) as e:
+        return None, f"source.json can't be read: {e}"
+    if not isinstance(m, dict):
+        return None, "source.json should be an object."
+    pid = m.get("id")
+    if not isinstance(pid, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", pid):
+        return None, "Its id should be lowercase letters, numbers, - or _."
+    cmd = m.get("command")
+    if not isinstance(cmd, list) or not cmd or not all(isinstance(c, str) and c for c in cmd):
+        return None, "Its command should be a list, like [\"python3\", \"source.py\"]."
+    kinds = m.get("kinds")
+    if not isinstance(kinds, list) or not kinds or not all(k in ("movie", "show") for k in kinds):
+        return None, "Its kinds should say what it has: [\"movie\"], [\"show\"] or [\"movie\", \"show\"]."
+    if int(m.get("protocol") or 1) > PROTOCOL:
+        return None, "It needs a newer TV mode."
+    name = m.get("name") if isinstance(m.get("name"), str) and m.get("name").strip() else pid
+    return {"id": pid, "name": name.strip()[:40], "icon": str(m.get("icon") or "live_tv")[:40],
+            "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
+            "kinds": [k for k in ("show", "movie") if k in kinds], "command": cmd, "dir": folder}, None
+
+
+def plugins():
+    found, problems = {}, []
+    if os.path.isdir(SOURCES):
+        for d in sorted(os.listdir(SOURCES)):
+            folder = os.path.join(SOURCES, d)
+            if d.startswith(".") or not os.path.isdir(folder):
+                continue
+            p, why = manifest(folder)
+            if p:
+                found.setdefault(p["id"], p)
+            else:
+                problems.append({"dir": folder, "message": why})
+    return sorted(found.values(), key=lambda p: p["name"].lower()), problems
+
+
+def find(pid):
+    return next((p for p in plugins()[0] if p["id"] == pid), None)
+
+
+def online():
+    for host in (("1.1.1.1", 53), ("8.8.8.8", 53), ("9.9.9.9", 53)):
+        try:
+            socket.create_connection(host, 3).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def error(code, name, detail=""):
+    code = code if code in MESSAGES else "failed"
+    if code == "offline" and not detail:
+        detail = "Check the Wi-Fi or the network cable."
+    return {"code": code, "title": MESSAGES[code].format(name=name), "message": str(detail or "")[:300]}
+
+
+# ===================================================================== what plugins send
+
+def text(v, n=2000):
+    return v.strip()[:n] if isinstance(v, str) else ""
+
+
+def num(v):
+    try:
+        return max(0, int(float(v)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def ident(v):
+    s = str(v).strip() if isinstance(v, (str, int)) and not isinstance(v, bool) else ""
+    return s[:500]
+
+
+def art(v):
+    s = text(v, 2000)
+    return s if s.startswith(("http://", "https://", "/")) else ""
+
+
+def clean_item(it, full, kind):
+    """kind comes from the command asked, never from what the plugin says."""
+    if not isinstance(it, dict) or not ident(it.get("id")) or not text(it.get("title")):
+        return None
+    out_ = {"id": ident(it["id"]), "kind": kind, "title": text(it["title"], 200), "year": num(it.get("year")),
+            "description": text(it.get("description")), "cover": art(it.get("cover")), "backdrop": art(it.get("backdrop")),
+            "genres": [text(g, 40) for g in it.get("genres") or [] if text(g, 40)][:3] if isinstance(it.get("genres"), list) else [],
+            "runtime": num(it.get("runtime"))}
+    if full and kind == "show":
+        seasons = []
+        for s in it.get("seasons") or [] if isinstance(it.get("seasons"), list) else []:
+            if not isinstance(s, dict):
+                continue
+            eps = []
+            for e in s.get("episodes") or [] if isinstance(s.get("episodes"), list) else []:
+                if isinstance(e, dict) and ident(e.get("id")):
+                    eps.append({"id": ident(e["id"]), "number": num(e.get("number")) or len(eps) + 1,
+                                "title": text(e.get("title"), 200), "description": text(e.get("description")),
+                                "thumb": art(e.get("thumb")), "runtime": num(e.get("runtime"))})
+            if eps:
+                seasons.append({"number": num(s.get("number")), "name": text(s.get("name"), 100),
+                                "poster": art(s.get("poster")), "episodes": eps})
+        out_["seasons"] = seasons
+    return out_
+
+
+def clean(cmd, data):
+    """What the plugin sent, checked (None: not what the protocol says)."""
+    if not isinstance(data, dict):
+        return None
+    if cmd in ("movies", "shows"):
+        if not isinstance(data.get("items"), list):
+            return None
+        nxt = data.get("next")
+        return {"items": [i for i in (clean_item(x, False, cmd[:-1]) for x in data["items"]) if i],
+                "next": ident(nxt) if nxt not in (None, "", False) else ""}
+    if cmd in ("movie", "show"):
+        return clean_item(data, True, cmd)
+    if cmd == "stream":
+        url = text(data.get("url"), 8000)
+        if not url.startswith(("http://", "https://", "/", "file://")):
+            return None
+        headers = {text(k, 100): text(v, 2000) for k, v in (data.get("headers") or {}).items()
+                   if text(k, 100) and re.fullmatch(r"[A-Za-z0-9-]+", text(k, 100)) and "\n" not in str(v)} \
+            if isinstance(data.get("headers"), dict) else {}
+        subs = [{"url": art(s.get("url")), "lang": text(s.get("lang"), 20)} for s in data.get("subtitles") or []
+                if isinstance(s, dict) and art(s.get("url"))] if isinstance(data.get("subtitles"), list) else []
+        return {"url": url, "headers": headers, "subtitles": subs[:20]}
+    return None
+
+
+# ===================================================================== calling a plugin
+
+def run(p, args, timeout):
+    """(data, error): the plugin's answer, or why there isn't one."""
+    cache = os.path.join(CACHE, p["id"], "own")
+    os.makedirs(cache, exist_ok=True)
+    env = dict(os.environ, TV_PROTOCOL=str(PROTOCOL), TV_SOURCE_DIR=p["dir"], TV_SOURCE_CACHE=cache)
+    env.pop("STEAM_API_KEY", None)
+    try:
+        r = subprocess.run(p["command"] + args, cwd=p["dir"], env=env, capture_output=True, text=True,
+                           timeout=TIMEOUT.get(args[0], 60), stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, error("timeout" if online() else "offline", p["name"])
+    except OSError as e:
+        return None, error("failed", p["name"], f"It can't be started: {e.strerror or e}")
+    body = r.stdout.strip()
+    data = None
+    for chunk in (body, body.rsplit("\n", 1)[-1]):
+        try:
+            data = json.loads(chunk)
+            break
+        except ValueError:
+            continue
+    if isinstance(data, dict) and isinstance(data.get("error"), (dict, str)):
+        e = data["error"] if isinstance(data["error"], dict) else {"message": data["error"]}
+        code = e.get("code") if e.get("code") in MESSAGES else "failed"
+        if code in ("failed", "unavailable", "timeout") and not online():
+            code = "offline"
+        return None, error(code, p["name"], text(e.get("message"), 300))
+    if r.returncode != 0 or data is None:
+        if not online():
+            return None, error("offline", p["name"])
+        why = (r.stderr.strip().splitlines() or [""])[-1][:300]
+        return None, error("failed" if r.returncode != 0 else "broken", p["name"], why)
+    checked = clean(args[0], data)
+    if checked is None:
+        return None, error("broken", p["name"], f"Its {args[0]} answer doesn't follow the protocol.")
+    return checked, None
+
+
+def usable(p, args):
+    """Why TV mode can't ask the plugin this ("" when it can)."""
+    if not args or args[0] not in TIMEOUT:
+        return "Unknown command."
+    if args[0] == "stream" and (len(args) != 3 or args[1] not in ("movie", "episode")):
+        return "stream needs movie or episode, then an id."
+    if args[0] in ("movie", "show") and len(args) != 2:
+        return f"{args[0]} needs an id."
+    need = "movie" if args[0] == "stream" and args[1] == "movie" else "show" if args[0] == "stream" else NEEDS[args[0]]
+    if need not in p["kinds"]:
+        return f"It has no {need}s."
+    return ""
+
+
+def cmd_call(pid, args):
+    p = find(pid)
+    if not p:
+        out({"ok": False, "error": error("missing", pid)})
+        return
+    why = usable(p, args)
+    if why:
+        out({"ok": False, "error": error("failed", p["name"], why)})
+        return
+    path = os.path.join(CACHE, pid, h("\0".join(args)) + ".json")
+    data, err = run(p, args, TIMEOUT[args[0]])
+    if data is not None:
+        if args[0] != "stream":
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "w", encoding="utf-8") as f:
+                json.dump({"at": int(time.time()), "data": data}, f)
+            os.replace(path + ".part", path)
+        out({"ok": True, "data": data})
+        return
+    # The last copy that worked, marked stale, so the library still shows offline.
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        out({"ok": False, "error": err, "data": saved["data"], "stale": saved["at"]})
+    except (OSError, ValueError, KeyError):
+        out({"ok": False, "error": err})
+
+
+# ===================================================================== downloads
+
+def fetch(url, dest, headers, report):
+    req = urllib.request.Request(url, headers=dict({"User-Agent": UA}, **headers))
+    with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        got = 0
+        while True:
+            block = r.read(1 << 20)
+            if not block:
+                break
+            f.write(block)
+            got += len(block)
+            report(got / total if total else -1)
+
+
+def remux(url, dest, headers, report):
+    """HLS / DASH and the like: ffmpeg copies the streams into one file."""
+    hdr = ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())] if headers else []
+    total = 0.0
+    if shutil.which("ffprobe"):
+        try:
+            r = subprocess.run(["ffprobe", "-v", "error"] + hdr + ["-show_entries", "format=duration", "-of", "csv=p=0", url],
+                               capture_output=True, text=True, timeout=40)
+            total = float(r.stdout.strip() or 0)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"] + hdr +
+                            ["-i", url, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mp4", dest],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    for line in proc.stdout:
+        if line.startswith("out_time_us=") and total:
+            try:
+                report(min(1.0, int(line.split("=")[1]) / 1e6 / total))
+            except ValueError:
+                pass
+    proc.wait()
+    if proc.returncode != 0:
+        raise OSError((proc.stderr.read().strip().splitlines() or ["ffmpeg failed"])[-1])
+
+
+def cmd_download():
+    """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file"}]}
+    (file: where to put it, without
+    an extension). Out, per job: {"e": "progress", "key", "progress": 0..1 | -1},
+    {"e": "done", "key", "path", "subs": [{"path", "lang"}]} or {"e": "error", "key",
+    "error"}; then {"e": "end"}."""
+    req = json.loads(sys.stdin.readline() or "{}")
+    part = [None]
+
+    def stop(*_):
+        if part[0] and os.path.exists(part[0]):
+            os.remove(part[0])
+        os._exit(0)
+    signal.signal(signal.SIGTERM, stop)
+
+    for job in req.get("jobs") or []:
+        key = job.get("key")
+        p = find(job.get("plugin") or "")
+        if not p:
+            out({"e": "error", "key": key, "error": error("missing", job.get("plugin") or "")})
+            continue
+        args = ["stream", job.get("kind") if job.get("kind") in ("movie", "episode") else "", str(job.get("remote") or "")]
+        why = usable(p, args)
+        s, err = (None, error("failed", p["name"], why)) if why else run(p, args, TIMEOUT["stream"])
+        if err:
+            out({"e": "error", "key": key, "error": err})
+            continue
+        url = s["url"]
+        if url.startswith("file://"):
+            url = urllib.parse.unquote(url[7:])
+        ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()
+        # Not a plain video file (HLS, DASH, a page): ffmpeg puts it together.
+        streamed = ext not in VIDEO
+        dest = job["file"] + (".mp4" if streamed else ext or ".mp4")
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        part[0] = dest + ".part"
+        last = [0.0]
+
+        def report(f):
+            if f < 0 or f - last[0] >= 0.01 or f >= 1:
+                last[0] = max(f, last[0])
+                out({"e": "progress", "key": key, "progress": round(f, 3)})
+        try:
+            if streamed:
+                if not shutil.which("ffmpeg"):
+                    raise OSError("Install ffmpeg to download streams like this one.")
+                remux(url, part[0], s["headers"], report)
+            elif url.startswith("/"):
+                shutil.copyfile(url, part[0])
+            else:
+                fetch(url, part[0], s["headers"], report)
+            os.replace(part[0], dest)
+            part[0] = None
+        except (OSError, ValueError) as e:
+            if part[0] and os.path.exists(part[0]):
+                os.remove(part[0])
+            part[0] = None
+            out({"e": "error", "key": key, "error": error("offline" if not online() else "failed", p["name"], str(e))})
+            continue
+        subs = []
+        for i, sub in enumerate(s["subtitles"]):
+            sext = os.path.splitext(urllib.parse.urlparse(sub["url"]).path)[1].lower()
+            spath = f"{job['file']}.{re.sub(r'[^A-Za-z0-9-]', '', sub['lang']) or i}{sext if sext in ('.srt', '.vtt', '.ass') else '.srt'}"
+            try:
+                fetch(sub["url"], spath, s["headers"], lambda f: None)
+                subs.append({"path": spath, "lang": sub["lang"]})
+            except (OSError, ValueError):
+                pass
+        out({"e": "done", "key": key, "path": dest, "subs": subs})
+    out({"e": "end"})
+
+
+# ===================================================================== our own details
+
+def cmd_lookup():
+    """A show or movie added from a source, matched on TMDB (with a key) or AniList and
+    TVmaze, as a scan would match a folder: the details, art and episode names they have."""
+    req = json.loads(sys.stdin.readline() or "{}")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import scan  # noqa: E402  (our own helper, beside this one)
+    key = (req.get("key") or "").strip()
+    kind = "show" if req.get("kind") == "show" else "movie"
+    title, year = text(req.get("title"), 200), num(req.get("year"))
+    c = {"kind": kind, "title": title, "year": year, "guess": {"title": title, "year": year},
+         "fileConfidence": "likely", "notes": [], "runtime": num(req.get("runtime")),
+         "seasons": [{"number": num(s.get("number")), "episodes": [{"number": num(e.get("number")), "title": text(e.get("title"), 200)}
+                                                                   for e in s.get("episodes") or []]}
+                     for s in req.get("seasons") or [] if s.get("episodes")]}
+    if not online():
+        out({"ok": False, "error": error("offline", "TMDB")})
+        return
+    if kind == "movie" and not key:
+        out({"ok": False, "error": {"code": "auth", "title": "Movies are looked up on TMDB.",
+                                    "message": "Add a TMDB key in Settings → Watch, then try again."}})
+        return
+    if kind == "movie":
+        scan.match_movie(c, key)
+    else:
+        scan.match_show(c, key) if key else scan.match_show_free(c, "")
+    found = c.get("tmdb") or (c.get("src") or {}).get("details") in ("anilist", "tvmaze", "jikan")
+    if not found or c.get("confidence") == "unsure":
+        out({"ok": False, "error": {"code": "not_found", "title": "No match for “%s” online." % title,
+                                    "message": "It keeps the details from where it came from."}})
+        return
+    stem = f"{'tv' if kind == 'show' else 'movie'}-{c['tmdb']}" if c.get("tmdb") else "src-" + h(kind + title)
+    cover = scan.img(c.get("posterPath"), "w500", f"{stem}-cover.jpg") if c.get("posterPath") else c.get("cover", "")
+    backdrop = scan.img(c.get("backdropPath"), "w1280", f"{stem}-backdrop.jpg") if c.get("backdropPath") else c.get("backdrop", "")
+    res = {"title": c["title"], "year": c.get("year") or year, "description": c.get("description") or "",
+           "genres": c.get("genres") or [], "cover": cover or "", "backdrop": backdrop or "", "tmdb": c.get("tmdb") or 0,
+           "seasons": {}}
+    for s in c.get("seasons", []):
+        res["seasons"][str(s["number"])] = {
+            "name": s.get("name") or "",
+            "poster": scan.download(s.get("posterUrl"), f"{stem}-s{s['number']}-poster.jpg") if s.get("posterUrl") else "",
+            "episodes": {str(e["number"]): {"title": e["title"] if (e.get("src") or {}).get("title") not in (None, "files") else "",
+                                            "description": e.get("description") or ""} for e in s["episodes"]}}
+    out({"ok": True, "data": res})
+
+
+# ===================================================================== installing
+
+def cmd_install(src):
+    os.makedirs(SOURCES, exist_ok=True)
+    tmp = None
+    try:
+        if re.match(r"^(https?|ssh|git)://|^git@", src):
+            tmp = tempfile.mkdtemp(prefix=".incoming-", dir=SOURCES)
+            r = subprocess.run(["git", "clone", "--depth", "1", "--", src, os.path.join(tmp, "src")],
+                               capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+            if r.returncode != 0:
+                why = (r.stderr.strip().splitlines() or ["git clone failed"])[-1]
+                out({"ok": False, "error": error("offline" if not online() else "failed", "The plugin", why)})
+                return
+            src = os.path.join(tmp, "src")
+        src = os.path.abspath(os.path.expanduser(src))
+        p, why = manifest(src)
+        if not p:
+            out({"ok": False, "error": {"code": "broken", "title": "That isn't a TV mode source plugin.", "message": why}})
+            return
+        dest = os.path.join(SOURCES, p["id"])
+        if os.path.realpath(src) != os.path.realpath(dest):
+            # Over an older copy: its own files (a login it saved, say) stay.
+            shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
+        out({"ok": True, "id": p["id"], "name": p["name"]})
+    except (OSError, subprocess.SubprocessError) as e:
+        out({"ok": False, "error": {"code": "failed", "title": "The plugin couldn't be added.", "message": str(e)[:300]}})
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def cmd_remove(pid):
+    p = find(pid)
+    if not p:
+        out({"ok": True})
+        return
+    # To the trash, not gone: it may hold a login or settings of its own.
+    r = subprocess.run(["gio", "trash", p["dir"]], capture_output=True, text=True) if shutil.which("gio") else None
+    if not r or r.returncode != 0:
+        out({"ok": False, "error": {"code": "failed", "title": "The plugin couldn't be removed.",
+                                    "message": f"Delete its folder yourself: {p['dir']}"}})
+        return
+    shutil.rmtree(os.path.join(CACHE, pid), ignore_errors=True)
+    out({"ok": True})
+
+
+def main():
+    a = sys.argv[1:]
+    cmd = a[0] if a else ""
+    if cmd == "list":
+        found, problems = plugins()
+        out({"sources": [{k: v for k, v in p.items() if k != "command"} for p in found], "problems": problems})
+    elif cmd == "call" and len(a) >= 3:
+        cmd_call(a[1], a[2:])
+    elif cmd == "download":
+        cmd_download()
+    elif cmd == "lookup":
+        cmd_lookup()
+    elif cmd == "install" and len(a) == 2:
+        cmd_install(a[1])
+    elif cmd == "remove" and len(a) == 2:
+        cmd_remove(a[1])
+    else:
+        sys.stderr.write(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

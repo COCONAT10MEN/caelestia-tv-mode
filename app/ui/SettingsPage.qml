@@ -21,6 +21,8 @@ TvPage {
     property string editing: ""
     property string draft: ""
     property string confirm: ""
+    // How adding a source went.
+    property string sourceMsg: ""
     readonly property bool typing: editing !== ""
 
     signal browseFolder(var done, string start)
@@ -126,6 +128,7 @@ TvPage {
         action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set. New movies in this folder appear by themselves."), "folder_open", { folderKey: "moviesFolder" });
         if (root.cfg.showsFolder || root.cfg.moviesFolder)
             action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
+        action("downloadsFolder", qsTr("Downloads go to"), SourcePlugins.downloadsDir, "folder_open", { folderKey: "downloadsFolder" });
         r.push({ kind: "choice", id: "watchLayout", label: qsTr("Layout"), value: layoutName(cfg.watchLayout), sub: layoutSub(cfg.watchLayout) });
         r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: coverName(cfg.coverStyle), sub: coverSub(cfg.coverStyle) });
         r.push({ kind: "choice", id: "seasonLayout", label: qsTr("Seasons"), value: cfg.seasonLayout === "stacked" ? qsTr("One under another") : qsTr("Tabs") });
@@ -135,6 +138,14 @@ TvPage {
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
         r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
         r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
+
+        // Each one an online library, as a tab in Watch.
+        sec("plugins", qsTr("Source plugins"));
+        for (const src of SourcePlugins.list)
+            action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.") : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
+        for (const pr of SourcePlugins.problems)
+            action("problem:" + pr.dir, qsTr("Not a plugin: %1").arg(pr.dir.split("/").pop()), pr.message, "warning", { lead: "extension_off" });
+        action("addSource", qsTr("Add a plugin"), root.sourceMsg || qsTr("A folder with a source.json (see the docs to make one). Only add plugins you trust: they run on this computer."), "add", { lead: "extension" });
 
         sec("music", qsTr("Music"));
         action("musicFolder", qsTr("Music folder"), (root.cfg.musicFolder ? root.cfg.musicFolder : qsTr("Your Music folder: %1").arg(Music.folder)) + " · " + (Music.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(Music.tracks.length)), "folder_open", { folderKey: "musicFolder" });
@@ -156,7 +167,7 @@ TvPage {
         action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
         return r;
     }
-    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", music: "music_note", search: "search", apps: "apps", leave: "logout" })
+    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", apps: "apps", leave: "logout" })
     readonly property var tabs: allRows.filter(r => r.kind === "section").map(r => ({ id: r.id, label: r.label, icon: root.sectionIcons[r.id] ?? "settings" }))
     property string tab: ""
     readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.id === root.tab))
@@ -355,6 +366,18 @@ TvPage {
                 if (path)
                     root.setKey(r.folderKey, path.replace(/\/$/, ""));
             }, start);
+        } else if (r.id === "addSource") {
+            root.browseFolder(path => {
+                if (!path)
+                    return;
+                root.sourceMsg = qsTr("Adding…");
+                SourcePlugins.install(path, (ok, msg) => root.sourceMsg = msg);
+            }, "");
+        } else if (r.source !== undefined) {
+            if (was === r.id)
+                SourcePlugins.remove(r.source, (ok, msg) => root.sourceMsg = ok ? qsTr("%1 removed").arg(r.label) : msg);
+            else
+                root.confirm = r.id;
         } else if (r.id === "autoScan") {
             Importer.autoScan();
         } else if (r.id === "askAgain") {
@@ -530,7 +553,7 @@ TvPage {
 
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
+                    spacing: 2
 
                     Repeater {
                         model: root.tabs
@@ -542,7 +565,8 @@ TvPage {
                             required property int index
                             readonly property bool current: root.tabIndex === index
 
-                            width: tabRow.implicitWidth + 36
+                            // (Snug: ten tabs fit between the Tab buttons.)
+                            width: tabRow.implicitWidth + 26
                             height: 56
                             radius: 28
                             color: current ? Colours.palette.m3primary : tabArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.08) : "transparent"
@@ -762,10 +786,21 @@ TvPage {
                             shown: row.on
                         }
 
-                        Column {
+                        // A plugin's own icon, in front.
+                        Symbol {
+                            visible: !!row.modelData.lead
                             x: 26
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - x - 380
+                            text: row.modelData.lead ?? ""
+                            size: 32
+                            color: Colours.palette.m3primary
+                        }
+
+                        Column {
+                            x: row.modelData.lead ? 78 : 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            // Buttons only have an icon on the right; values need more room.
+                            width: parent.width - x - (row.modelData.kind === "action" ? 100 : 380)
                             spacing: 3
 
                             TText {

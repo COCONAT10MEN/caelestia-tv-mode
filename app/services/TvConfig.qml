@@ -147,6 +147,8 @@ Singleton {
             // Default folders: anything new in them is picked up by itself.
             property string moviesFolder: ""
             property string showsFolder: ""
+            // Where episodes and movies downloaded from online sources go ("": ~/Videos/TV mode).
+            property string downloadsFolder: ""
             property string lastImportFolder: ""
             // Music: "" is your Music folder (XDG_MUSIC_DIR, usually ~/Music).
             property string musicFolder: ""

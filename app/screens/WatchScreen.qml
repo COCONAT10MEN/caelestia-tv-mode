@@ -4,7 +4,9 @@ import qs.components
 import qs.ui
 
 // Watch: TV shows and movies, each on its own (never mixed), plus Continue watching.
-// "New" opens a small menu (TV show / Movie / Stream link) and then asks for the folder.
+// "New" opens a small menu (TV show / Movie) and then asks for the folder. Each online
+// source (a source plugin, SourcePlugins) gets a tab of its own after the kinds: its whole
+// library, to open, play, add to yours or download from.
 // New videos found in the default folders that need a look show up as "to check".
 // A opens a movie's or a show's page (Play is there); Y edits it.
 Item {
@@ -18,10 +20,9 @@ Item {
     signal openDetails(var card)
     signal openEdit(var card)
     signal openImport(string kind)
-    signal openLink
     signal openReview
 
-    // all | show | movie | continue
+    // all | show | movie | continue | "src:<source id>"
     property string filter: "all"
     // -1: the top row; 0..: the grid
     property int index: cards.length ? 0 : -1
@@ -36,15 +37,24 @@ Item {
         { id: "movie", icon: "movie", label: qsTr("Movies"), count: Media.movies.length },
         { id: "continue", icon: "history", label: qsTr("Continue watching"), count: Media.continueItems.length }
     ]
-    readonly property var topRow: filters.map(f => f.id).concat(Media.review.length ? ["review"] : []).concat(["new"])
+    // One tab per online source.
+    readonly property var sourceTabs: SourcePlugins.list.map(s => ({ id: "src:" + s.id, plugin: s.id, icon: s.icon, label: s.name, count: 0 }))
+    readonly property var tabs: filters.concat(sourceTabs)
+    readonly property var topRow: tabs.map(f => f.id).concat(Media.review.length ? ["review"] : []).concat(["new"])
     readonly property var menu: [
         { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
-        { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") },
-        { id: "link", icon: "link", label: qsTr("Stream link"), sub: qsTr("A video or a playlist from the web") }
+        { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") }
     ]
+
+    // The source whose tab is open ("" on the library's own tabs), and its library.
+    readonly property string plugin: root.filter.startsWith("src:") ? root.filter.slice(4) : ""
+    readonly property var catalog: root.plugin ? (SourcePlugins.catalogs[root.plugin] ?? null) : null
 
     readonly property var cards: {
         const _ = History.items;
+        // A source's tab: what's already in your library shows as it is there.
+        if (root.plugin)
+            return (root.catalog?.items ?? []).map(e => Media.card(Media.find(e.id) ?? e));
         if (root.filter === "continue")
             return Media.continueItems;
         if (root.filter === "all")
@@ -54,12 +64,29 @@ Item {
     readonly property var focused: index >= 0 && index < cards.length ? cards[index] : null
     readonly property string backdrop: focused ? (focused.hero || focused.cover || "") : ""
 
+    readonly property var notice: {
+        if (SourcePlugins.lastError)
+            return { icon: "error", text: SourcePlugins.lastError, bad: true };
+        // Some or all of it couldn't be fetched, but there's something to show.
+        if (root.plugin && root.catalog?.error && root.cards.length) {
+            const when = root.catalog.stale ? Qt.formatDateTime(new Date(root.catalog.stale * 1000), "d MMM, hh:mm") : "";
+            const off = root.catalog.error.code === "offline";
+            return { icon: "cloud_off", text: when ? (off ? qsTr("Offline · as it was %1").arg(when) : qsTr("Couldn't refresh · as it was %1").arg(when)) : (off ? qsTr("Offline · some of it is missing") : qsTr("Couldn't load all of it")), bad: false };
+        }
+        const d = Object.values(SourcePlugins.downloads);
+        if (d.length)
+            return { icon: "download", text: d.length === 1 ? qsTr("Downloading 1 video") : qsTr("Downloading %1 videos").arg(d.length), bad: false };
+        return { icon: "", text: "", bad: false };
+    }
+
+    readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.find(root.focused.id)
+
     readonly property var hints: root.menuOpen ? [
         { button: "accept", label: qsTr("Choose") },
         { button: "back", label: qsTr("Close") }
     ] : root.focused ? [
         { button: "accept", label: qsTr("Open") },
-        { button: "details", label: qsTr("Edit") },
+        { button: "details", label: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit") },
         { button: "x", label: qsTr("New") },
         { button: "back", label: qsTr("Back") }
     ] : [
@@ -71,7 +98,13 @@ Item {
     // loaded yet), so a list that fills in later doesn't pull the focus away.
     property bool inTop: false
 
-    onIndexChanged: if (index >= 0) inTop = false
+    onIndexChanged: {
+        if (index >= 0)
+            inTop = false;
+        // Near the end of what a source sent: its next page.
+        if (root.plugin && root.index >= root.cards.length - 12 && root.catalog?.more)
+            SourcePlugins.loadCatalog(root.plugin, true);
+    }
     onCardsChanged: {
         if (index >= cards.length)
             index = cards.length - 1;
@@ -81,7 +114,12 @@ Item {
     onFilterChanged: {
         grid.contentY = -grid.topMargin;
         root.index = root.inTop || !root.cards.length ? -1 : 0;
+        // (From filter itself: `plugin` may not have caught up yet in here.)
+        if (root.filter.startsWith("src:"))
+            SourcePlugins.loadCatalog(root.filter.slice(4), false);
     }
+    // A source taken away while its tab was open.
+    onSourceTabsChanged: if (root.plugin && !SourcePlugins.source(root.plugin)) root.filter = "all"
 
     Connections {
         target: Media
@@ -99,10 +137,12 @@ Item {
 
     function choose(id: string): void {
         root.menuOpen = false;
-        if (id === "link")
-            root.openLink();
-        else
-            root.openImport(id);
+        root.openImport(id);
+    }
+
+    // Y on a source's show or movie that isn't in your library yet.
+    function addFocused(): void {
+        SourcePlugins.add(root.focused.item, null);
     }
 
     // "home": the details on top, one row of covers along the bottom. "grid": a grid of
@@ -149,12 +189,12 @@ Item {
             switch (a) {
             case "left":
                 root.topFocus = root.topRow[Math.max(0, i - 1)];
-                if (root.filters.some(f => f.id === root.topFocus))
+                if (root.tabs.some(f => f.id === root.topFocus))
                     root.filter = root.topFocus;
                 return true;
             case "right":
                 root.topFocus = root.topRow[Math.min(root.topRow.length - 1, i + 1)];
-                if (root.filters.some(f => f.id === root.topFocus))
+                if (root.tabs.some(f => f.id === root.topFocus))
                     root.filter = root.topFocus;
                 return true;
             case "down":
@@ -167,6 +207,8 @@ Item {
                     root.menuOpen = true;
                 } else if (root.topFocus === "review") {
                     root.openReview();
+                } else if (root.plugin && root.catalog?.error) {
+                    SourcePlugins.reload(root.plugin);
                 } else if (root.cards.length) {
                     root.index = 0;
                 }
@@ -188,7 +230,9 @@ Item {
             root.activate(root.focused);
             return true;
         case "details":
-            if (root.focused)
+            if (root.focusedRemote)
+                root.addFocused();
+            else if (root.focused)
                 root.openEdit(root.focused);
             return true;
         case "left":
@@ -211,15 +255,17 @@ Item {
 
     readonly property bool topActive: root.active && TvState.zone === "content" && root.index < 0 && !root.menuOpen
 
-    // Kinds (never mixed) and Continue watching
+    // Kinds (never mixed), Continue watching, then each online source
     Row {
+        id: tabRow
+
         x: root.coversX
         // Like Home: up where Games has its filters, so the details fit under them.
         y: root.home ? 118 : 168
         spacing: 12
 
         Repeater {
-            model: root.filters
+            model: root.tabs
 
             Rectangle {
                 id: chip
@@ -293,6 +339,8 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
+                        if (root.filter === chip.modelData.id && root.plugin && root.catalog?.error)
+                            SourcePlugins.reload(root.plugin);
                         root.index = -1;
                         root.inTop = true;
                         root.filter = chip.modelData.id;
@@ -308,7 +356,8 @@ Item {
     Row {
         id: actions
 
-        x: root.coversX + root.coversW - width
+        // At the covers' right edge, or after the tabs when there are many sources.
+        x: Math.min(1920 - 96 - width, Math.max(root.coversX + root.coversW - width, tabRow.x + tabRow.width + 24))
         y: root.home ? 116 : 166
         spacing: 12
         layoutDirection: Qt.RightToLeft
@@ -421,6 +470,37 @@ Item {
                 onClicked: root.openReview()
             }
         }
+
+        // Online sources: a failure, a saved copy shown while offline, downloads going.
+        Rectangle {
+            visible: root.notice.text !== ""
+            width: noticeRow.implicitWidth + 40
+            height: 54
+            radius: 27
+            color: root.notice.bad ? Colours.palette.m3errorContainer : Colours.palette.m3secondaryContainer
+
+            Row {
+                id: noticeRow
+
+                anchors.centerIn: parent
+                spacing: 10
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.notice.icon
+                    size: 24
+                    color: root.notice.bad ? Colours.palette.m3onErrorContainer : Colours.palette.m3onSecondaryContainer
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.notice.text
+                    font.pixelSize: 18
+                    font.weight: 600
+                    color: root.notice.bad ? Colours.palette.m3onErrorContainer : Colours.palette.m3onSecondaryContainer
+                }
+            }
+        }
     }
 
     CoverGrid {
@@ -442,6 +522,8 @@ Item {
             const m = c?.item;
             if (!m)
                 return "";
+            if (m.kind === "show" && m.partial)
+                return m.year ? qsTr("Show · %1").arg(m.year) : qsTr("Show");
             if (m.kind === "show") {
                 const n = m.seasons?.length ?? 0;
                 return n === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(n);
@@ -480,9 +562,9 @@ Item {
         meta: root.focused?.meta ?? ""
         description: root.focused?.description ?? ""
         primaryText: root.focused?.cta ?? qsTr("Play")
-        secondaryText: qsTr("Edit")
+        secondaryText: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit")
         onPrimary: root.activate(root.focused)
-        onSecondary: if (root.focused) root.openEdit(root.focused)
+        onSecondary: root.nav("details")
 
         Behavior on opacity {
             Anim {
@@ -539,13 +621,56 @@ Item {
             }
         }
 
+        // A source's tab: loading, or why there's nothing.
+        LoadingDots {
+            visible: root.plugin !== "" && (root.catalog?.loading ?? true)
+        }
+
+        Symbol {
+            visible: root.plugin !== "" && !!root.catalog?.error && !root.catalog.loading
+            text: root.catalog?.error?.code === "offline" ? "wifi_off" : "cloud_off"
+            size: 64
+            color: Colours.palette.m3primary
+        }
+
         TText {
+            visible: root.plugin !== ""
+            width: 1100
+            wrapMode: Text.Wrap
+            text: !root.catalog || root.catalog.loading ? qsTr("Opening %1…").arg(SourcePlugins.name(root.plugin)) : root.catalog.error ? root.catalog.error.title : qsTr("%1 has nothing to show yet").arg(SourcePlugins.name(root.plugin))
+            font.pixelSize: 48
+            font.weight: 700
+        }
+
+        TText {
+            visible: root.plugin !== "" && !!root.catalog?.error && !root.catalog.loading
+            width: 960
+            wrapMode: Text.Wrap
+            lineHeight: 1.3
+            text: (root.catalog?.error?.message ? root.catalog.error.message + "\n\n" : "") + qsTr("Nothing from it is saved on this computer yet, so there's nothing to show offline.")
+            font.pixelSize: 22
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+        }
+
+        PillButton {
+            visible: root.plugin !== "" && !!root.catalog?.error && !root.catalog.loading
+            text: qsTr("Try again")
+            icon: "refresh"
+            button: "accept"
+            primary: true
+            focused: root.topActive
+            onClicked: SourcePlugins.reload(root.plugin)
+        }
+
+        TText {
+            visible: root.plugin === ""
             text: root.filter === "continue" ? qsTr("Nothing to pick up") : root.filter === "all" ? qsTr("Nothing to watch yet") : root.filter === "show" ? qsTr("No TV shows yet") : qsTr("No movies yet")
             font.pixelSize: 48
             font.weight: 700
         }
 
         TText {
+            visible: root.plugin === ""
             width: 960
             wrapMode: Text.Wrap
             lineHeight: 1.3

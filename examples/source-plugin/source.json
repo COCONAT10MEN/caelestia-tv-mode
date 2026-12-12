@@ -1,0 +1,16 @@
+{
+  "id": "open-movies",
+  "name": "Open Movies",
+  "icon": "movie",
+  "version": "1.0",
+  "description": "Blender's free open movies. An example to build your own plugin from.",
+  "kinds": [
+    "movie",
+    "show"
+  ],
+  "protocol": 1,
+  "command": [
+    "python3",
+    "source.py"
+  ]
+}

@@ -36,6 +36,10 @@ TvPage {
     property bool buffering: true
     property bool loaded: false
     property string error: ""
+    // Why, under the error: the source's own words, or a hint for links and files.
+    property string errorDetail: ""
+    // Subtitles an online source sent with the video (added once it has loaded).
+    property var streamSubs: []
     property real speed: 1
     property var tracks: []
     property var chapters: []
@@ -176,7 +180,30 @@ TvPage {
             root.mpv.setProperty("sid", "auto");
         }
         root.mpv.setProperty("pause", false);
-        root.mpv.command(["loadfile", String(root.item.source)]);
+        root.errorDetail = "";
+        root.streamSubs = [];
+        // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
+        root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
+        if (!root.item.source && root.item.plugin) {
+            // From an online source: it says where to play it from, now.
+            const it = root.item;
+            SourcePlugins.stream(it.plugin, it.remoteKind, it.remote, (s, err) => {
+                if (root.leaving || root.item !== it)
+                    return;
+                if (!s) {
+                    root.error = err.title;
+                    root.errorDetail = err.message;
+                    root.buffering = false;
+                    return;
+                }
+                for (const k of Object.keys(s.headers))
+                    root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
+                root.streamSubs = s.subtitles;
+                root.mpv.command(["loadfile", String(s.url)]);
+            });
+        } else {
+            root.mpv.command(["loadfile", String(root.item.source)]);
+        }
         Player.started(root.item.id);
         root.poke();
     }
@@ -744,6 +771,8 @@ TvPage {
         if (root.error) {
             if (a === "back" || a === "accept")
                 root.quit();
+            else if (a === "x")
+                root.load(root.index, false);
             else if (a === "nextTab" && root.nextItem)
                 root.press("next");
             return true;
@@ -968,6 +997,8 @@ TvPage {
             // Subtitle files found next to the video when it was added.
             for (const sub of root.item?.subs ?? [])
                 root.mpv.command(["sub-add", String(sub), "auto"]);
+            for (const sub of root.streamSubs)
+                root.mpv.command(["sub-add", String(sub.url), "auto", sub.lang || qsTr("Subtitles"), sub.lang || ""]);
             // Ones picked from a file before.
             for (const sub of PlayerPrefs.show(root.item?.id ?? "").extraSubs ?? [])
                 root.mpv.command(["sub-add", String(sub.path ?? sub), "auto"].concat(sub.title ? [sub.title] : []));
@@ -1083,7 +1114,7 @@ TvPage {
             width: 1200
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            text: /^https?:/.test(String(root.item?.source ?? "")) ? qsTr("Check the link works, and that yt-dlp is installed for sites like YouTube.") : qsTr("The file may have moved or been deleted.")
+            text: root.errorDetail !== "" ? root.errorDetail : root.item?.plugin ? qsTr("%1 couldn't play it. Try again in a bit.").arg(SourcePlugins.name(root.item.plugin)) : /^https?:/.test(String(root.item?.source ?? "")) ? qsTr("Check the link works, and that yt-dlp is installed for sites like YouTube.") : qsTr("The file may have moved or been deleted.")
             font.pixelSize: 22
             color: Qt.alpha(root.fg, 0.7)
         }
@@ -1102,6 +1133,13 @@ TvPage {
                 button: "back"
                 focused: true
                 onClicked: root.quit()
+            }
+
+            PillButton {
+                text: qsTr("Try again")
+                button: "x"
+                icon: "refresh"
+                onClicked: root.load(root.index, false)
             }
 
             PillButton {

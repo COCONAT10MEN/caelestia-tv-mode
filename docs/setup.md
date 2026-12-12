@@ -17,6 +17,9 @@ Everything is in *Settings → Display & Sound → TV Mode*:
 - **Watch:** a **TV shows folder** and a **Movies folder** that TV mode checks for new
   videos, playing the next episode automatically, and an optional TMDB key for posters,
   episode names and details ([how to get one](tmdb-key.md)). The key stays on your computer.
+  Downloads from source plugins go to **Downloads go to**.
+- **Source plugins:** the online libraries you added, each with its own tab in Watch
+  ([what they are, and how to make one](source-plugins.md))
 - **Music:** which folder the Music tab plays from (your Music folder unless you pick
   another), and whether missing details are looked up online.
 - **Apps:** open apps full screen, and bring back apps you hid on the TV
@@ -49,8 +52,7 @@ backed up next to them (`*.tv-mode-backup`) before each switch.
 
 ## Adding movies and shows
 
-In **Watch**, choose **New** (or press **X**) and pick **TV show**, **Movie** or
-**Stream link**:
+In **Watch**, choose **New** (or press **X**) and pick **TV show** or **Movie**:
 
 1. Choose the folder (or a single file). For a show, choose the show's own folder;
    seasons inside it are found by themselves, from folder names like `Season 2` or
@@ -70,6 +72,10 @@ are treated as movies.
 On a show's page, **Add episodes** adds more files to the same show, and **Edit →
 Episodes and seasons** lets you fix the order by hand. Episodes you moved yourself stay
 where you put them, even when the folder is checked again.
+
+**From online.** Shows and movies from a site or a server come in through
+[source plugins](source-plugins.md): each one is a tab in Watch, and you can add what you
+like from it to your library or download it.
 
 ## The tour
 
