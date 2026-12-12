@@ -29,6 +29,10 @@ downloaded files stay where they are.
 **In its tab:** **A** opens a show or movie, **Y** adds it to your library. The list loads
 more as you scroll. **Search** (top right, or **/** on a keyboard) searches the plugin's
 whole library online, not just what's loaded. A plugin that can't search says so.
+**Filter** (top right, or **X**) narrows the tab without searching: movies or TV shows,
+plus whatever the plugin offers (a language, a genre ...). **Left/right** or **A**
+changes one, the tab loads again, and the button shows how many are set. Your picks
+stay for next time.
 
 **Its settings:** a plugin can have settings of its own (an order, a quality, a server).
 They're under it in Settings → Source plugins; **left/right** changes one, and its tab
@@ -128,6 +132,7 @@ my-plugin/
 | `version`, `description` | | Shown in Settings. |
 | `search` | | `true` if it answers `search` (below). Without it, Search on its tab says it can't. |
 | `settings` | | Choices that apply to the whole plugin, shown under it in Settings (up to 8). See [Settings and options](#settings-and-options). |
+| `filters` | | Choices that narrow the plugin's tab (a language, a genre ...), in the tab's Filter menu (up to 8). See [Filters](#filters). |
 | `protocol` | | `1`, the version described here. |
 
 ### The commands
@@ -289,6 +294,30 @@ Answers are saved per choice, so offline you still get the last copy for that ch
 
 The example plugin uses both: an *Order* setting for its lists, and a *Subtitles* option
 on Sintel that picks which subtitles `stream` sends.
+
+### Filters
+
+On a plugin's tab, the button on the right is **Filter** (there's no New there: that's for
+your own folders). Its menu always has **Show: Movies and TV shows / Movies / TV shows**
+when the plugin has both, and TV mode handles that one itself: it only asks for the kind
+picked. Your own filters come after it. They have the same shape as settings:
+
+```json
+"filters": [
+  {
+    "id": "language",
+    "label": "Language",
+    "choices": [ { "id": "any", "label": "Any" }, { "id": "en", "label": "English" }, { "id": "ja", "label": "Japanese" } ],
+    "default": "any"
+  }
+]
+```
+
+What's picked comes in `TV_OPTIONS` with `movies`, `shows` and `search` (beside your
+settings, so give them different ids), and the tab loads again whenever a filter
+changes. Narrow the list on your side, or better, ask the site for exactly that. Make the
+default the choice that filters nothing. Picks are remembered per plugin. The example
+plugin has a *Released* filter.
 
 ### Errors
 

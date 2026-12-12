@@ -153,6 +153,8 @@ Singleton {
             // options picked for a title ({ <entry id>: { <option>: <choice> } }).
             property var pluginSettings: ({})
             property var pluginOptions: ({})
+            // A plugin tab's Filter picks: { "<plugin>": { kind, <filter id>: <choice id> } }
+            property var pluginFilters: ({})
             property string lastImportFolder: ""
             // Music: "" is your Music folder (XDG_MUSIC_DIR, usually ~/Music).
             property string musicFolder: ""

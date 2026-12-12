@@ -117,8 +117,60 @@ Singleton {
         root.setOption(titleId, o.id, o.choices[(i + 1) % o.choices.length].id);
     }
 
+    // ------------------------------------------------------------------ filters
+
+    // What a plugin's tab is narrowed to: "kind" ("" | "movie" | "show") is TV mode's own,
+    // the rest are the plugin's filters (source.json), told to it with lists and search.
+    function filtersFor(plugin: string): var {
+        return TvConfig.data.pluginFilters?.[plugin] ?? {};
+    }
+
+    // The rows of the tab's Filter menu: [{ id, label, choices: [{ id, label }], default }].
+    function filterRows(plugin: string): var {
+        const s = root.source(plugin);
+        if (!s)
+            return [];
+        const kind = s.kinds.length > 1 ? [{ id: "kind", label: qsTr("Show"), default: "", choices: [{ id: "", label: qsTr("Movies and TV shows") }, { id: "movie", label: qsTr("Movies") }, { id: "show", label: qsTr("TV shows") }] }] : [];
+        return kind.concat(s.filters ?? []);
+    }
+
+    function filterValue(plugin: string, row: var): string {
+        return root.filtersFor(plugin)[row.id] ?? row.default;
+    }
+
+    // How many filters are set to something else than their default.
+    function filtersOn(plugin: string): int {
+        return root.filterRows(plugin).filter(r => root.filterValue(plugin, r) !== r.default).length;
+    }
+
+    // One step through a filter's choices; the tab loads again with it.
+    function stepFilter(plugin: string, key: string, d: int): void {
+        const r = root.filterRows(plugin).find(x => x.id === key);
+        if (!r)
+            return;
+        const i = Math.max(0, r.choices.findIndex(c => c.id === root.filterValue(plugin, r)));
+        const all = Object.assign({}, TvConfig.data.pluginFilters ?? {});
+        all[plugin] = Object.assign({}, all[plugin] ?? {}, { [key]: r.choices[(i + d + r.choices.length) % r.choices.length].id });
+        TvConfig.data.pluginFilters = all;
+        TvConfig.save();
+        // Emptied first, so nothing from before the change shows while it loads.
+        if (root.catalogs[plugin]) {
+            root.setCatalog(plugin, { items: [], next: {}, more: false });
+            root.reload(plugin);
+        }
+        root.searches = ({});
+    }
+
+    // The plugin's own filters as they're told to it (not "kind").
+    function listOptions(plugin: string): var {
+        const f = Object.assign({}, root.filtersFor(plugin));
+        delete f.kind;
+        return f;
+    }
+
     function args(plugin: string, titleId: string, rest: var): var {
-        const o = root.optionsFor(plugin, titleId);
+        // Lists and search (no title) get the tab's filters too.
+        const o = Object.assign({}, titleId ? {} : root.listOptions(plugin), root.optionsFor(plugin, titleId));
         return ["call", plugin].concat(Object.keys(o).length ? ["--options", JSON.stringify(o)] : []).concat(rest);
     }
 
@@ -186,18 +238,26 @@ Singleton {
     // (shows and movies taking turns), so what's on screen never moves.
     function loadCatalog(id: string, more: bool): void {
         const cur = root.catalogs[id];
-        const kinds = (root.source(id)?.kinds ?? []).filter(k => !more || cur?.next?.[k]);
+        const only = root.filtersFor(id).kind ?? "";
+        const kinds = (root.source(id)?.kinds ?? []).filter(k => (!only || k === only) && (!more || cur?.next?.[k]));
         if (cur?.loading || !kinds.length)
             return;
         if (!more && cur && !cur.error && cur.items.length && !cur.fresh)
             return;
         root.setCatalog(id, { loading: true });
+        // The filters this load is for: changed meanwhile, it starts over with the new ones.
+        const stamp = JSON.stringify(root.filtersFor(id));
         const got = {};
         for (const k of kinds) {
             root.call(root.args(id, "", [k + "s"].concat(more ? [String(cur.next[k])] : [])), j => {
                 got[k] = j;
                 if (Object.keys(got).length < kinds.length)
                     return;
+                if (JSON.stringify(root.filtersFor(id)) !== stamp) {
+                    root.setCatalog(id, { loading: false, fresh: true, error: null });
+                    root.loadCatalog(id, false);
+                    return;
+                }
                 const before = more ? (root.catalogs[id]?.items ?? []) : [];
                 const seen = new Set(before.map(e => e.id));
                 const lists = kinds.map(x => (got[x]?.data?.items ?? []).map(it => root.toEntry(id, x, it, false)));

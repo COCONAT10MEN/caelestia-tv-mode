@@ -17,7 +17,7 @@ mouse's back button) to go back, and scroll to move up and down. The pointer hid
 | View (⧉ / Select) | Q | Your menu: volume, sound, notifications, switch user, Settings, desktop |
 | Home / PS (tap) | Home | Your menu too (if Steam doesn't keep the button for itself) |
 | Home / PS (hold) | Esc (hold) | Leave TV mode |
-| X / □ | X | Watch: New · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
+| X / □ | X | Watch: New (on a plugin's tab: Filter) · Adding: skip/add a find · Show page: play from the start · Keyboard: delete |
 | (Search button) | / or Ctrl+F | Search the tab you're on (Games, Watch, Music; a plugin's tab searches it online) |
 
 On **Now playing**: **A** the focused control, **left/right/up/down** move (left from the

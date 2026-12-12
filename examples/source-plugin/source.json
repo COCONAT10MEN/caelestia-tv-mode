@@ -2,7 +2,7 @@
   "id": "open-movies",
   "name": "Open Movies",
   "icon": "icon.svg",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Blender's free open movies. An example to build your own plugin from.",
   "kinds": [
     "movie",
@@ -31,5 +31,26 @@
   "command": [
     "python3",
     "source.py"
+  ],
+  "filters": [
+    {
+      "id": "released",
+      "label": "Released",
+      "choices": [
+        {
+          "id": "any",
+          "label": "Any time"
+        },
+        {
+          "id": "old",
+          "label": "Before 2010"
+        },
+        {
+          "id": "new",
+          "label": "2010 and later"
+        }
+      ],
+      "default": "any"
+    }
   ]
 }

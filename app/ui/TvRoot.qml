@@ -162,7 +162,8 @@ FocusScope {
         const ringBefore = Morph.ring;
         const handled = scr ? scr.nav(a) : false;
         // (The mouse wheel never lands on the bar: scrolling past the end stays put.)
-        if (a === navBar.towardKey && !root.wheeling && (!handled || (ringBefore !== null && Morph.ring === ringBefore))) {
+        // (Not from an open menu: its rows aren't framed, so the frame never moves there.)
+        if (a === navBar.towardKey && !root.wheeling && !(scr?.menuOpen ?? false) && (!handled || (ringBefore !== null && Morph.ring === ringBefore))) {
             TvState.zone = "header";
             return;
         }

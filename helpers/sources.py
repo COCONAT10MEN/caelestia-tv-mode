@@ -104,7 +104,7 @@ def manifest(folder):
     return {"id": pid, "name": name.strip()[:40], "icon": icon,
             "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
             "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True,
-            "settings": choices(m.get("settings")), "command": cmd, "dir": folder}, None
+            "settings": choices(m.get("settings")), "filters": choices(m.get("filters")), "command": cmd, "dir": folder}, None
 
 
 def plugins():
@@ -259,8 +259,9 @@ def run(p, args, timeout, options=None):
     """(data, error): the plugin's answer, or why there isn't one."""
     cache = os.path.join(CACHE, p["id"], "own")
     os.makedirs(cache, exist_ok=True)
-    # Its settings, then the title's options: every one has a value (its default at first).
-    opts = {o["id"]: o["default"] for o in p["settings"]}
+    # Its settings and filters, then the title's options: every one has a value (its
+    # default at first).
+    opts = {o["id"]: o["default"] for o in p["settings"] + p["filters"]}
     opts.update({str(k)[:40]: ident(v) for k, v in (options or {}).items()} if isinstance(options, dict) else {})
     env = dict(os.environ, TV_PROTOCOL=str(PROTOCOL), TV_SOURCE_DIR=p["dir"], TV_SOURCE_CACHE=cache,
                TV_OPTIONS=json.dumps(opts))

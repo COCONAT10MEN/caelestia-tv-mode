@@ -41,8 +41,18 @@ Item {
     // One tab per online source.
     readonly property var sourceTabs: SourcePlugins.list.map(s => ({ id: "src:" + s.id, plugin: s.id, icon: s.icon, label: s.name, count: 0 }))
     readonly property var tabs: filters.concat(sourceTabs)
-    readonly property var topRow: tabs.map(f => f.id).concat(["search"]).concat(Media.review.length ? ["review"] : []).concat(["new"])
-    readonly property var menu: [
+    // On a source's tab the right-hand button is Filter (if it has any), not New.
+    readonly property var topRow: tabs.map(f => f.id).concat(["search"]).concat(Media.review.length ? ["review"] : []).concat(root.hasAction ? ["new"] : [])
+    readonly property var filterRows: {
+        const _ = TvConfig.data.pluginFilters;
+        return root.plugin ? SourcePlugins.filterRows(root.plugin) : [];
+    }
+    readonly property int filtersOn: {
+        const _ = TvConfig.data.pluginFilters;
+        return root.plugin ? SourcePlugins.filtersOn(root.plugin) : 0;
+    }
+    readonly property bool hasAction: !root.plugin || root.filterRows.length > 0
+    readonly property var menu: root.plugin ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.plugin, r))?.label ?? "", stepper: true })) : [
         { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
         { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") }
     ]
@@ -88,15 +98,18 @@ Item {
 
     readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.find(root.focused.id)
 
-    readonly property var hints: root.menuOpen ? [
+    readonly property var hints: root.menuOpen ? (root.plugin ? [
+        { button: "accept", label: qsTr("Next choice") },
+        { button: "back", label: qsTr("Done") }
+    ] : [
         { button: "accept", label: qsTr("Choose") },
         { button: "back", label: qsTr("Close") }
-    ] : root.focused ? [
+    ]) : root.focused ? [
         { button: "accept", label: qsTr("Open") },
         { button: "details", label: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit") },
-        { button: "x", label: qsTr("New") },
+    ].concat(root.hasAction ? [{ button: "x", label: root.plugin ? qsTr("Filter") : qsTr("New") }] : []).concat([
         { button: "back", label: qsTr("Back") }
-    ] : [
+    ]) : [
         { button: "accept", label: qsTr("Select") },
         { button: "back", label: qsTr("Back") }
     ]
@@ -145,6 +158,10 @@ Item {
     }
 
     function choose(id: string): void {
+        if (root.plugin) {
+            SourcePlugins.stepFilter(root.plugin, id, 1);
+            return;
+        }
         root.menuOpen = false;
         root.openImport(id);
     }
@@ -176,9 +193,15 @@ Item {
             case "accept":
                 root.choose(root.menu[root.menuIndex].id);
                 return true;
-            case "back":
             case "left":
             case "right":
+                if (root.plugin) {
+                    SourcePlugins.stepFilter(root.plugin, root.menu[root.menuIndex].id, a === "left" ? -1 : 1);
+                    return true;
+                }
+                root.menuOpen = false;
+                return true;
+            case "back":
             case "x":
                 root.menuOpen = false;
                 return true;
@@ -186,6 +209,8 @@ Item {
             return true;
         }
         if (a === "x") {
+            if (!root.hasAction)
+                return true;
             root.index = -1;
             root.inTop = true;
             root.topFocus = "new";
@@ -395,13 +420,17 @@ Item {
         spacing: 12
         layoutDirection: Qt.RightToLeft
 
+        // New, or on a source's tab: Filter (tonal, with how many are set).
         Rectangle {
             id: newBtn
 
+            readonly property color ink: root.plugin ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onPrimary
+
+            visible: root.hasAction
             width: newRow.implicitWidth + 44
             height: 54
             radius: 27
-            color: Colours.palette.m3primary
+            color: root.plugin ? Colours.palette.m3secondaryContainer : Colours.palette.m3primary
 
             FocusRing {
                 anchors.fill: parent
@@ -417,25 +446,25 @@ Item {
 
                 Symbol {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "add"
+                    text: root.plugin ? "filter_list" : "add"
                     size: 26
                     weight: 600
-                    color: Colours.palette.m3onPrimary
+                    color: newBtn.ink
                 }
 
                 TText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("New")
+                    text: !root.plugin ? qsTr("New") : root.filtersOn ? qsTr("Filter · %1").arg(root.filtersOn) : qsTr("Filter")
                     font.pixelSize: 19
                     font.weight: 600
-                    color: Colours.palette.m3onPrimary
+                    color: newBtn.ink
                 }
 
                 Symbol {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "expand_more"
                     size: 24
-                    color: Colours.palette.m3onPrimary
+                    color: newBtn.ink
                     rotation: root.menuOpen ? 180 : 0
 
                     Behavior on rotation {
@@ -714,7 +743,7 @@ Item {
             visible: root.plugin !== ""
             width: 1100
             wrapMode: Text.Wrap
-            text: !root.catalog || root.catalog.loading ? qsTr("Opening %1…").arg(SourcePlugins.name(root.plugin)) : root.catalog.error ? root.catalog.error.title : qsTr("%1 has nothing to show yet").arg(SourcePlugins.name(root.plugin))
+            text: !root.catalog || root.catalog.loading ? qsTr("Opening %1…").arg(SourcePlugins.name(root.plugin)) : root.catalog.error ? root.catalog.error.title : (root.filtersOn ? qsTr("Nothing here matches your filters") : qsTr("%1 has nothing to show yet").arg(SourcePlugins.name(root.plugin)))
             font.pixelSize: 48
             font.weight: 700
         }
@@ -860,7 +889,7 @@ Item {
                     Column {
                         x: 84
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 100
+                        width: parent.width - (opt.modelData.stepper ? 150 : 100)
                         spacing: 2
 
                         TText {
@@ -875,6 +904,26 @@ Item {
                             elide: Text.ElideRight
                             text: opt.modelData.sub
                             font.pixelSize: 16
+                            color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
+                        }
+                    }
+
+                    // A filter: left / right (or A) go through its choices.
+                    Row {
+                        visible: !!opt.modelData.stepper
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Symbol {
+                            text: "chevron_left"
+                            size: 26
+                            color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
+                        }
+
+                        Symbol {
+                            text: "chevron_right"
+                            size: 26
                             color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
                         }
                     }

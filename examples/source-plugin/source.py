@@ -15,8 +15,9 @@ and reads one JSON object from stdout. Errors: {"error": {"code": ..., "message"
 It only gets asked for the kinds its source.json lists. The full protocol is in
 docs/source-plugins.md in TV mode's repository.
 
-Settings (source.json) and a title's options come in TV_OPTIONS, as JSON: here "order"
-sorts the library and "subtitles" picks a title's subtitles.
+Settings (source.json), the tab's filters and a title's options come in TV_OPTIONS, as
+JSON: here "order" sorts the library, the "released" filter narrows lists and search,
+and "subtitles" picks a title's subtitles.
 """
 
 import json
@@ -51,7 +52,17 @@ def summary(item):
     return {k: v for k, v in item.items() if k not in ("seasons", "url", "subtitles")}
 
 
+def filtered(items):
+    when = OPTIONS.get("released")
+    if when == "old":
+        return [i for i in items if i.get("year", 0) < 2010]
+    if when == "new":
+        return [i for i in items if i.get("year", 0) >= 2010]
+    return items
+
+
 def page_of(items, arg):
+    items = filtered(items)
     if OPTIONS.get("order") == "new":
         items = sorted(items, key=lambda i: -i.get("year", 0))
     page = int(arg) if arg and arg.isdigit() else 0
@@ -80,7 +91,7 @@ def video(v):
 def search(movies, shows, words, arg):
     words = words.lower().split()
     hits = [dict(summary(i), kind=kind) for kind, items in (("movie", movies), ("show", shows))
-            for i in items if all(w in i["title"].lower() for w in words)]
+            for i in filtered(items) if all(w in i["title"].lower() for w in words)]
     page = int(arg) if arg and arg.isdigit() else 0
     answer({"items": hits[page * PAGE:(page + 1) * PAGE], "next": page + 1 if (page + 1) * PAGE < len(hits) else None})
 
