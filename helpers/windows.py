@@ -14,9 +14,9 @@ stdin, one JSON object per line:
   {"cmd": "disarm"}
   {"cmd": "audio", "mode": "display" | "default" | <sink name>, "model": "LG TV"}
 
-Sound: TV mode's own streams (its player and music, anything it started, which all
-carry TV_PLUGIN_DIR in their environment) and the Steam games it launched are moved to
-the chosen output as they start; the PC's default output is never changed.
+Sound: while TV mode is open, the PC's default output is the one picked in Settings
+(audio.switch_to), so everything plays there; TV mode puts the one from before back
+as it closes (audio.py restore). With TV_DRY_RUN (the test copy) it's only logged.
 
 stdout, one JSON object per line:
   {"e": "ready"} | {"e": "placed", "id", "cls", "caption", "tracked"}
@@ -189,6 +189,9 @@ def unpin():
         pass
 
 
+DRY = bool(os.environ.get("TV_DRY_RUN"))
+
+
 def route():
     _route_pending[0] = False
     mode = state["audio"].get("mode") or "display"
@@ -196,6 +199,9 @@ def route():
         if state.get("sink"):
             state["sink"] = ""
             emit({"e": "sink", "name": ""})
+            # Switched to "System default" while open: the PC's own output back.
+            if not DRY:
+                audio.restore()
         return False
     all_ = audio.sinks()
     sink = audio.pick(mode, state["audio"].get("model", ""), all_)
@@ -206,20 +212,12 @@ def route():
         emit({"e": "sink", "name": name})
     if not sink:
         return False
-    try:
-        inputs = json.loads(audio.pactl("-f", "json", "list", "sink-inputs") or "[]")
-    except ValueError:
-        return False
-    for i in inputs:
-        props = i.get("properties", {})
-        try:
-            pid = int(props.get("application.process.id", 0))
-        except ValueError:
-            pid = 0
-        if i.get("sink") != sink.get("index") and tv_stream(pid):
-            note_pinned(stream_key(props))
-            state["moved"].add(i["index"])
-            audio.pactl("move-sink-input", str(i["index"]), sink["name"])
+    # The whole PC's output, so nothing (a game, Steam, a browser) is left on the
+    # desktop's speakers or headphones. Streams follow the default by themselves.
+    if DRY:
+        print(f"[tv] audio (dry run): default output -> {sink['name']}", file=sys.stderr)
+    else:
+        audio.switch_to(sink["name"])
     return False
 
 
@@ -236,10 +234,8 @@ def on_audio_event(chan, _cond):
         data = b""
     if not data:
         return False
-    # New streams only: one moved by hand somewhere else stays there.
-    if b"'new' on sink-input" in data:
-        route()  # at once: a late move is heard as a jump between speakers
-    elif b"'new' on sink " in data or b"'remove' on sink " in data or b"'change' on card" in data:
+    # An output appearing (the TV turned on) or going: the default follows.
+    if b"'new' on sink " in data or b"'remove' on sink " in data or b"'change' on card" in data:
         route_soon()
     return True
 
@@ -544,7 +540,7 @@ def handle(line):
         state["output"] = m.get("name", "")
     elif cmd == "audio":
         state["audio"] = {"mode": m.get("mode", "display"), "model": m.get("model", ""), "token": m.get("token", "")}
-        route_soon()
+        route()  # at once: the sound moves as TV mode opens
     elif cmd == "arm":
         for k in ("steamAppId", "steamGameId"):
             if m.get(k):

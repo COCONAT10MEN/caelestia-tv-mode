@@ -7,8 +7,10 @@
                                     (0-200 %, like VLC: past 100 is boosted)
                                     (changed first if asked), as JSON
 
-Since 1.8.0 the PC's default output is never changed: helpers/windows.py moves only
-TV mode's own sound (and what it started) to the chosen output, using pick() here.
+While TV mode is open the PC's default output is the one picked in Settings (so every
+sound, games and all, plays there): helpers/windows.py switches it with switch_to() as
+TV mode opens (and when the TV's output appears), and restore() puts the one from
+before back as it closes (or, after a crash, when the desktop starts).
 """
 import json
 import os
@@ -50,6 +52,21 @@ def pick(mode, model, all_=None):
                 return s
         return None
     return next((s for s in all_ if s["name"] == mode), None)
+
+
+def switch_to(name):
+    """The PC's default output to NAME. The one before is kept (once) for restore()."""
+    cur = pactl("get-default-sink").strip()
+    if not name or cur == name:
+        return
+    if cur and not os.path.exists(STATE):
+        try:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            with open(STATE, "w") as f:
+                f.write(cur)
+        except OSError:
+            pass
+    pactl("set-default-sink", name)
 
 
 def restore():
