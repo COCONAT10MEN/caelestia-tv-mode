@@ -1237,8 +1237,8 @@ TvPage {
 
         // Its menu pops out of it.
         function place(): void {
-            const p = disc.mapToItem(root, 0, 0);
-            root.menuFrom = Qt.rect(p.x, p.y, disc.width, disc.height);
+            const c = disc.mapToItem(root, disc.width / 2, disc.height / 2);
+            root.menuFrom = Qt.rect(c.x - disc.width / 2, c.y - disc.height / 2, disc.width, disc.height);
         }
 
         onOpenChanged: if (open) place()
@@ -1254,8 +1254,8 @@ TvPage {
             width: 60
             height: 60
             radius: 30
-            // Open: the same colour as its pop-out, which grows out of it.
-            color: sb.open ? Colours.palette.m3surfaceContainer : Qt.alpha(root.fg, sb.on || sbArea.containsMouse ? 0.24 : 0.12)
+            // Open: its pop-out (ButtonMenuShape) draws this same fill round it and on.
+            color: sb.open ? "transparent" : Qt.alpha(root.fg, sb.on || sbArea.containsMouse ? 0.24 : 0.12)
             scale: sb.on && !sb.open ? 1.08 : 1
 
             Behavior on color {
@@ -1280,7 +1280,7 @@ TvPage {
                 text: sb.modelData.icon
                 fill: 1
                 size: 30
-                color: sb.open ? Colours.palette.m3primary : root.fg
+                color: root.fg
             }
 
             // The controller button that opens it, on the button itself.
@@ -1336,6 +1336,14 @@ TvPage {
 
     // Subtitles move up out of the way of the controls.
     onOverlayShownChanged: root.mpv?.setProperty("sub-pos", overlayShown ? 74 : 100)
+
+    // A menu open: the picture steps back under the controls, so the menu reads.
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        opacity: 0.5 * popout.shown
+        visible: opacity > 0
+    }
 
     Item {
         id: chrome
@@ -1454,6 +1462,8 @@ TvPage {
             Row {
                 width: parent.width
                 spacing: 24
+                // Under an open menu (its fill is see-through): steps back so the menu reads.
+                opacity: 1 - popout.shown
 
                 TText {
                     id: elapsed
@@ -2048,8 +2058,33 @@ TvPage {
         property rect from: root.menuFrom
         property bool wide: false
         property real fullH: 600
-        // The open menu's button icon, drawn again over the stem.
+        // The open menu's button icon, drawn again over its fill.
         property string icon: ""
+        property var ctl: null
+        // Only whole rows show: the list is as tall as the rows that fit (all one height in a
+        // menu), and moves a row at a time to keep the pick in view.
+        readonly property real pitch: kind === "episodes" ? 120 : entries.some(e => e.detail) ? 80 : 64
+        readonly property real listTop: kind === "episodes" ? 130 : 110
+        readonly property int fit: Math.max(1, Math.floor((from.y - gap - 48 - listTop - 12 - 90) / pitch))
+        readonly property int shownRows: Math.min(entries.length, fit)
+        property int first: 0
+
+        function keep(): void {
+            popout.first = Math.max(0, Math.min(popout.first, root.menuIndex), root.menuIndex - popout.shownRows + 1);
+        }
+
+        Connections {
+            target: root
+
+            function onMenuIndexChanged(): void {
+                popout.keep();
+            }
+            // Opened: the pick in the middle where it can be.
+            function onMenuChanged(): void {
+                if (root.menu !== "")
+                    Qt.callLater(() => popout.first = Math.max(0, Math.min(root.menuIndex - Math.floor((popout.shownRows - 1) / 2), popout.entries.length - popout.shownRows)));
+            }
+        }
         // What's in it, kept while it closes (so it never empties as it shrinks).
         property string kind: ""
         property string title: ""
@@ -2088,14 +2123,13 @@ TvPage {
             restoreMode: Binding.RestoreNone
         }
         readonly property real cx: from.x + from.width / 2
-        // The gap between the button and the pop-out, bridged by the stem.
-        readonly property real gap: 26
+        // The curve from the button out into the pop-out (also its gap from the controls).
+        readonly property real gap: 18
         readonly property real fullW: wide ? 820 : 600
         // Centred over the button, kept on screen, with room for the stem's curves.
         readonly property real fullX: Math.max(48, Math.min(1920 - 24 - fullW, cx - fullW / 2))
         // The whole thing comes out of the button's middle: the stem lengthens as the
         // pop-out grows.
-        readonly property real bottomY: from.y + from.height / 2 - (gap + from.height / 2) * shown
 
         Behavior on shown {
             NumberAnimation {
@@ -2109,6 +2143,14 @@ TvPage {
             target: popout
             property: "icon"
             value: root.controls.find(c => c.id === root.menu)?.icon ?? ""
+            when: root.menu !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        Binding {
+            target: popout
+            property: "ctl"
+            value: root.controls.find(c => c.id === root.menu) ?? null
             when: root.menu !== ""
             restoreMode: Binding.RestoreNone
         }
@@ -2133,8 +2175,8 @@ TvPage {
         Binding {
             target: popout
             property: "fullH"
-            value: Math.min(popout.from.y - popout.gap - 48, list.y + list.contentHeight + 12 + 96)
-            when: root.menu !== "" && list.count > 0
+            value: popout.listTop + popout.shownRows * popout.pitch + 12 + 90
+            when: root.menu !== "" && popout.entries.length > 0
             restoreMode: Binding.RestoreNone
         }
 
@@ -2151,75 +2193,47 @@ TvPage {
             onClicked: root.menu = ""
         }
 
-        // The stem from the button up into the pop-out, curving out where it meets it.
-        Shape {
-            id: stem
+        // The button opens up into the pop-out in its own fill, as Caelestia's bar opens
+        // into its pop-outs (its own fill is off meanwhile).
+        ButtonMenuShape {
+            id: shape
 
-            // The curves where it meets the pop-out grow in with it.
-            readonly property real r: Math.max(0.5, 20 * popout.shown)
-            readonly property real half: popout.from.width / 2
-
-            x: popout.cx - half - r
-            y: panel.y + panel.height - 1
-            width: half * 2 + 2 * r
-            height: Math.max(0, popout.from.y + popout.from.height / 2 - y)
-            visible: popout.shown > 0.02
-            preferredRendererType: Shape.CurveRenderer
-
-            ShapePath {
-                strokeWidth: 0
-                strokeColor: "transparent"
-                fillColor: panel.color
-
-                startX: 0
-                startY: 0
-                PathArc {
-                    x: stem.r
-                    y: Math.min(stem.r, stem.height)
-                    radiusX: stem.r
-                    radiusY: Math.min(stem.r, stem.height)
-                }
-                PathLine {
-                    x: stem.r
-                    y: stem.height
-                }
-                PathLine {
-                    x: stem.r + 2 * stem.half
-                    y: stem.height
-                }
-                PathLine {
-                    x: stem.r + 2 * stem.half
-                    y: Math.min(stem.r, stem.height)
-                }
-                PathArc {
-                    x: stem.width
-                    y: 0
-                    radiusX: stem.r
-                    radiusY: Math.min(stem.r, stem.height)
-                }
-                PathLine {
-                    x: 0
-                    y: 0
-                }
-            }
+            anchors.fill: parent
+            btn: popout.from
+            fill: Qt.alpha(root.fg, 0.24)
+            up: true
+            t: popout.shown
+            endX: popout.fullX
+            endW: popout.fullW
+            endH: popout.fullH
+            curve: popout.gap
         }
 
-        // The button, drawn again over the stem so its icon stays whole.
-        Rectangle {
+        // The button's icon and controller hint, over the fill as they are on the button.
+        Item {
             x: popout.from.x
             y: popout.from.y
             width: popout.from.width
             height: popout.from.height
-            radius: width / 2
-            color: panel.color
-            opacity: Math.min(1, popout.shown * 3)
 
             Symbol {
                 anchors.centerIn: parent
                 text: popout.icon
                 fill: 1
                 size: 30
-                color: Colours.palette.m3primary
+                color: root.fg
+            }
+
+            ButtonGlyph {
+                visible: (popout.ctl?.hint ?? "") !== "" && TvConfig.data.showHints
+                x: parent.width - width * 0.7
+                y: -height * 0.3
+                button: popout.ctl?.hint ?? "accept"
+                keyText: popout.ctl?.key ?? ""
+                size: 24
+                filled: true
+                tint: root.fg
+                onTint: "#0b0d16"
             }
         }
 
@@ -2228,12 +2242,11 @@ TvPage {
 
             readonly property bool wide: popout.wide
 
-            x: popout.lerp(popout.cx - popout.from.width / 2, popout.fullX)
-            width: popout.lerp(popout.from.width, popout.fullW)
-            height: popout.lerp(0, popout.fullH)
-            y: popout.bottomY - height
-            radius: Math.min(32, width / 2, height / 2)
-            color: Colours.palette.m3surfaceContainer
+            x: shape.panelX
+            y: shape.panelY
+            width: shape.panelW
+            height: shape.panelH
+            color: "transparent"
             clip: true
             visible: height > 0.5
 
@@ -2244,7 +2257,8 @@ TvPage {
                     if (mouse.button === Qt.RightButton)
                         root.menu = "";
                 }
-                onWheel: wheel => list.flick(0, wheel.angleDelta.y * 8)
+                // The wheel moves the pick a row at a time, so a row is never left half in view.
+                onWheel: wheel => root.menuIndex = Math.max(0, Math.min(popout.entries.length - 1, root.menuIndex + (wheel.angleDelta.y > 0 ? -1 : 1)))
             }
 
             // At its full size, still on screen while the pop-out grows round it.
@@ -2278,35 +2292,23 @@ TvPage {
                     id: list
 
                     x: 20
-                    y: popout.kind === "episodes" ? 130 : 110
+                    y: popout.listTop
                     width: parent.width - 40
-                    height: parent.height - y - 90
+                    height: popout.shownRows * popout.pitch + topMargin + bottomMargin
                     clip: true
-                    // Room for the focus ring inside the clip.
                     topMargin: 6
                     bottomMargin: 6
-                    spacing: 6
                     // A count, not the rows: a change updates them in place instead of rebuilding
                     // the list, which jumped back to the top.
                     model: popout.entries.length
+                    interactive: false
+                    contentY: popout.first * popout.pitch - topMargin
 
-                    // Rows added or gone: stay where you were.
-                    Connections {
-                        target: popout
-
-                        function onEntriesChanged(): void {
-                            const y = list.contentY;
-                            Qt.callLater(() => list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height)));
+                    Behavior on contentY {
+                        Anim {
+                            type: Anim.FastSpatial
                         }
                     }
-                    currentIndex: root.menuIndex
-                    highlight: Item {}
-                    highlightFollowsCurrentItem: true
-                    highlightRangeMode: ListView.ApplyRange
-                    preferredHighlightBegin: 80
-                    preferredHighlightEnd: height - 120
-                    highlightMoveDuration: 220
-                    boundsBehavior: Flickable.StopAtBounds
 
                     delegate: Item {
                         id: entry
@@ -2319,13 +2321,13 @@ TvPage {
                         readonly property real progress: hist && !hist.watched && (hist.duration ?? 0) > 0 ? Math.min(1, (hist.position ?? 0) / hist.duration) : 0
 
                         width: list.width
-                        height: ep ? 120 : (modelData.detail ? 80 : 64)
+                        height: popout.pitch
 
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 6
                             radius: 18
-                            color: entry.on ? Colours.palette.m3surfaceContainerHighest : "transparent"
+                            color: entry.on ? Qt.alpha(root.fg, 0.1) : "transparent"
 
                             Behavior on color {
                                 CAnim {}
@@ -2468,56 +2470,6 @@ TvPage {
                             cursorShape: Qt.PointingHandCursor
                             onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = entry.index
                             onClicked: root.pick(entry.index)
-                        }
-                    }
-                }
-
-                // More above or below: the list fades out at that edge instead of
-                // cutting a row off.
-                Rectangle {
-                    x: list.x
-                    y: list.y
-                    width: list.width
-                    height: 40
-                    opacity: list.contentY > -list.topMargin + 2 ? 1 : 0
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: panel.color
-                        }
-                        GradientStop {
-                            position: 1
-                            color: Qt.alpha(panel.color, 0)
-                        }
-                    }
-
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: 160
-                        }
-                    }
-                }
-
-                Rectangle {
-                    x: list.x
-                    y: list.y + list.height - height
-                    width: list.width
-                    height: 56
-                    opacity: list.contentY + list.height < list.contentHeight + list.bottomMargin - 2 ? 1 : 0
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Qt.alpha(panel.color, 0)
-                        }
-                        GradientStop {
-                            position: 1
-                            color: panel.color
-                        }
-                    }
-
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: 160
                         }
                     }
                 }

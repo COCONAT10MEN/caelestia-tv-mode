@@ -62,7 +62,7 @@ loads again with the new choice.
   episode pictures. A downloaded episode's picture is a frame from the episode itself.
   Shows added before are matched in the background too. Rather keep the site's own
   details? **Edit** → details from the source, and it stays that way.
-- **Download** grows out of its button: the whole show, a season, or the episodes you tick.
+- **Download** opens into its menu right out of the button (in the button's own look): the whole show, a season (when there are several), or the episodes you tick.
 - On an episode, **Y** downloads it, and **≡** downloads its whole season.
 - Each episode says **STREAM**, **DOWNLOADED**, or how far its download has got.
 - **Stop downloads** stops whatever is waiting or going for that show.

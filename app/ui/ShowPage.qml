@@ -414,6 +414,8 @@ TvPage {
         y: 616
         spacing: 10
         visible: !root.stacked
+        // Under the Download menu: steps back so the menu reads.
+        opacity: 1 - TvState.buttonMenu
 
         Repeater {
             model: root.seasons
@@ -478,7 +480,7 @@ TvPage {
             width: 1920
             height: epList.y + epList.height
             // Rows that pass the top (under "Back") fade away.
-            opacity: y < 110 ? 0 : !root.stacked || root.zone !== 2 || root.season === index ? 1 : 0.55
+            opacity: (1 - TvState.buttonMenu) * (y < 110 ? 0 : !root.stacked || root.zone !== 2 || root.season === index ? 1 : 0.55)
 
             Behavior on opacity {
                 NumberAnimation {

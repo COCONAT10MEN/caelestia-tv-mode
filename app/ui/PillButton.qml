@@ -12,6 +12,9 @@ Item {
     property string icon: ""
     property bool primary
     property bool focused
+    // A menu opening out of it draws its fill (ButtonMenuShape): it shows only its label.
+    property bool bare: false
+    readonly property color fill: root.primary ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, area.containsMouse ? 0.2 : 0.14)
     property real fontSize: 22
 
     signal clicked
@@ -29,8 +32,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: !root.bare
         radius: height / 2
-        color: root.primary ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, area.containsMouse ? 0.2 : 0.14)
+        color: root.fill
 
         Behavior on color {
             CAnim {}
@@ -42,7 +46,8 @@ Item {
         radius: height / 2
         // A filled button is already the ring's colour: leave a gap so the focus shows.
         gap: root.primary ? 3 : 0
-        shown: root.focused
+        // (Opened into a menu, the focus is in the menu: a ring here would cut across it.)
+        shown: root.focused && !root.bare
     }
 
     Row {
