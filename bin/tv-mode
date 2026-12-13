@@ -95,6 +95,8 @@ close() {
         done
         "$(qs_bin)" kill -p "$ENTRY" >/dev/null 2>&1
     fi
+    # Desktop notifications back on (if TV mode was killed while holding them quiet).
+    "$(qs_bin)" -c caelestia ipc call notifs setDndHold tv-mode false >/dev/null 2>&1
     # The sound back to the desktop's own output (if TV mode had moved it).
     python3 -I "$HERE/helpers/audio.py" restore
     # The TV's screen back to the desktop.

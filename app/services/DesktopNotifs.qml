@@ -22,6 +22,15 @@ Singleton {
     // A notification that arrived while TV mode is open.
     signal arrived(var n)
 
+    // Quiet on the desktop while TV mode is on screen (no chimes or pop-ups; they show
+    // here instead): Caelestia's named hold, so your own Do Not Disturb is left alone.
+    readonly property bool quiet: TvState.onScreen && !TvState.leaving
+    onQuietChanged: root.hold(root.quiet)
+    function hold(on: bool): void {
+        if (!Quickshell.env("TV_DRY_RUN"))
+            Quickshell.execDetached(["qs", "-c", "caelestia", "ipc", "call", "notifs", "setDndHold", "tv-mode", on ? "true" : "false"]);
+    }
+
     function dismiss(id: string): void {
         const g = Object.assign({}, root.gone);
         g[id] = true;

@@ -15,7 +15,7 @@ Item {
     onShownChanged: if (root.shown) root.last = root.shown
 
     function show(text: string, icon: string): void {
-        Sounds.play("notify");
+        Sounds.buzz("notify"); // a buzz on the pad, no sound
         root.queue = root.queue.concat([{ text: text, icon: icon }]);
         if (!root.shown)
             root.next();

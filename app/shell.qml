@@ -36,13 +36,14 @@ ShellRoot {
     // A desktop notification (not in the test harness: TV_DRY_RUN).
     function notify(title: string, body: string): void {
         if (!Quickshell.env("TV_DRY_RUN"))
-            Quickshell.execDetached(["notify-send", "-a", "TV mode", "-i", "folder-download", title].concat(body ? [body] : []));
+            Quickshell.execDetached(["notify-send", "-a", "TV mode", "-i", "folder-download", "-h", "boolean:suppress-sound:true", title].concat(body ? [body] : []));
         else
             console.warn("[tv] notify (dry run): " + title);
     }
 
     function quit(): void {
         Stats.flush();
+        DesktopNotifs.hold(false);
         Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
         Quickshell.execDetached(["python3", "-I", shell.screenHelper, "release"]);
         Qt.quit();

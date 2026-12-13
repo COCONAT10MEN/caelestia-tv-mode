@@ -175,10 +175,11 @@ TvPage {
         if (si < 0)
             return;
         root.startPicked = true;
-        root.season = si;
-        root.episode = Math.max(0, root.seasons[si].episodes.findIndex(e => e.id === up.id));
+        // On the buttons first: the row only jumps to a new place while it isn't focused.
         if (root.live?.lastPlayed > 0 && root.zone === 2)
             root.zone = 0;
+        root.season = si;
+        root.episode = Math.max(0, root.seasons[si].episodes.findIndex(e => e.id === up.id));
     }
     onLiveChanged: root.pickStart()
 
@@ -658,11 +659,48 @@ TvPage {
                         font.weight: 500
                         color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
                     }
+
+                    TText {
+                        visible: epList.earlier > 0
+                        text: epList.earlier === 1 ? qsTr("‹ 1 earlier episode") : qsTr("‹ %1 earlier episodes").arg(epList.earlier)
+                        font.pixelSize: 15
+                        font.weight: 600
+                        color: Colours.palette.m3primary
+                    }
+                }
+
+                // Earlier episodes are hidden under here: an arrow on the poster's edge.
+                Rectangle {
+                    x: parent.width + 16 - width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44
+                    height: 44
+                    radius: 22
+                    color: Colours.palette.m3surfaceContainerHigh
+                    border.width: 1.5
+                    border.color: Qt.alpha(Colours.palette.m3onSurface, 0.18)
+                    opacity: epList.earlier > 0 ? 1 : 0
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 200
+                        }
+                    }
+
+                    Symbol {
+                        anchors.centerIn: parent
+                        text: "chevron_left"
+                        size: 30
+                        color: Colours.palette.m3onSurface
+                    }
                 }
             }
 
             ListView {
                 id: epList
+
+                // Episodes scrolled away under the poster.
+                readonly property int earlier: root.posterCol ? Math.max(0, Math.round((contentX - originX + leftMargin) / (root.thumbW + 28))) : 0
 
                 // Beside a poster the row starts after it (and scrolls under its edge).
                 x: root.posterCol ? 96 + root.posterW + 16 + 28 - 40 : 0
@@ -713,11 +751,12 @@ TvPage {
                     if (currentIndex <= 0) {
                         contentX = originX - leftMargin; // (positionViewAtBeginning() ignores the margin)
                     } else if (root.posterCol) {
-                        // Whole episodes from the poster's edge, the focused one last: a
-                        // part-hidden one next to the poster would leave a gap.
+                        // Your episode first, right next to the poster (whole episodes from
+                        // its edge: a part-hidden one there would leave a gap), unless the
+                        // season ends before the row is full.
                         const per = root.thumbW + 28;
                         const fit = Math.max(1, Math.floor((width - leftMargin - 96 + 28) / per));
-                        contentX = originX - leftMargin + Math.max(0, currentIndex - fit + 1) * per;
+                        contentX = originX - leftMargin + Math.max(0, Math.min(currentIndex, count - fit)) * per;
                     } else {
                         positionViewAtIndex(currentIndex, ListView.Contain);
                     }

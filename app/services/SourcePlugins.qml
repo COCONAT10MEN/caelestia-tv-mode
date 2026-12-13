@@ -16,6 +16,13 @@ Singleton {
     readonly property string pluginDir: Quickshell.env("TV_PLUGIN_DIR") || ""
     readonly property var helper: ["python3", "-I", root.pluginDir + "/helpers/sources.py"]
     readonly property string downloadsDir: TvConfig.data.downloadsFolder || ((Quickshell.env("XDG_VIDEOS_DIR") || Quickshell.env("HOME") + "/Videos") + "/TV mode")
+    // Where a download goes: your Movies / TV shows folder when set (as a folder you'd add,
+    // and nothing new to look for: a file TV mode already has isn't picked up again),
+    // otherwise the downloads folder, by source.
+    function saveDir(kind: string, plugin: string): string {
+        const d = (kind === "movie" ? TvConfig.data.moviesFolder : TvConfig.data.showsFolder) ?? "";
+        return d ? d.replace(/\/$/, "") : root.downloadsDir + "/" + root.fileName(root.name(plugin));
+    }
 
     // Installed: [{ id, name, icon, version, description, kinds: ["show", "movie"], dir }]
     property var list: []
@@ -478,7 +485,7 @@ Singleton {
             const m = ok ? Media.find(entry.id) : null;
             if (!m)
                 return;
-            const base = root.downloadsDir + "/" + root.fileName(root.name(m.plugin)) + "/" + root.fileName(m.title + (m.year ? " (" + m.year + ")" : ""));
+            const base = root.saveDir(m.kind, m.plugin) + "/" + root.fileName(m.title + (m.year ? " (" + m.year + ")" : ""));
             const wanted = m.kind === "movie" ? [m] : Media.episodes(m).filter(e => (episodes ?? []).some(x => x.id === e.id));
             const jobs = wanted.filter(v => !v.path && !root.downloads[v.id]).map(v => ({
                         key: v.id, show: m.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote, options: root.optionsFor(m.plugin, m.id), quality: q,

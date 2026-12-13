@@ -135,11 +135,11 @@ TvPage {
         toggle("steamWishlist", qsTr("Wishlist, in Games"), qsTr("With sale prices. Your Steam wishlist needs to be public"));
 
         sec("watch", qsTr("Watch"));
-        action("showsFolder", qsTr("TV shows folder"), root.cfg.showsFolder ? root.cfg.showsFolder : qsTr("Not set. New shows in this folder appear by themselves."), "folder_open", { folderKey: "showsFolder" });
-        action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set. New movies in this folder appear by themselves."), "folder_open", { folderKey: "moviesFolder" });
+        action("showsFolder", qsTr("TV shows folder"), root.cfg.showsFolder ? root.cfg.showsFolder : qsTr("Not set"), "folder_open", { folderKey: "showsFolder" });
+        action("moviesFolder", qsTr("Movies folder"), root.cfg.moviesFolder ? root.cfg.moviesFolder : qsTr("Not set"), "folder_open", { folderKey: "moviesFolder" });
         if (root.cfg.showsFolder || root.cfg.moviesFolder)
             action("autoScan", Importer.autoScanning ? qsTr("Looking for new videos…") : qsTr("Look for new videos now"), qsTr("Sure matches are added; the rest wait in Watch to be checked"), "refresh");
-        action("downloadsFolder", qsTr("Downloads go to"), SourcePlugins.downloadsDir, "folder_open", { folderKey: "downloadsFolder" });
+        action("downloadsFolder", qsTr("Downloads go to"), root.cfg.moviesFolder && root.cfg.showsFolder ? qsTr("Your Movies and TV shows folders (this is for when one isn't set): %1").arg(SourcePlugins.downloadsDir) : root.cfg.moviesFolder || root.cfg.showsFolder ? qsTr("Your %1 folder, otherwise %2").arg(root.cfg.moviesFolder ? qsTr("Movies") : qsTr("TV shows")).arg(SourcePlugins.downloadsDir) : SourcePlugins.downloadsDir, "folder_open", { folderKey: "downloadsFolder" });
         r.push({ kind: "choice", id: "watchLayout", label: qsTr("Layout"), value: layoutName(cfg.watchLayout), sub: layoutSub(cfg.watchLayout) });
         r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: coverName(cfg.coverStyle), sub: coverSub(cfg.coverStyle) });
         r.push({ kind: "choice", id: "seasonLayout", label: qsTr("Seasons"), value: cfg.seasonLayout === "stacked" ? qsTr("One under another") : qsTr("Tabs") });
@@ -242,10 +242,10 @@ TvPage {
         { button: "options", label: qsTr("Done") },
         { button: "back", label: qsTr("Cancel") }
     ] : root.current?.folderKey ? [
-        { button: "accept", label: qsTr("Choose folder") },
-        { button: "x", label: qsTr("Clear") },
+        { button: "accept", label: qsTr("Choose folder") }
+    ].concat(root.required(root.current.folderKey) ? [] : [{ button: "x", label: qsTr("Clear") }]).concat([
         { button: "back", label: qsTr("Back") }
-    ] : root.current?.kind === "choice" ? [
+    ]) : root.current?.kind === "choice" ? [
         { button: "accept", label: qsTr("Change") },
         { button: "back", label: qsTr("Back") }
     ] : [
@@ -274,6 +274,10 @@ TvPage {
             if (root.selectable(root.rows[k]))
                 return k;
         return 0;
+    }
+
+    function required(key: string): bool {
+        return key === "showsFolder" || key === "moviesFolder";
     }
 
     function setKey(key: string, value: var): void {
@@ -507,8 +511,8 @@ TvPage {
             root.run(root.current);
             return true;
         case "x":
-            // Stop using a default folder.
-            if (root.current?.folderKey)
+            // Stop using a default folder (TV shows and Movies can only be changed).
+            if (root.current?.folderKey && !root.required(root.current.folderKey))
                 root.setKey(root.current.folderKey, "");
             return true;
         }

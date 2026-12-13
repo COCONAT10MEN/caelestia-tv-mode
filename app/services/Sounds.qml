@@ -36,9 +36,6 @@ Singleton {
     property int buzzed: 0
     property real lastMove: 0
 
-    // The chime picked in Caelestia's settings (Settings -> Sounds), if any.
-    property string chime: "Drip.wav"
-
     readonly property var effects: ({
             move: moveFx,
             select: selectFx,
@@ -48,7 +45,6 @@ Singleton {
             volume: volumeFx,
             warn: warnFx,
             error: errorFx,
-            notify: notifyFx,
             boot: bootFx,
             shutdown: shutdownFx,
             profile: profileFx
@@ -260,13 +256,6 @@ Singleton {
     }
 
     Fx {
-        id: notifyFx
-
-        source: root.shellSounds + "notifications/" + root.chime
-        volume: 0.6 * root.level
-    }
-
-    Fx {
         id: tabFx
 
         source: Qt.resolvedUrl("../assets/sounds/tab.wav")
@@ -320,18 +309,5 @@ Singleton {
 
         source: Qt.resolvedUrl("../assets/sounds/profile.wav")
         volume: 0.6 * root.level
-    }
-
-    // Caelestia's own settings file, for the chime picked there (a name, never a path).
-    FileView {
-        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/caelestia/shell.json"
-        printErrors: false
-        onLoaded: {
-            try {
-                const n = JSON.parse(text())?.audio?.sounds?.notificationSound ?? "";
-                if (n && !n.includes("/"))
-                    root.chime = n;
-            } catch (e) {}
-        }
     }
 }

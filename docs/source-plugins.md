@@ -79,8 +79,9 @@ its own choice, and it's used for playing and downloading too.
 Settings → Intro skip on **Synced**, the default; **Off** shows no skip buttons, and
 **Your own** gives a Skip button in the bar for a length you set or measure.
 
-**Downloads** go to `~/Videos/TV mode/<Plugin>/<Show (Year)>/Season N/` unless you pick
-another folder in Settings → Watch → **Downloads go to**. Once an episode is downloaded,
+**Downloads** go to your TV shows folder (`<Show (Year)>/Season N/`) or Movies folder
+(`<Movie (Year)>/`). TV mode asks for both the first time it starts (Settings → Watch
+changes them). Once an episode is downloaded,
 it plays from the file, even offline. Downloading adds the show to your library first,
 since that's where the files belong.
 

@@ -345,7 +345,10 @@ TvPage {
                         parts.push(qsTr("Nothing downloading"));
                     if (n)
                         parts.push(n === 1 ? qsTr("1 up next") : qsTr("%1 up next").arg(n));
-                    parts.push(qsTr("Saved to %1").arg(SourcePlugins.downloadsDir.replace(Quickshell.env("HOME"), "~")));
+                    if (!TvConfig.data.moviesFolder || !TvConfig.data.showsFolder)
+                        parts.push(qsTr("Saved to %1").arg(SourcePlugins.downloadsDir.replace(Quickshell.env("HOME"), "~")));
+                    else
+                        parts.push(qsTr("Saved to your Movies and TV shows folders"));
                     return parts.join(" · ");
                 }
                 font.pixelSize: 19

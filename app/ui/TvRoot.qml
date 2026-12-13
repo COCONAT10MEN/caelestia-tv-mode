@@ -1251,6 +1251,9 @@ FocusScope {
             if (!root.topPage && !TvConfig.data.toured && (TvConfig.data.asked ?? "") === "" && !Player.running) {
                 // New here: the tour, which asks the look questions as it goes.
                 root.startTour();
+            } else if (!root.topPage && (!TvConfig.data.showsFolder || !TvConfig.data.moviesFolder) && !Player.running) {
+                // Required: where shows and movies live (after the tour, on a first start).
+                root.openPage(foldersPage, {});
             } else if (!root.topPage && TvConfig.data.seenVersion !== WhatsNew.version && !Player.running) {
                 // Updated since last time: what's new, once.
                 root.openPage(whatsNewPage, {});
@@ -1275,6 +1278,14 @@ FocusScope {
 
         function onBootingChanged(): void {
             askTimer.restart();
+        }
+    }
+
+    Component {
+        id: foldersPage
+
+        FoldersPage {
+            onBrowseFolder: (done, start) => root.browse("folder", qsTr("Choose a folder"), start, done, null)
         }
     }
 

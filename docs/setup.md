@@ -114,8 +114,10 @@ Shut down ask for a second press.
 ## Sound effects
 
 Moving, picking and going back make Caelestia's own sounds (from your installed shell,
-so they match the desktop), and a finished download plays the notification chime you
-picked in Caelestia's settings. Switching tabs, opening your menu, changing the volume,
+so they match the desktop); notes like a finished download are silent (a buzz on the
+controller), and while TV mode is on screen Caelestia's own notifications are held quiet
+too (no chime or pop-up on the desktop; they show in TV mode), without touching your Do
+Not Disturb. Switching tabs, opening your menu, changing the volume,
 warnings and errors have sounds of their own in the same style, and so do TV mode
 starting (with the logo), picking a profile and closing. They never play over a video or
 a game. Settings → TV → **Sound effects** turns them off.
