@@ -561,6 +561,7 @@ FocusScope {
         scrim: root.pageCovers ? ((root.topPage.overlay ? root.coverPage : root.topPage).scrim ?? "page") : "hero"
         soft: (root.pageCovers ? (root.topPage.overlay ? root.coverPage : root.topPage).softBackdrop : root.currentScreen?.softBackdrop) ?? false
         pixelScale: root.pixelScale
+        shadeTo: root.pageCovers ? 194 : root.currentScreen?.shadeTo ?? 194
         opacity: TvState.booting ? 0 : 1
         visible: blackout.opacity < 1
     }

@@ -76,9 +76,12 @@ its own choice, and it's used for playing and downloading too.
 
 **Skip intro / Skip credits:** when the plugin says where an episode's opening or closing
 credits are, the player offers **Skip intro** (left) or **Skip credits** (right) there, and
-lights up the matching button in its bar, like it does for videos with chapters. That's the player's
-Settings → Intro skip on **Synced**, the default; **Off** shows no skip buttons, and
-**Your own** gives a Skip button in the bar for a length you set or measure.
+lights up the matching button in its bar, like it does for videos with chapters. Each has
+its own row in the player's Settings, per show: **Intro skip** and **Credits skip**, on
+**Synced** by default. **Off** shows no skip button, and **Your own** uses times you set
+with left/right or measure (**Measure the intro** / **Measure the credits**: press A when
+it starts, then again when it ends). Your own credits are kept as time before the end, so
+they fit every episode of the show.
 
 **Downloads** go to your TV shows folder (`<Show (Year)>/Season N/`) or Movies folder
 (`<Movie (Year)>/`). TV mode asks for both the first time it starts (Settings → Watch
@@ -259,7 +262,11 @@ A stream:
 A stream may also say where the opening is, in seconds, so the player offers **Skip
 intro**: `"intro": { "start": 62, "end": 151 }`, and where the closing credits are, for
 **Skip credits**: `"outro": { "start": 1302, "end": 1380 }` (credits that run to the end
-skip on to the next episode).
+skip on to the next episode). Times taken on a different cut of the episode (a site like
+AniSkip measures its own copy) can say that copy's length, `"length": 1440`: the player
+moves the credits so they sit as far from the end of the video it's playing. Downloaded
+episodes ask for the stream too, only for these times, and a show remembers the last times
+you sent for the episodes you send none for.
 
 A stream may also offer other resolutions, each with its own link. The player then shows
 a **Resolution** button beside Speed (and a row in its Settings; Auto plays `url`), remembers the pick for your plugin,

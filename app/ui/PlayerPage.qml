@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Shapes
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -73,6 +74,12 @@ TvPage {
     // Intro skip, per show: "off", "auto" (Skip intro where the source or the video's
     // chapters say the intro is) or "custom" (a Skip button for your own length).
     readonly property string introMode: prefs.introMode ?? (introSkip > 0 ? "custom" : "auto")
+    // Credits skip, per show, the same way: "off", "auto" (where the source or the chapters
+    // say the closing credits are) or "custom": your own, as when they start before the end
+    // (outroAt seconds before it) and how long they run (outroLen).
+    readonly property real outroAt: Number(prefs.outroAt ?? 0)
+    readonly property real outroLen: Math.min(Number(prefs.outroLen ?? 0), outroAt)
+    readonly property string outroMode: prefs.outroMode ?? (outroAt > 0 ? "custom" : "auto")
     readonly property real subScale: Number(prefs.subScale ?? allPrefs.subScale ?? 1)
     readonly property real subDelay: Number(prefs.subDelay ?? 0)
     readonly property real audioDelay: Number(prefs.audioDelay ?? 0)
@@ -81,8 +88,9 @@ TvPage {
     // The one volume (the menu's too); mpv itself stays at 100.
     readonly property int volume: Volume.level
     readonly property bool muted: Volume.muted
-    // Measuring the intro: when it started (-1: not measuring).
+    // Measuring the intro or the credits (measuring): when it started (-1: not measuring).
     property real measureFrom: -1
+    property string measuring: "intro"
     // Sleep timer: minutes left, or -1 "at the end of this episode", 0 off.
     property int sleepMode: 0
 
@@ -221,6 +229,15 @@ TvPage {
             }, it.id);
         } else {
             root.mpv.command(["loadfile", String(root.item.source)]);
+            // Downloaded from an online source: it still says where the intro and credits are.
+            const it = root.item;
+            if (it.timesFrom && it.remote)
+                SourcePlugins.stream(it.timesFrom, it.remoteKind, it.remote, s => {
+                    if (!s || root.leaving || root.item !== it)
+                        return;
+                    root.streamIntro = s.intro ?? null;
+                    root.streamOutro = s.outro ?? null;
+                }, it.id);
         }
         Player.started(root.item.id);
         root.poke();
@@ -374,8 +391,35 @@ TvPage {
 
     // ------------------------------------------------------------------ skip / up next
 
+    // What the source said for another episode of this show, kept for the ones it says
+    // nothing about (an intro at the same time; credits the same time before the end).
+    readonly property var seenIntro: prefs.seenIntro ?? null
+    readonly property var seenOutro: prefs.seenOutro && duration > 0 ? { start: duration - prefs.seenOutro.at, end: duration - prefs.seenOutro.at + prefs.seenOutro.len } : null
+    // The source's credits on this video: times taken on a longer or shorter cut (its
+    // "length") are moved so they sit as far from this one's end.
+    readonly property var srcOutro: {
+        const so = root.streamOutro;
+        if (!so || !(root.duration > 0))
+            return so;
+        const shift = so.length > 0 ? root.duration - so.length : 0;
+        return { start: so.start + shift, end: Math.min(so.end + shift, root.duration) };
+    }
+    function learnSkips(): void {
+        const si = root.streamIntro, so = root.srcOutro;
+        if (si && JSON.stringify(si) !== JSON.stringify(root.prefs.seenIntro ?? null))
+            PlayerPrefs.setShow(root.showId, { seenIntro: { start: si.start, end: si.end } });
+        // Credits in this cut of the video only (a source's times can come from a longer one).
+        if (so && root.duration > 0 && so.start < root.duration) {
+            const o = { at: Math.round(root.duration - so.start), len: Math.round(Math.min(so.end, root.duration) - so.start) };
+            if (JSON.stringify(o) !== JSON.stringify(root.prefs.seenOutro ?? null))
+                PlayerPrefs.setShow(root.showId, { seenOutro: o });
+        }
+    }
+    onStreamIntroChanged: learnSkips()
+    onSrcOutroChanged: learnSkips()
+
     readonly property real introEnd: {
-        const si = root.streamIntro;
+        const si = root.streamIntro ?? root.seenIntro;
         if (si && root.pos >= si.start && root.pos < si.end)
             return si.end;
         const c = root.chapters;
@@ -391,7 +435,11 @@ TvPage {
     // The closing credits, where the source or the video's chapters say they are: where
     // they end while you're in them (the end of the video when they run to it), else -1.
     readonly property real outroEnd: {
-        const so = root.streamOutro;
+        if (root.outroMode === "custom") {
+            const start = root.duration - root.outroAt;
+            return root.duration > 0 && root.outroAt > 0 && root.pos >= start && root.pos < start + root.outroLen ? start + root.outroLen : -1;
+        }
+        const so = root.srcOutro ?? root.seenOutro;
         if (so && root.pos >= so.start && root.pos < so.end)
             return Math.min(so.end, root.duration > 0 ? root.duration : so.end);
         const c = root.chapters;
@@ -406,11 +454,11 @@ TvPage {
     }
     // Whether this one has an intro / credits to skip at all (their bar buttons stay put
     // and light up when they apply).
-    readonly property bool hasIntro: introMode === "custom" ? introSkip > 0 : introMode === "auto" && (!!streamIntro || chapters.some(c => /^(intro|opening|op|title sequence)\b/i.test(String(c.title ?? "").trim())))
-    readonly property bool hasOutro: introMode !== "off" && (!!streamOutro || chapters.some(c => /^(outro|ending|ed|credits|end credits|closing credits)\b/i.test(String(c.title ?? "").trim())))
+    readonly property bool hasIntro: introMode === "custom" ? introSkip > 0 : introMode === "auto" && (!!(streamIntro ?? seenIntro) || chapters.some(c => /^(intro|opening|op|title sequence)\b/i.test(String(c.title ?? "").trim())))
+    readonly property bool hasOutro: outroMode === "custom" ? outroAt > 0 : outroMode === "auto" && (!!(streamOutro ?? seenOutro) || chapters.some(c => /^(outro|ending|ed|credits|end credits|closing credits)\b/i.test(String(c.title ?? "").trim())))
     // Only with this show's intro skip synced with the source (Settings in the player).
     readonly property bool showSkip: introMode === "auto" && introEnd > 0 && loaded
-    readonly property bool showOutro: introMode !== "off" && outroEnd > 0 && loaded
+    readonly property bool showOutro: outroMode !== "off" && outroEnd > 0 && loaded
     readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
     // The floating button over the picture: Skip intro (left), Skip credits or Up next (right).
     readonly property string floater: showSkip ? "skip" : showOutro ? "outro" : showUpNext ? "upnext" : ""
@@ -584,8 +632,10 @@ TvPage {
             ];
         case "settings":
             return [
-                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introMode === "off" ? qsTr("Off") : root.introMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.introSkip)), detail: root.introMode === "off" ? qsTr("No skip buttons") : root.introMode === "auto" ? qsTr("Skip intro shows where the source or the video marks the intro") : qsTr("A Skip button in the bar jumps this far. Right / left changes it, or measure it below"), adjust: true },
-                { key: "measure", label: root.measureFrom >= 0 ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
+                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introMode === "off" ? qsTr("Off") : root.introMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.introSkip)), detail: root.introMode === "off" ? qsTr("No skip buttons") : root.introMode === "auto" ? qsTr("Skip intro shows where the source or the video marks the intro") : qsTr("A Skip button jumps this far · left / right changes it"), adjust: true },
+                { key: "measure", label: root.measureFrom >= 0 && root.measuring === "intro" ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 && root.measuring === "intro" ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
+                { key: "outro", label: root.series ? qsTr("Credits skip for this show") : qsTr("Credits skip for this video"), value: root.outroMode === "off" ? qsTr("Off") : root.outroMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.outroLen)), detail: root.outroMode === "off" ? qsTr("No Skip credits") : root.outroMode === "auto" ? qsTr("Skip credits shows where the source or the video marks the credits") : (root.outroLen < root.outroAt ? qsTr("From %1 before the end").arg(root.fmtDur(root.outroAt)) : qsTr("To the end")) + qsTr(" · left / right changes it"), adjust: true },
+                { key: "measureOutro", label: root.measureFrom >= 0 && root.measuring === "outro" ? qsTr("Now press A when the credits end") : qsTr("Measure the credits"), detail: root.measureFrom >= 0 && root.measuring === "outro" ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when they start, then again when they end"), icon: "timer" },
             ].concat(root.streamQualities.length ? [{ key: "res", label: qsTr("Resolution"), value: root.resLabel || qsTr("Auto"), detail: qsTr("What the source offers"), adjust: true }] : []).concat([
                 { key: "subScale", label: qsTr("Subtitle size"), value: Math.round(root.subScale * 100) + "%", adjust: true },
                 { key: "subDelay", label: qsTr("Subtitle timing"), value: root.signedSec(root.subDelay), detail: qsTr("If the words come early or late"), adjust: true },
@@ -625,6 +675,19 @@ TvPage {
             // Remembered per plugin; the video reloads where it was.
             const labels = [""].concat(root.streamQualities.map(q => q.label));
             root.setRes(labels[(labels.indexOf(root.resLabel) + d + labels.length) % labels.length]);
+            break;
+        }
+        case "outro": {
+            // Off <-> Synced <-> your own: credits running to the end, in 5 s steps.
+            const m = root.outroMode;
+            if (m === "custom") {
+                const v = Math.min(900, root.outroLen + d * 5);
+                PlayerPrefs.setShow(root.showId, v > 0 ? { outroLen: v, outroAt: Math.max(v, root.outroAt + (root.outroLen >= root.outroAt ? d * 5 : 0)) } : { outroMode: "auto", outroAt: 0, outroLen: 0 });
+            } else if (d > 0) {
+                PlayerPrefs.setShow(root.showId, m === "off" ? { outroMode: "auto" } : { outroMode: "custom", outroAt: Math.max(60, root.outroAt), outroLen: Math.max(60, root.outroLen) });
+            } else if (m === "auto") {
+                PlayerPrefs.setShow(root.showId, { outroMode: "off" });
+            }
             break;
         }
         case "intro": {
@@ -755,22 +818,36 @@ TvPage {
         }
     }
 
+    // The second A of a measure: the intro's length, or where the credits are.
+    function endMeasure(): void {
+        const len = Math.max(5, Math.round(root.pos - root.measureFrom));
+        if (root.measuring === "outro") {
+            // Kept as time before the end: the next episode's credits are there too.
+            const at = Math.max(len, Math.round(root.duration - root.measureFrom));
+            PlayerPrefs.setShow(root.showId, { outroMode: "custom", outroAt: at, outroLen: len });
+            root.osd(qsTr("Credits skip set: %1, %2 before the end").arg(root.fmtDur(len)).arg(root.fmtDur(at)));
+        } else {
+            PlayerPrefs.setShow(root.showId, { introMode: "custom", introSkip: len });
+            root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
+        }
+        root.measureFrom = -1;
+    }
+
     function pick(i: int): void {
         const e = root.menuEntries[i];
         if (!e)
             return;
         const m = root.menu;
         if (m === "settings" || m === "volume") {
-            if (e.key === "measure") {
-                if (root.measureFrom < 0) {
+            if (e.key === "measure" || e.key === "measureOutro") {
+                const what = e.key === "measure" ? "intro" : "outro";
+                if (root.measureFrom >= 0 && root.measuring === what) {
+                    root.endMeasure();
+                } else {
+                    root.measuring = what;
                     root.measureFrom = root.pos;
                     root.menu = "";
-                    root.osd(qsTr("Intro start marked: press A when it ends"));
-                } else {
-                    const len = Math.max(5, Math.round(root.pos - root.measureFrom));
-                    root.measureFrom = -1;
-                    PlayerPrefs.setShow(root.showId, { introMode: "custom", introSkip: len });
-                    root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
+                    root.osd(what === "intro" ? qsTr("Intro start marked: press A when it ends") : qsTr("Credits start marked: press A when they end"));
                 }
             } else {
                 root.adjust(e.key, 1);
@@ -888,10 +965,7 @@ TvPage {
             return true;
         }
         if (root.measureFrom >= 0 && a === "accept") {
-            const len = Math.max(5, Math.round(root.pos - root.measureFrom));
-            root.measureFrom = -1;
-            PlayerPrefs.setShow(root.showId, { introMode: "custom", introSkip: len });
-            root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
+            root.endMeasure();
             return true;
         }
         // Back leaves, as "Back to TV mode" says (H / View hides the controls).
@@ -2028,7 +2102,33 @@ TvPage {
                 width: 146
                 height: 82
                 radius: 14
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+                color: "#1a1418"
+
+                // No picture of its own: the show's, soft and dark, with its number.
+                Image {
+                    anchors.fill: parent
+                    visible: !root.nextItem?.thumb && status === Image.Ready
+                    source: root.nextItem?.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.playlist?.art ?? "")
+                    sourceSize.width: 146
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    layer.enabled: visible
+                    layer.effect: MultiEffect {
+                        blurEnabled: true
+                        blur: 1
+                        blurMax: 24
+                        brightness: -0.35
+                    }
+                }
+
+                TText {
+                    anchors.centerIn: parent
+                    visible: !root.nextItem?.thumb
+                    text: root.nextItem?.number ?? ""
+                    font.pixelSize: 36
+                    font.weight: 700
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.35)
+                }
 
                 Image {
                     anchors.fill: parent
@@ -2435,7 +2535,34 @@ TvPage {
                             width: 160
                             height: 90
                             radius: 12
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.1)
+                            color: "#1a1418"
+
+                            // No picture of its own: the show's, soft and dark, with its number
+                            // (as on the show's page).
+                            Image {
+                                anchors.fill: parent
+                                visible: entry.ep && !entry.modelData.item.thumb && status === Image.Ready
+                                source: !entry.ep || entry.modelData.item.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.playlist?.art ?? "")
+                                sourceSize.width: 160
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                layer.enabled: visible
+                                layer.effect: MultiEffect {
+                                    blurEnabled: true
+                                    blur: 1
+                                    blurMax: 24
+                                    brightness: -0.35
+                                }
+                            }
+
+                            TText {
+                                anchors.centerIn: parent
+                                visible: entry.ep && !entry.modelData.item.thumb
+                                text: entry.ep ? (entry.modelData.item.number ?? "") : ""
+                                font.pixelSize: 40
+                                font.weight: 700
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.35)
+                            }
 
                             Image {
                                 anchors.fill: parent

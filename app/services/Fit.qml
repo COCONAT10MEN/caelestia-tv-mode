@@ -5,7 +5,7 @@ import Quickshell
 
 // The app's one rule for things that don't fit: everything has its usual place, and only
 // when it doesn't fit there does it fall back. A menu out of a button opens below it, and
-// above it only when there's more room there than below and below can't take all of it.
+// above it only when below can't take all of it and above can (or has over twice the room).
 // (A row with too much in it goes on to a second line: see WatchScreen's top row and the
 // action buttons on the show and movie pages.) Everything stays clear of the screen's edges.
 Singleton {
@@ -24,7 +24,8 @@ Singleton {
 
     // Whether an h-tall panel falls back to opening above the button.
     function up(btn: var, h: real, gap: real): bool {
-        return root.room(false, btn, gap) < h && root.room(true, btn, gap) > root.room(false, btn, gap);
+        const below = root.room(false, btn, gap), above = root.room(true, btn, gap);
+        return below < h && (above >= h || above > 2 * below);
     }
 
     // Where its w × h panel's top left goes: centred on the button, kept on screen.

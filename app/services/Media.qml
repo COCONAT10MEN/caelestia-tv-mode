@@ -249,6 +249,7 @@ Singleton {
                         source: root.sourceOf(m),
                         // From an online source and not downloaded: asked for when played.
                         plugin: m.path ? "" : (m.plugin ?? ""),
+                        timesFrom: m.path ? (m.plugin ?? "") : "",
                         remoteKind: "movie",
                         remote: m.remote ?? "",
                         subs: m.subs ?? [],
@@ -275,6 +276,8 @@ Singleton {
                     show: m.title,
                     source: root.sourceOf(e),
                     plugin: e.path ? "" : (m.plugin ?? ""),
+                    // Downloaded: the source is still asked where the intro and credits are.
+                    timesFrom: e.path ? (m.plugin ?? "") : "",
                     remoteKind: "episode",
                     remote: e.remote ?? "",
                     subs: e.subs ?? [],

@@ -495,6 +495,8 @@ Item {
     // tabs, it goes down a line, and what's under it makes room.
     readonly property bool wrapped: tabRow.x + tabRow.width + 24 + actions.width > 1920 - 96
     property real wrapDrop: root.wrapped ? 66 : 0
+    // The backdrop's top shade reaches past the second line, so its buttons read on bright art.
+    readonly property real shadeTo: 194 + root.wrapDrop * 1.5
 
     Behavior on wrapDrop {
         Anim {

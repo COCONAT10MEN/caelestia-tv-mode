@@ -281,7 +281,8 @@ def clean(cmd, data, kinds=("movie", "show")):
                 qualities.append({"label": label, "url": link})
         return {"url": url, "headers": headers, "subtitles": subs[:20],
                 "intro": {"start": start, "end": end} if end > start else None,
-                "outro": {"start": ostart, "end": oend} if oend > ostart else None, "qualities": qualities[:12]}
+                "outro": dict({"start": ostart, "end": oend}, **({"length": num(outro.get("length"))} if num(outro.get("length")) > oend else {})) if oend > ostart else None,
+                "qualities": qualities[:12]}
     return None
 
 
