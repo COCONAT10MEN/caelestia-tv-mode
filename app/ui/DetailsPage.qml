@@ -31,6 +31,8 @@ TvPage {
     signal edit(var card)
     // A movie from an online source: which resolution (DownloadPopup).
     signal openDownload(var movie)
+    // A menu out of one of the buttons (ButtonMenu): mark, { title, items, choose }.
+    signal openMenu(string mark, var props)
 
     readonly property bool isMedia: card?.type === "media"
     // The movie (as in your library when it's there).
@@ -65,7 +67,6 @@ TvPage {
         return SourcePlugins.lastError;
     }
     readonly property bool isApp: card?.type === "app"
-    property bool confirmRemove: false
 
     backdrop: c ? (c.hero || c.cover || "") : ""
     readonly property bool softBackdrop: !!c && !c.hero && !!c.cover
@@ -86,10 +87,8 @@ TvPage {
                 a.push({ id: "addLib", label: qsTr("Add to library"), icon: "library_add" });
             if (!root.movie.path)
                 a.push(SourcePlugins.downloads[root.movie.id] ? { id: "stop", label: qsTr("Stop download"), icon: "stop_circle" } : { id: "download", label: qsTr("Download"), icon: "download" });
-            if (root.inLibrary) {
+            if (root.inLibrary)
                 a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
-                a.push({ id: "remove", label: root.confirmRemove ? qsTr("Press again to remove") : qsTr("Remove from library"), icon: "delete" });
-            }
             return a;
         }
         if (root.isMedia) {
@@ -97,7 +96,6 @@ TvPage {
                 a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
             a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
             a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
-            a.push({ id: "remove", label: root.confirmRemove ? qsTr("Press again to remove") : qsTr("Remove"), icon: "delete" });
             return a;
         }
         const upd = root.c?.update ?? null;
@@ -155,25 +153,29 @@ TvPage {
     ]
 
     function run(id: string): void {
-        if (id !== "remove")
-            root.confirmRemove = false;
-        if (id === "edit")
+        if (id === "edit" && root.isMedia)
+            root.openMenu("action:edit", {
+                items: [
+                    { id: "details", icon: "edit", label: qsTr("Edit details"), sub: qsTr("Name and pictures") },
+                    { id: "remove", icon: "delete", label: qsTr("Remove from library"), confirm: qsTr("Press again to remove"), danger: true }
+                ],
+                choose: pick => {
+                    if (pick === "details")
+                        root.edit(root.card);
+                    else if (pick === "remove") {
+                        Media.remove(root.card.id);
+                        root.closed();
+                    }
+                }
+            });
+        else if (id === "edit")
             root.edit(root.card);
         else if (id === "restart")
             root.playFromStart(root.card);
-        else if (id === "remove") {
-            if (root.confirmRemove) {
-                Media.remove(root.card.id);
-                root.closed();
-            } else {
-                root.confirmRemove = true;
-            }
-        } else if (id === "play")
+        else if (id === "play")
             root.play(root.card);
-        else if (id.startsWith("opt:")) {
-            SourcePlugins.nextOption(root.movie.id, root.titleOptions, id);
-            root.refreshMovie();
-        } else if (id === "addLib")
+        else if (id.startsWith("opt:"))
+            root.openMenu("action:" + id, SourcePlugins.optionMenu(root.movie.id, root.titleOptions, id, () => root.refreshMovie())); else if (id === "addLib")
             SourcePlugins.add(root.fetched ?? root.movie, null);
         else if (id === "download")
             root.openDownload(root.movie);
@@ -220,11 +222,9 @@ TvPage {
         }
         switch (a) {
         case "left":
-            root.confirmRemove = false;
             root.index = Math.max(0, root.index - 1);
             return true;
         case "right":
-            root.confirmRemove = false;
             root.index = Math.min(root.actions.length - 1, root.index + 1);
             return true;
         case "accept":
@@ -376,8 +376,8 @@ TvPage {
                         button: modelData.button ?? ""
                         icon: modelData.icon ?? ""
                         focused: root.index === index
-                        // The download menu grows out of it.
-                        Component.onCompleted: if (modelData.id === "download") Morph.mark("download", actionBtn)
+                        // Its menu grows out of it.
+                        Component.onCompleted: Morph.mark(modelData.id === "download" ? "download" : "action:" + modelData.id, actionBtn)
                         onClicked: {
                             root.index = index;
                             root.run(modelData.id);

@@ -553,7 +553,10 @@ FocusScope {
     // ------------------------------------------------------------------ layers
 
     Backdrop {
+        id: backdropLayer
+
         anchors.fill: parent
+        Component.onCompleted: TvState.backdropItem = backdropLayer
         source: root.backdrop
         scrim: root.pageCovers ? ((root.topPage.overlay ? root.coverPage : root.topPage).scrim ?? "page") : "hero"
         soft: (root.pageCovers ? (root.topPage.overlay ? root.coverPage : root.topPage).softBackdrop : root.currentScreen?.softBackdrop) ?? false
@@ -1167,6 +1170,7 @@ FocusScope {
             onPlayFromStart: card => root.playFromStart(card)
             onSecondary: card => root.secondary(card)
             onOpenDownload: movie => root.openPage(downloadPopup, { show: movie, morphFrom: Morph.rectOf("download", pageStack) })
+            onOpenMenu: (mark, props) => root.openButtonMenu(mark, props)
         }
     }
 
@@ -1179,6 +1183,7 @@ FocusScope {
             onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
             onOpenDownload: show => root.openPage(downloadPopup, { show: show, morphFrom: Morph.rectOf("download", pageStack) })
+            onOpenMenu: (mark, props) => root.openButtonMenu(mark, props)
         }
     }
 
@@ -1207,6 +1212,18 @@ FocusScope {
         id: downloadPopup
 
         DownloadPopup {}
+    }
+
+    Component {
+        id: buttonMenu
+
+        ButtonMenu {}
+    }
+
+    // A menu opening out of the button marked `mark` (Morph.mark).
+    function openButtonMenu(mark: string, props: var): void {
+        if ((props?.items ?? []).length)
+            root.openPage(buttonMenu, Object.assign({ mark: mark, morphFrom: Morph.rectOf(mark, pageStack) }, props));
     }
 
     function goHome(): void {

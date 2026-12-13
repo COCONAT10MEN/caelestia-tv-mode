@@ -185,11 +185,32 @@ Singleton {
             sub: sub.join(" · "),
             description: m.description || "",
             cta: cta,
-            progress: prog,
+            // A show: how far into the whole show you are.
+            progress: isShow ? root.showProgress(m) : prog,
             lastPlayed: isShow ? root.showLastPlayed(m) : History.lastPlayed(m.id),
             upNext: up,
             item: m
         };
+    }
+
+    // How far into the whole show you are, by time: each episode's length (the average of
+    // the known ones where it isn't known yet), and how much of it you've watched.
+    function showProgress(m: var): real {
+        const eps = root.episodes(m);
+        const lens = eps.map(e => SourcePlugins.runtimeOf(e) || History.get(e.id)?.duration || 0);
+        const known = lens.filter(x => x > 0);
+        const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
+        let total = 0, seen = 0;
+        eps.forEach((e, i) => {
+            const l = lens[i] || avg;
+            const h = History.get(e.id);
+            total += l;
+            if (h?.watched)
+                seen += l;
+            else if (h?.position > 0 && h?.duration > 0)
+                seen += Math.min(1, h.position / h.duration) * l;
+        });
+        return total > 0 ? Math.min(1, seen / total) : 0;
     }
 
     // The backdrop when it is TMDB's (not a frame taken from the video).

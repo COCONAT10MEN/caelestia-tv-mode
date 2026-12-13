@@ -50,6 +50,20 @@ Item {
 
     onCountChanged: if (current >= count) current = Math.max(0, count - 1)
 
+    // The list reorders (what you just watched moves to the front): the focus goes with it.
+    property string currentKey: ""
+    function keyOf(x: var): string {
+        return x ? String(x.type ?? "") + ":" + String(x.id ?? x.title ?? "") : "";
+    }
+    onCurrentChanged: root.currentKey = root.keyOf(root.items[root.current])
+    onItemsChanged: {
+        const i = root.currentKey ? root.items.findIndex(x => root.keyOf(x) === root.currentKey) : -1;
+        if (i >= 0 && i !== root.current)
+            root.current = i;
+        else
+            root.currentKey = root.keyOf(root.items[root.current]);
+    }
+
     implicitHeight: heading.height + titleGap + tileSize.height + 20
 
     Row {

@@ -119,6 +119,24 @@ Singleton {
         return (options ?? []).map(o => ({ id: "opt:" + o.id, label: o.label + ": " + root.chosen(o, picked[o.id] ?? o.default), icon: "tune" }));
     }
 
+    // An option's choices as a button menu (ButtonMenu); then(): after one is picked.
+    function optionMenu(titleId: string, options: var, key: string, then: var): var {
+        const o = (options ?? []).find(x => "opt:" + x.id === key);
+        if (!o)
+            return { items: [] };
+        const cur = TvConfig.data.pluginOptions?.[titleId]?.[o.id] ?? o.default;
+        return {
+            title: o.label,
+            items: o.choices.map(c => ({ id: c.id, icon: "radio_button_unchecked", label: c.label, on: c.id === cur })),
+            choose: pick => {
+                if (pick === cur)
+                    return;
+                root.setOption(titleId, o.id, pick);
+                then?.();
+            }
+        };
+    }
+
     function nextOption(titleId: string, options: var, key: string): void {
         const o = (options ?? []).find(x => "opt:" + x.id === key);
         if (!o)
@@ -399,7 +417,7 @@ Singleton {
                             if (!o)
                                 return e;
                             // Kept from before: the file, and online names if chosen.
-                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path ? o.thumb : e.thumb, src: o.src }, own ? { title: o.title, description: o.description || e.description } : {});
+                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path ? o.thumb : e.thumb, src: o.src, runtime: e.runtime || o.runtime || 0, sizes: o.sizes }, own ? { title: o.title, description: o.description || e.description } : {});
                         })
                     });
                 });
@@ -417,6 +435,8 @@ Singleton {
                 fields.seasons.sort((a, b) => a.number - b.number);
             }
             Media.update(id, fields);
+            // Lengths and sizes of episodes not known yet, in the background.
+            root.probe(Media.find(id));
             // New episodes on a looked-up show get their names and pictures too.
             if (own && Media.episodes({ seasons: fields.seasons ?? [] }).some(e => !old[e.id]))
                 root.setInfo(id, "lookup", true);
@@ -500,6 +520,107 @@ Singleton {
             root.queue = root.queue.concat(jobs);
             root.nextDownload();
         });
+    }
+
+    // ------------------------------------------------------------------ lengths and sizes
+
+    // Each plugin episode's (or movie's) length and size at each resolution, found in the
+    // background (sources.py probe) and kept on it in the library: runtime (seconds) and
+    // sizes ({ label: bytes }, "" the source's own pick). Titles not in the library keep
+    // them here only. shortcut: sizes are probed once; re-probe if sources change files.
+    property var probed: ({})
+    property var probing: ({})
+
+    function runtimeOf(v: var): real {
+        return v?.runtime || root.probed[v?.id]?.runtime || 0;
+    }
+
+    function sizesOf(v: var): var {
+        return v?.sizes ?? root.probed[v?.id]?.sizes ?? null;
+    }
+
+    function probe(m: var): void {
+        if (!m || m.source !== "plugin" || m.partial || root.probing[m.id] || !root.pluginDir)
+            return;
+        const list = m.kind === "movie" ? [m] : Media.episodes(m);
+        const jobs = list.filter(v => v.remote && !v.path && !root.sizesOf(v)).map(v => ({ key: v.id, plugin: m.plugin, kind: m.kind === "movie" ? "movie" : "episode", remote: v.remote, options: root.optionsFor(m.plugin, m.id) }));
+        if (!jobs.length)
+            return;
+        root.probing = Object.assign({}, root.probing, { [m.id]: true });
+        const proc = prober.createObject(root, { command: root.helper.concat(["probe"]), showId: m.id, jobs: jobs });
+        proc.running = true;
+    }
+
+    // What came in so far, into the library a few at a time.
+    function keepProbed(showId: string, got: var): void {
+        const p = Object.assign({}, root.probed);
+        for (const k of Object.keys(got))
+            p[k] = got[k];
+        root.probed = p;
+        const m = Media.find(showId);
+        if (!m)
+            return;
+        if (m.kind === "movie") {
+            const g = got[m.id];
+            if (g)
+                Media.update(m.id, { runtime: m.runtime || g.runtime, sizes: g.sizes });
+            return;
+        }
+        Media.update(m.id, {
+            seasons: (m.seasons ?? []).map(s => Object.assign({}, s, {
+                episodes: s.episodes.map(e => got[e.id] ? Object.assign({}, e, { runtime: e.runtime || got[e.id].runtime, sizes: got[e.id].sizes }) : e)
+            }))
+        });
+    }
+
+    Component {
+        id: prober
+
+        Process {
+            id: pr
+
+            property string showId
+            property var jobs: []
+            property var got: ({})
+
+            stdinEnabled: true
+            onStarted: {
+                write(JSON.stringify({ jobs: pr.jobs }) + "\n");
+                stdinEnabled = false;
+            }
+            stdout: SplitParser {
+                onRead: line => {
+                    let m;
+                    try {
+                        m = JSON.parse(line);
+                    } catch (e) {
+                        return;
+                    }
+                    if (!m.key)
+                        return;
+                    pr.got[m.key] = { runtime: m.runtime || 0, sizes: m.sizes ?? {} };
+                    if (!pr.flush.running)
+                        pr.flush.start();
+                }
+            }
+            onExited: {
+                pr.flush.stop();
+                root.keepProbed(pr.showId, pr.got);
+                const p = Object.assign({}, root.probing);
+                delete p[pr.showId];
+                root.probing = p;
+                pr.destroy();
+            }
+
+            // (A Process holds no children.)
+            property Timer flush: Timer {
+                interval: 2000
+                onTriggered: {
+                    root.keepProbed(pr.showId, pr.got);
+                    pr.got = {};
+                }
+            }
+        }
     }
 
     function setDownload(key: string, fields: var): void {

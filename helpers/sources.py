@@ -5,7 +5,7 @@ shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plu
     sources.py list                          {"sources": [...], "problems": [...]}
     sources.py call <id> movies|shows [<page>]       {"ok", "data": {"items", "next"}, "error", "stale"}
     sources.py call <id> movie|show <id>             {"ok", "data": <item>, "error", "stale"}
-    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro", "qualities"}, "error"}
+    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro", "outro", "qualities"}, "error"}
     sources.py call <id> search <query> [<page>]     {"ok", "data": {"items", "next"}, "error"}
     sources.py call <id> rows                        {"ok", "data": {"rows": [{"title", "items"}]}, "error", "stale"}
     sources.py call <id> --options <json> ...        the same, with the plugin's settings and the
@@ -14,6 +14,7 @@ shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plu
 Movies and shows are kept apart all the way (their own commands, their own ids), so a
 plugin can have both without a movie and a show, or a movie and an episode, mixing up.
     sources.py download                      jobs on stdin -> progress lines (see cmd_download)
+    sources.py probe                         jobs on stdin -> each one's length and sizes (see cmd_probe)
     sources.py lookup                        {"kind", "title", "year", "seasons", "key"} on stdin
                                              -> the details TMDB / AniList / TVmaze have
     sources.py install <folder | git URL>    {"ok", "id", "error"}
@@ -266,6 +267,9 @@ def clean(cmd, data, kinds=("movie", "show")):
         # Where the opening starts and ends, in seconds: the player offers Skip intro.
         intro = data.get("intro") if isinstance(data.get("intro"), dict) else {}
         start, end = num(intro.get("start")), num(intro.get("end"))
+        # The closing credits the same way: the player offers Skip credits.
+        outro = data.get("outro") if isinstance(data.get("outro"), dict) else {}
+        ostart, oend = num(outro.get("start")), num(outro.get("end"))
         # Other resolutions the source offers, each its own link: the player lets you pick.
         qualities, seen = [], set()
         for q in data.get("qualities") or [] if isinstance(data.get("qualities"), list) else []:
@@ -276,7 +280,8 @@ def clean(cmd, data, kinds=("movie", "show")):
                 seen.add(label)
                 qualities.append({"label": label, "url": link})
         return {"url": url, "headers": headers, "subtitles": subs[:20],
-                "intro": {"start": start, "end": end} if end > start else None, "qualities": qualities[:12]}
+                "intro": {"start": start, "end": end} if end > start else None,
+                "outro": {"start": ostart, "end": oend} if oend > ostart else None, "qualities": qualities[:12]}
     return None
 
 
@@ -422,6 +427,62 @@ def remux(url, dest, headers, report):
     proc.wait()
     if proc.returncode != 0:
         raise OSError((proc.stderr.read().strip().splitlines() or ["ffmpeg failed"])[-1])
+
+
+def probe(url, headers):
+    """A video's length (seconds) and size (bytes; 0 when it can't tell), without getting it."""
+    if url.startswith("file://"):
+        url = urllib.parse.unquote(url[7:])
+    hdr = ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())] if headers and not url.startswith("/") else []
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error"] + hdr + ["-show_entries", "format=duration,size,bit_rate", "-of", "json", url],
+                           capture_output=True, text=True, timeout=40)
+        f = json.loads(r.stdout or "{}").get("format") or {}
+        length = float(f.get("duration") or 0)
+        size = int(f.get("size") or 0)
+        # A stream (HLS): from its bit rate.
+        if not size and length and str(f.get("bit_rate") or "").isdigit():
+            size = int(int(f["bit_rate"]) / 8 * length)
+        return length, size
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0.0, 0
+
+
+def cmd_probe():
+    """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "options"}]}.
+    Out, per job as it's known: {"key", "runtime": seconds (0 unknown), "sizes": {resolution
+    label ("" the source's own pick): bytes}}; then {"e": "end"}."""
+    from concurrent.futures import ThreadPoolExecutor
+    req = json.loads(sys.stdin.readline() or "{}")
+    if not shutil.which("ffprobe"):
+        out({"e": "end"})
+        return
+
+    def one(job):
+        p = find(job.get("plugin") or "")
+        args = ["stream", job.get("kind") if job.get("kind") in ("movie", "episode") else "", str(job.get("remote") or "")]
+        if not p or usable(p, args):
+            return
+        s, err = run(p, args, TIMEOUT["stream"], job.get("options"))
+        if err or not s:
+            return
+        links = {"": s["url"]}
+        for q in s.get("qualities") or []:
+            links[q["label"]] = q["url"]
+        seen, sizes, runtime = {}, {}, 0.0
+        for label, url in links.items():
+            if url not in seen:
+                seen[url] = probe(url, s["headers"])
+            length, size = seen[url]
+            runtime = runtime or length
+            if size:
+                sizes[label] = size
+        out({"key": job.get("key"), "runtime": round(runtime), "sizes": sizes})
+
+    # A few at once: kind to the source, and done in a minute or two for a long show.
+    with ThreadPoolExecutor(3) as ex:
+        list(ex.map(one, req.get("jobs") or []))
+    out({"e": "end"})
 
 
 def cmd_download():
@@ -631,6 +692,8 @@ def main():
         cmd_call(a[1], a[2:])
     elif cmd == "download":
         cmd_download()
+    elif cmd == "probe":
+        cmd_probe()
     elif cmd == "lookup":
         cmd_lookup()
     elif cmd == "install" and len(a) == 2:

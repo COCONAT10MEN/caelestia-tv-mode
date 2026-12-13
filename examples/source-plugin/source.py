@@ -88,7 +88,7 @@ def video(v):
     # Other resolutions, each its own file (Elephants Dream has three): the player and
     # downloads let you pick one.
     answer({"url": v["url"], "headers": {}, "subtitles": subs, "intro": v.get("intro"),
-            "qualities": v.get("qualities", [])})
+            "outro": v.get("outro"), "qualities": v.get("qualities", [])})
 
 
 def search(movies, shows, words, arg):

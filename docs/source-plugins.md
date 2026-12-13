@@ -74,8 +74,9 @@ loads again with the new choice.
 moves to the next choice, and the episodes are asked for again with it. Each title keeps
 its own choice, and it's used for playing and downloading too.
 
-**Skip intro:** when the plugin says where an episode's opening is, the player offers
-**Skip intro** there, like it does for videos with chapters. That's the player's
+**Skip intro / Skip credits:** when the plugin says where an episode's opening or closing
+credits are, the player offers **Skip intro** (left) or **Skip credits** (right) there, and
+lights up the matching button in its bar, like it does for videos with chapters. That's the player's
 Settings → Intro skip on **Synced**, the default; **Off** shows no skip buttons, and
 **Your own** gives a Skip button in the bar for a length you set or measure.
 
@@ -256,7 +257,9 @@ A stream:
 ```
 
 A stream may also say where the opening is, in seconds, so the player offers **Skip
-intro**: `"intro": { "start": 62, "end": 151 }`.
+intro**: `"intro": { "start": 62, "end": 151 }`, and where the closing credits are, for
+**Skip credits**: `"outro": { "start": 1302, "end": 1380 }` (credits that run to the end
+skip on to the next episode).
 
 A stream may also offer other resolutions, each with its own link. The player then shows
 a **Resolution** button beside Speed (and a row in its Settings; Auto plays `url`), remembers the pick for your plugin,

@@ -25,6 +25,8 @@ Singleton {
     property bool searching: false
     // A menu open out of a page's button (Download): how far, so what's under it steps back.
     property real buttonMenu: 0
+    // The backdrop picture behind the pages (for a menu's frosted blur).
+    property Item backdropItem: null
     property bool leaving: false
     // Hidden while TV mode's own downloads finish (the desktop works as usual); it
     // closes itself when they're done, or comes back when TV mode is opened again.

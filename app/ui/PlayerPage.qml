@@ -42,6 +42,8 @@ TvPage {
     property var streamSubs: []
     // From a source plugin: where its opening is ({ start, end } in seconds, or null).
     property var streamIntro: null
+    // Where the closing credits are, if the source says ({ start, end } in seconds).
+    property var streamOutro: null
     // Resolutions the source offers ([{ label, url }]); "" = its own pick (Auto).
     property var streamQualities: []
     property string streamUrl: ""
@@ -191,6 +193,7 @@ TvPage {
         root.errorDetail = "";
         root.streamSubs = [];
         root.streamIntro = null;
+        root.streamOutro = null;
         root.streamQualities = [];
         // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
         root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
@@ -210,6 +213,7 @@ TvPage {
                     root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
                 root.streamSubs = s.subtitles;
                 root.streamIntro = s.intro ?? null;
+                root.streamOutro = s.outro ?? null;
                 root.streamUrl = s.url;
                 root.streamQualities = s.qualities ?? [];
                 const q = root.streamQualities.find(x => x.label === root.resLabel);
@@ -384,11 +388,32 @@ TvPage {
         }
         return -1;
     }
+    // The closing credits, where the source or the video's chapters say they are: where
+    // they end while you're in them (the end of the video when they run to it), else -1.
+    readonly property real outroEnd: {
+        const so = root.streamOutro;
+        if (so && root.pos >= so.start && root.pos < so.end)
+            return Math.min(so.end, root.duration > 0 ? root.duration : so.end);
+        const c = root.chapters;
+        for (let i = 0; i < c.length; i++) {
+            if (/^(outro|ending|ed|credits|end credits|closing credits)\b/i.test(String(c[i].title ?? "").trim())) {
+                const end = i + 1 < c.length ? c[i + 1].time : root.duration;
+                if (root.pos >= c[i].time && end > root.pos)
+                    return end;
+            }
+        }
+        return -1;
+    }
+    // Whether this one has an intro / credits to skip at all (their bar buttons stay put
+    // and light up when they apply).
+    readonly property bool hasIntro: introMode === "custom" ? introSkip > 0 : introMode === "auto" && (!!streamIntro || chapters.some(c => /^(intro|opening|op|title sequence)\b/i.test(String(c.title ?? "").trim())))
+    readonly property bool hasOutro: introMode !== "off" && (!!streamOutro || chapters.some(c => /^(outro|ending|ed|credits|end credits|closing credits)\b/i.test(String(c.title ?? "").trim())))
     // Only with this show's intro skip synced with the source (Settings in the player).
     readonly property bool showSkip: introMode === "auto" && introEnd > 0 && loaded
+    readonly property bool showOutro: introMode !== "off" && outroEnd > 0 && loaded
     readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
-    // The floating button over the picture: Skip intro or Up next.
-    readonly property string floater: showSkip ? "skip" : showUpNext ? "upnext" : ""
+    // The floating button over the picture: Skip intro (left), Skip credits or Up next (right).
+    readonly property string floater: showSkip ? "skip" : showOutro ? "outro" : showUpNext ? "upnext" : ""
 
     // ------------------------------------------------------------------ controls
 
@@ -420,15 +445,17 @@ TvPage {
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true });
         const half = Math.ceil(side.length / 2);
         const out = side.slice(0, half).map(c => Object.assign({ group: "left" }, c));
+        if (root.hasIntro)
+            out.push({ id: "skipN", group: "center", icon: "fast_forward", skip: true, label: root.introMode === "custom" ? qsTr("Skip %1").arg(Music.time(root.introSkip)) : qsTr("Intro"), enabled: root.loaded && (root.introMode === "custom" || root.introEnd > 0) });
         if (root.series)
             out.push({ id: "prev", group: "center", icon: "skip_previous", label: root.prevItem ? root.epLabel(root.prevItem) : "", enabled: root.prevItem !== null, hint: "prevTab" });
         out.push({ id: "back10", group: "center", icon: "replay_10", enabled: root.loaded });
         out.push({ id: "play", group: "center", icon: root.paused ? "play_arrow" : "pause", big: true, enabled: root.loaded, hint: "accept" });
         out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded });
-        if (root.introMode === "custom" && root.introSkip > 0)
-            out.push({ id: "skipN", group: "center", icon: "fast_forward", label: qsTr("Skip %1").arg(Music.time(root.introSkip)), enabled: root.loaded, after: true });
         if (root.series)
             out.push({ id: "next", group: "center", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true, hint: "nextTab" });
+        if (root.hasOutro)
+            out.push({ id: "outro", group: "center", icon: "fast_forward", skip: true, label: qsTr("Credits"), enabled: root.outroEnd > 0, after: true });
         return out.concat(side.slice(half).map(c => Object.assign({ group: "right" }, c)));
     }
     readonly property int playCol: Math.max(0, controls.findIndex(c => c.id === "play"))
@@ -474,6 +501,11 @@ TvPage {
             root.seekBy(10);
             break;
         case "skipN":
+            // Synced: the intro the source or the chapters mark.
+            if (root.introMode !== "custom") {
+                root.press("skip");
+                break;
+            }
             // This show's intro length, from wherever you are.
             if (root.introSkip > 0) {
                 root.seekBy(root.introSkip);
@@ -487,6 +519,15 @@ TvPage {
         case "skip":
             if (root.introEnd > 0)
                 root.mpv.command(["seek", String(root.introEnd), "absolute+exact"]);
+            break;
+        case "outro":
+            // Credits to the end: on to the next one (or the end).
+            if (root.outroEnd > 0) {
+                if (root.outroEnd >= root.duration - 3 && root.nextItem)
+                    root.press("next");
+                else
+                    root.mpv.command(["seek", String(Math.min(root.outroEnd, root.duration - 1)), "absolute+exact"]);
+            }
             break;
         case "upnext":
             root.press("next");
@@ -862,8 +903,8 @@ TvPage {
         case "search":
             // R3 / S: skip the intro in one press, wherever the focus is: the Skip intro
             // pop-up when it's up, or your own length.
-            if (root.floater === "skip")
-                root.press("skip");
+            if (root.floater === "skip" || root.floater === "outro")
+                root.press(root.floater);
             else if (root.introMode === "custom" && root.introSkip > 0)
                 root.press("skipN");
             return true;
@@ -983,7 +1024,7 @@ TvPage {
             root.nav("view");
             return true;
         case Qt.Key_S:
-            root.press(root.floater === "skip" ? "skip" : "skipN");
+            root.press(root.floater === "skip" || root.floater === "outro" ? root.floater : "skipN");
             root.poke();
             return true;
         case Qt.Key_M:
@@ -1222,7 +1263,8 @@ TvPage {
 
     // ------------------------------------------------------------------ overlay
 
-    // A round button with what it is (or its current value) underneath.
+    // A round button that opens out sideways into a pill with what it is (or its current
+    // value) while it's focused or its menu is open; the ones beside it make room.
     component SideButton: Item {
         id: sb
 
@@ -1231,84 +1273,89 @@ TvPage {
         readonly property bool open: root.menu === modelData.id
         readonly property bool on: (root.row === "controls" && root.col === at && root.menu === "") || open
 
-        width: Math.max(64, Math.min(150, cap.implicitWidth))
-        height: 104
+        width: pill.width
+        height: 60
         opacity: modelData.enabled ? 1 : 0.4
 
-        // Its menu pops out of it.
+        // Its menu pops out of it (followed while it opens out and its row makes room).
         function place(): void {
-            const c = disc.mapToItem(root, disc.width / 2, disc.height / 2);
-            root.menuFrom = Qt.rect(c.x - disc.width / 2, c.y - disc.height / 2, disc.width, disc.height);
+            const p = pill.mapToItem(root, 0, 0);
+            root.menuFrom = Qt.rect(p.x, p.y, pill.width, pill.height);
         }
 
         onOpenChanged: if (open) place()
-        // Rebuilt while its menu is open (its caption changed): placed by its row only later.
         onXChanged: if (open) place()
+        onWidthChanged: if (open) place()
         Component.onCompleted: if (open) Qt.callLater(place)
 
         Rectangle {
-            id: disc
+            id: pill
 
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 6
-            width: 60
+            width: sb.on ? 60 + cap.width + 22 : 60
             height: 60
             radius: 30
             // Open: its pop-out (ButtonMenuShape) draws this same fill round it and on.
             color: sb.open ? "transparent" : Qt.alpha(root.fg, sb.on || sbArea.containsMouse ? 0.24 : 0.12)
-            scale: sb.on && !sb.open ? 1.08 : 1
+            clip: true
+
+            Behavior on width {
+                Anim {
+                    type: Anim.DefaultSpatial
+                }
+            }
 
             Behavior on color {
                 CAnim {}
             }
 
-            Behavior on scale {
-                Anim {
-                    type: Anim.FastSpatial
-                }
-            }
-
-            FocusRing {
-                anchors.fill: parent
-                radius: height / 2
-                gap: 2
-                shown: sb.on && !sb.open
-            }
-
             Symbol {
-                anchors.centerIn: parent
+                x: 30 - width / 2
+                anchors.verticalCenter: parent.verticalCenter
                 text: sb.modelData.icon
                 fill: 1
-                size: 30
+                size: 28
                 color: root.fg
             }
 
-            // The controller button that opens it, on the button itself.
-            ButtonGlyph {
-                visible: (sb.modelData.hint ?? "") !== "" && TvConfig.data.showHints
-                x: parent.width - width * 0.7
-                y: -height * 0.3
-                button: sb.modelData.hint ?? "accept"
-                keyText: sb.modelData.key ?? ""
-                size: 24
-                filled: true
-                tint: root.fg
-                onTint: "#0b0d16"
+            TText {
+                id: cap
+
+                x: 56
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 170)
+                elide: Text.ElideRight
+                text: sb.modelData.caption ?? ""
+                font.pixelSize: 18
+                font.weight: 600
+                color: root.fg
+                opacity: sb.on ? 1 : 0
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 200
+                    }
+                }
             }
         }
 
-        TText {
-            id: cap
+        FocusRing {
+            anchors.fill: pill
+            radius: height / 2
+            gap: 2
+            shown: sb.on && !sb.open
+        }
 
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: disc.y + disc.height + 8
-            width: Math.min(implicitWidth, 150)
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: sb.modelData.caption ?? ""
-            font.pixelSize: 15
-            font.weight: sb.on ? 600 : 500
-            color: Qt.alpha(root.fg, sb.on ? 1 : 0.78)
+        // The controller button that opens it, on the button itself.
+        ButtonGlyph {
+            visible: (sb.modelData.hint ?? "") !== "" && TvConfig.data.showHints
+            x: 60 - width * 0.7
+            y: -height * 0.3
+            button: sb.modelData.hint ?? "accept"
+            keyText: sb.modelData.key ?? ""
+            size: 24
+            filled: true
+            tint: root.fg
+            onTint: "#0b0d16"
         }
 
         MouseArea {
@@ -1336,6 +1383,19 @@ TvPage {
 
     // Subtitles move up out of the way of the controls.
     onOverlayShownChanged: root.mpv?.setProperty("sub-pos", overlayShown ? 74 : 100)
+
+    // A menu open: the picture behind it blurs as it opens, so what's in it reads.
+    ButtonMenuFrost {
+        anchors.fill: parent
+        behind: video
+        btn: popout.from
+        up: true
+        t: popout.shown
+        endX: popout.fullX
+        endW: popout.fullW
+        endH: popout.fullH
+        curve: popout.gap
+    }
 
     // A menu open: the picture steps back under the controls, so the menu reads.
     Rectangle {
@@ -1460,10 +1520,15 @@ TvPage {
 
             // Seek bar
             Row {
-                width: parent.width
+                id: seekRow
+
+                // An open menu covers its height: it makes way to the menu's side.
+                readonly property bool menuLeft: popout.fullX + popout.fullW / 2 < 960
+                readonly property real cut: menuLeft ? popout.fullX + popout.fullW + 32 - 96 : 1920 - 96 - popout.fullX + 32
+
+                x: menuLeft ? cut * popout.shown : 0
+                width: parent.width - cut * popout.shown
                 spacing: 24
-                // Under an open menu (its fill is see-through): steps back so the menu reads.
-                opacity: 1 - popout.shown
 
                 TText {
                     id: elapsed
@@ -1617,12 +1682,12 @@ TvPage {
             // Lists (left) · playback (middle) · tracks and settings (right)
             Item {
                 width: parent.width
-                height: 104
+                height: 96
 
                 Row {
                     anchors.left: parent.left
-                    anchors.top: parent.top
-                    spacing: 22
+                    anchors.verticalCenter: transport.verticalCenter
+                    spacing: 14
 
                     Repeater {
                         model: root.controls.filter(c => c.group === "left")
@@ -1636,7 +1701,6 @@ TvPage {
 
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: -6
                     spacing: 18
 
                     Repeater {
@@ -1691,7 +1755,7 @@ TvPage {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: Math.max(0, height / 2 - tb.squareness * height * 0.24)
-                                color: tb.modelData.big ? root.fg : tb.modelData.id === "skipN" ? Qt.alpha(Colours.palette.m3primary, tb.on || tbArea.containsMouse ? 0.5 : 0.32) : Qt.alpha(root.fg, tb.on || tbArea.containsMouse ? 0.24 : 0.12)
+                                color: tb.modelData.big ? root.fg : tb.modelData.skip ? Qt.alpha(Colours.palette.m3primary, tb.on || tbArea.containsMouse ? 0.5 : 0.32) : Qt.alpha(root.fg, tb.on || tbArea.containsMouse ? 0.24 : 0.12)
                                 scale: tb.on ? 1.08 : 1
 
                                 Behavior on scale {
@@ -1776,8 +1840,8 @@ TvPage {
 
                 Row {
                     anchors.right: parent.right
-                    anchors.top: parent.top
-                    spacing: 22
+                    anchors.verticalCenter: transport.verticalCenter
+                    spacing: 14
 
                     Repeater {
                         model: root.controls.filter(c => c.group === "right")
@@ -1896,14 +1960,21 @@ TvPage {
         id: floatBtn
 
         readonly property bool on: root.floater !== "" && root.menu === "" && (root.row === "float" || !root.overlayShown)
+        // What it shows, kept while it fades out (so it doesn't jump sides as it goes).
+        property string kind: "skip"
 
-        anchors.right: parent.right
-        anchors.rightMargin: 96
+        Binding on kind {
+            value: root.floater
+            when: root.floater !== ""
+            restoreMode: Binding.RestoreNone
+        }
+
+        x: kind === "skip" ? 96 : 1920 - 96 - width
         y: 1080 - 96 - 160 - height - 40
-        width: root.floater === "upnext" ? upRow.implicitWidth + 28 : skipRow.implicitWidth + 44
-        height: root.floater === "upnext" ? 110 : 62
-        radius: root.floater === "upnext" ? 24 : 31
-        color: root.floater === "upnext" ? Qt.alpha(Colours.palette.m3surfaceContainer, 0.94) : root.fg
+        width: kind === "upnext" ? upRow.implicitWidth + 28 : skipRow.implicitWidth + 44
+        height: kind === "upnext" ? 110 : 62
+        radius: kind === "upnext" ? 24 : 31
+        color: kind === "upnext" ? Qt.alpha(Colours.palette.m3surfaceContainer, 0.94) : root.fg
         opacity: root.floater !== "" && !root.error && root.menu === "" ? 1 : 0
         visible: opacity > 0
 
@@ -1925,7 +1996,7 @@ TvPage {
 
             anchors.centerIn: parent
             spacing: 12
-            visible: root.floater === "skip"
+            visible: floatBtn.kind !== "upnext"
 
             // Its shortcut: R3 / RS on a controller, S on a keyboard.
             ButtonGlyph {
@@ -1938,7 +2009,7 @@ TvPage {
 
             TText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Skip intro")
+                text: floatBtn.kind === "outro" ? (root.outroEnd >= root.duration - 3 && root.nextItem ? qsTr("Skip credits · next episode") : qsTr("Skip credits")) : qsTr("Skip intro")
                 color: "#0b0d16"
                 font.pixelSize: 21
                 font.weight: 600
@@ -1950,7 +2021,7 @@ TvPage {
 
             x: 14
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.floater === "upnext"
+            visible: floatBtn.kind === "upnext"
             spacing: 18
 
             ClippingRectangle {
@@ -2065,7 +2136,8 @@ TvPage {
         // menu), and moves a row at a time to keep the pick in view.
         readonly property real pitch: kind === "episodes" ? 120 : entries.some(e => e.detail) ? 80 : 64
         readonly property real listTop: kind === "episodes" ? 130 : 110
-        readonly property int fit: Math.max(1, Math.floor((from.y - gap - 48 - listTop - 12 - 90) / pitch))
+        // (Up to just under the title, top left.)
+        readonly property int fit: Math.max(1, Math.floor((from.y - gap - 160 - listTop - 12 - 90) / pitch))
         readonly property int shownRows: Math.min(entries.length, fit)
         property int first: 0
 
@@ -2217,16 +2289,28 @@ TvPage {
             height: popout.from.height
 
             Symbol {
-                anchors.centerIn: parent
+                x: 30 - width / 2
+                anchors.verticalCenter: parent.verticalCenter
                 text: popout.icon
                 fill: 1
-                size: 30
+                size: 28
+                color: root.fg
+            }
+
+            TText {
+                x: 56
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, Math.max(0, parent.width - 56 - 22))
+                elide: Text.ElideRight
+                text: popout.ctl?.caption ?? ""
+                font.pixelSize: 18
+                font.weight: 600
                 color: root.fg
             }
 
             ButtonGlyph {
                 visible: (popout.ctl?.hint ?? "") !== "" && TvConfig.data.showHints
-                x: parent.width - width * 0.7
+                x: 60 - width * 0.7
                 y: -height * 0.3
                 button: popout.ctl?.hint ?? "accept"
                 keyText: popout.ctl?.key ?? ""

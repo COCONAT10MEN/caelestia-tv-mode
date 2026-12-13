@@ -530,7 +530,7 @@ Item {
             FocusRing {
                 anchors.fill: parent
                 radius: height / 2
-                shown: (root.topActive && root.topFocus === "new") || root.menuOpen
+                shown: root.topActive && root.topFocus === "new" && !root.menuOpen
             }
 
             Row {
@@ -981,139 +981,171 @@ Item {
         }
     }
 
-    // The New menu, dropping down from its button.
-    Item {
-        id: menuBox
+    // The New (or Filter) menu opens out of its button (ButtonMenuShape), in its fill.
+    property real menuT: root.menuOpen ? 1 : 0
+    property rect menuFrom: Qt.rect(1600, 100, 160, 54)
+    onMenuOpenChanged: if (menuOpen) {
+        const p = newBtn.mapToItem(root, 0, 0);
+        root.menuFrom = Qt.rect(p.x, p.y, newBtn.width, newBtn.height);
+    }
 
-        x: actions.x + actions.width - width
-        y: actions.y + 54 + 12
-        width: 440
-        height: menuCol.implicitHeight + 24
-        opacity: root.menuOpen ? 1 : 0
-        visible: opacity > 0
-        scale: root.menuOpen ? 1 : 0.92
-        transformOrigin: Item.TopRight
+    Behavior on menuT {
+        NumberAnimation {
+            duration: root.menuT > 0.5 ? 240 : 420
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.menuT > 0.5 ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.05, 0.7, 0.1, 1, 1, 1]
+        }
+    }
+
+    ButtonMenuShape {
+        id: menuShape
+
+        anchors.fill: parent
         z: 20
+        visible: root.menuT > 0.001
+        btn: root.menuFrom
+        fill: newBtn.color
+        t: root.menuT
+        endW: 460
+        // Its right edge under the button's.
+        endX: Math.max(48, Math.min(1920 - 48 - 460, root.menuFrom.x + root.menuFrom.width - 460))
+        endH: menuCol.implicitHeight + 24
+    }
 
-        Behavior on opacity {
-            Anim {
-                type: Anim.FastEffects
-            }
-        }
+    // The button over it, as it is.
+    ShaderEffectSource {
+        z: 20
+        visible: root.menuT > 0.001
+        x: root.menuFrom.x
+        y: root.menuFrom.y
+        width: root.menuFrom.width
+        height: root.menuFrom.height
+        sourceItem: newBtn
+        live: true
+    }
 
-        Behavior on scale {
-            Anim {
-                type: Anim.FastSpatial
-            }
-        }
+    Item {
+        z: 20
+        x: menuShape.panelX
+        y: menuShape.panelY
+        width: menuShape.panelW
+        height: menuShape.panelH
+        visible: root.menuT > 0.001
+        clip: true
 
-        Rectangle {
-            anchors.fill: parent
-            radius: 28
-            color: Colours.palette.m3surfaceContainerHigh
-        }
+        Item {
+            id: menuBox
 
-        Column {
-            id: menuCol
+            readonly property color ink: newBtn.ink
 
-            x: 12
-            y: 12
-            width: parent.width - 24
-            spacing: 4
+            x: menuShape.endX - parent.x
+            y: root.menuFrom.y + root.menuFrom.height + menuShape.curve - parent.y
+            width: 460
+            height: menuCol.implicitHeight + 24
+            opacity: Math.max(0, Math.min(1, (root.menuT - 0.55) / 0.45))
 
-            Repeater {
-                model: root.menu
+            Column {
+                id: menuCol
 
-                Item {
-                    id: opt
+                x: 12
+                y: 12
+                width: parent.width - 24
+                spacing: 4
 
-                    required property var modelData
-                    required property int index
-                    readonly property bool on: root.menuIndex === index
+                Repeater {
+                    model: root.menu
 
-                    width: menuCol.width
-                    height: 84
+                    Item {
+                        id: opt
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 20
-                        color: opt.on ? Colours.palette.m3secondaryContainer : (optArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.08) : "transparent")
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: root.menuIndex === index
 
-                        Behavior on color {
-                            CAnim {}
-                        }
-                    }
+                        width: menuCol.width
+                        height: 84
 
-                    Rectangle {
-                        x: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 52
-                        height: 52
-                        radius: 26
-                        color: opt.on ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 20
+                            color: opt.on ? Qt.alpha(menuBox.ink, 0.14) : (optArea.containsMouse ? Qt.alpha(menuBox.ink, 0.07) : "transparent")
 
-                        Behavior on color {
-                            CAnim {}
-                        }
-
-                        Symbol {
-                            anchors.centerIn: parent
-                            text: opt.modelData.icon
-                            size: 28
-                            color: opt.on ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                        }
-                    }
-
-                    Column {
-                        x: 84
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - (opt.modelData.stepper ? 150 : 100)
-                        spacing: 2
-
-                        TText {
-                            text: opt.modelData.label
-                            font.pixelSize: 21
-                            font.weight: 600
-                            color: opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                            Behavior on color {
+                                CAnim {}
+                            }
                         }
 
-                        TText {
-                            width: parent.width
-                            elide: Text.ElideRight
-                            text: opt.modelData.sub
-                            font.pixelSize: 16
-                            color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
-                        }
-                    }
+                        Rectangle {
+                            x: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 52
+                            height: 52
+                            radius: 26
+                            color: opt.on ? menuBox.ink : Qt.alpha(menuBox.ink, 0.12)
 
-                    // A filter: left / right (or A) go through its choices.
-                    Row {
-                        visible: !!opt.modelData.stepper
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
+                            Behavior on color {
+                                CAnim {}
+                            }
 
-                        Symbol {
-                            text: "chevron_left"
-                            size: 26
-                            color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
+                            Symbol {
+                                anchors.centerIn: parent
+                                text: opt.modelData.icon
+                                size: 28
+                                color: opt.on ? newBtn.color : menuBox.ink
+                            }
                         }
 
-                        Symbol {
-                            text: "chevron_right"
-                            size: 26
-                            color: Qt.alpha(opt.on ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface, 0.7)
+                        Column {
+                            x: 84
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - (opt.modelData.stepper ? 150 : 100)
+                            spacing: 2
+
+                            TText {
+                                text: opt.modelData.label
+                                font.pixelSize: 21
+                                font.weight: 600
+                                color: menuBox.ink
+                            }
+
+                            TText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: opt.modelData.sub
+                                font.pixelSize: 16
+                                color: Qt.alpha(menuBox.ink, 0.7)
+                            }
                         }
-                    }
 
-                    MouseArea {
-                        id: optArea
+                        // A filter: left / right (or A) go through its choices.
+                        Row {
+                            visible: !!opt.modelData.stepper
+                            anchors.right: parent.right
+                            anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
 
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = opt.index
-                        onClicked: root.choose(opt.modelData.id)
+                            Symbol {
+                                text: "chevron_left"
+                                size: 26
+                                color: Qt.alpha(menuBox.ink, 0.7)
+                            }
+
+                            Symbol {
+                                text: "chevron_right"
+                                size: 26
+                                color: Qt.alpha(menuBox.ink, 0.7)
+                            }
+                        }
+
+                        MouseArea {
+                            id: optArea
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: if (TvConfig.data.hoverFocus) root.menuIndex = opt.index
+                            onClicked: root.choose(opt.modelData.id)
+                        }
                     }
                 }
             }

@@ -69,13 +69,14 @@ TvPage {
     property int zone: 2
     property int button: 0
     onButtonsChanged: if (root.button >= root.buttons.length) root.button = Math.max(0, root.buttons.length - 1)
-    property bool confirmRemove: false
 
     signal play(var playlist)
     signal addEpisodes(var show)
     signal edit(var show)
     // The whole show, a season or picked episodes (DownloadPopup).
     signal openDownload(var show)
+    // A menu out of one of the buttons (ButtonMenu): mark, { title, items, choose }.
+    signal openMenu(string mark, var props)
 
     readonly property var eps: seasons[season]?.episodes ?? []
     // Settings: one season at a time behind tabs, or every season's row under the last.
@@ -105,9 +106,9 @@ TvPage {
             const opts = SourcePlugins.optionButtons(root.show.id, root.show.options);
             if (!root.inLibrary)
                 return [play].concat(opts, [{ id: "addLib", label: qsTr("Add to library"), icon: "library_add" }], dl);
-            return [play].concat(opts, dl, [{ id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove from library"), icon: "delete" }]);
+            return [play].concat(opts, dl, [{ id: "edit", label: qsTr("Edit"), icon: "edit" }]);
         }
-        return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show"), icon: "delete" }];
+        return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }];
     }
     // Under the buttons: what's going on with the source (loading, failures).
     readonly property string status: {
@@ -134,8 +135,10 @@ TvPage {
             root.fetching = false;
             root.fetchError = error;
             root.staleAt = stale;
-            if (entry)
+            if (entry) {
                 root.fetched = entry;
+                SourcePlugins.probe(entry);
+            }
         });
     }
 
@@ -188,8 +191,6 @@ TvPage {
     }
 
     function run(id: string): void {
-        if (id !== "remove")
-            root.confirmRemove = false;
         if (id === "resume") {
             const up = root.live?.upNext ?? Media.episodes(root.show)[0];
             if (up)
@@ -206,20 +207,27 @@ TvPage {
             SourcePlugins.cancel(root.show.id);
         } else if (id.startsWith("opt:")) {
             // A language, a version ...: its episodes may differ, so they're asked for again.
-            SourcePlugins.nextOption(root.show.id, root.show.options, id);
-            if (root.inLibrary)
-                SourcePlugins.sync(root.show.id);
-            else
-                root.fetch();
+            root.openMenu("action:" + id, SourcePlugins.optionMenu(root.show.id, root.show.options, id, () => {
+                if (root.inLibrary)
+                    SourcePlugins.sync(root.show.id);
+                else
+                    root.fetch();
+            }));
         } else if (id === "edit") {
-            root.edit(root.show);
-        } else if (id === "remove") {
-            if (root.confirmRemove) {
-                Media.remove(root.show.id);
-                root.closed();
-            } else {
-                root.confirmRemove = true;
-            }
+            root.openMenu("action:edit", {
+                items: [
+                    { id: "details", icon: "edit", label: qsTr("Edit details"), sub: qsTr("Name, pictures and episodes") },
+                    { id: "remove", icon: "delete", label: root.remote ? qsTr("Remove from library") : qsTr("Remove show"), confirm: qsTr("Press again to remove"), danger: true }
+                ],
+                choose: pick => {
+                    if (pick === "details")
+                        root.edit(root.show);
+                    else if (pick === "remove") {
+                        Media.remove(root.show.id);
+                        root.closed();
+                    }
+                }
+            });
         }
     }
 
@@ -251,7 +259,6 @@ TvPage {
                 root.episode = 0;
             } else if (root.zone === 2)
                 root.episode = Math.max(0, root.episode - 1);
-            root.confirmRemove = false;
             return true;
         case "right":
             if (root.zone === 0)
@@ -261,7 +268,6 @@ TvPage {
                 root.episode = 0;
             } else if (root.zone === 2)
                 root.episode = Math.min(root.eps.length - 1, root.episode + 1);
-            root.confirmRemove = false;
             return true;
         case "accept":
             if (root.zone === 0)
@@ -396,8 +402,8 @@ TvPage {
                     icon: modelData.icon ?? ""
                     fontSize: 21
                     focused: root.zone === 0 && root.button === index
-                    // The download menu grows out of it.
-                    Component.onCompleted: if (modelData.id === "download") Morph.mark("download", actionBtn)
+                    // Its menu grows out of it.
+                    Component.onCompleted: Morph.mark(modelData.id === "download" ? "download" : "action:" + modelData.id, actionBtn)
                     onClicked: {
                         root.zone = 0;
                         root.button = index;
@@ -910,7 +916,7 @@ TvPage {
                                     id: lenText
 
                                     anchors.centerIn: parent
-                                    text: ep.watched ? "✓ " + Media.len(ep.modelData.runtime) : Media.len(ep.modelData.runtime)
+                                    text: ep.watched ? "✓ " + Media.len(SourcePlugins.runtimeOf(ep.modelData)) : Media.len(SourcePlugins.runtimeOf(ep.modelData))
                                     font.pixelSize: 14
                                     font.weight: 600
                                 }
