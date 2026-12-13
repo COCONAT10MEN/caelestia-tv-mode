@@ -769,6 +769,13 @@ TvPage {
                 }
                 // The poster turned on or off: the row starts in its new place.
                 onLeftMarginChanged: Qt.callLater(place)
+                // The episodes came in again (a source brought the show up to date as it
+                // opened): a new list starts the row at the beginning, so back to your place.
+                onModelChanged: {
+                    if (root.season === block.si)
+                        currentIndex = root.episode;
+                    Qt.callLater(place);
+                }
 
                 delegate: Item {
                     id: ep

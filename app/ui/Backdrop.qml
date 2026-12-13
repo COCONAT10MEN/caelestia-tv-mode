@@ -178,6 +178,22 @@ Item {
         }
     }
 
+    // From the top too, lightly: the header's hints and clock stay readable over bright art.
+    Rectangle {
+        anchors.fill: parent
+        visible: root.scrim !== "none"
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: Qt.alpha(root.tint, 0.6)
+            }
+            GradientStop {
+                position: 0.18
+                color: Qt.alpha(root.tint, 0)
+            }
+        }
+    }
+
     // The dark fade: from the left (behind the text) and from the bottom (behind the rows).
     Rectangle {
         anchors.fill: parent
