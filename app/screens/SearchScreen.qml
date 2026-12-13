@@ -145,7 +145,7 @@ Item {
     readonly property var focused: results.length ? results[Math.min(index, results.length - 1)] : null
 
     readonly property var hints: root.zone === "results" ? [
-        { button: "accept", label: root.focused?.type === "collection" || root.focused?.mediaKind === "show" || root.focused?.item?.source === "plugin" ? qsTr("Open") : qsTr("Play") },
+        { button: "accept", label: root.focused?.type === "collection" || root.focused?.mediaKind === "show" || root.focused?.mediaKind === "movie" ? qsTr("Open") : qsTr("Play") },
         { button: "back", label: qsTr("Keyboard") }
     ] : []
 
@@ -162,7 +162,8 @@ Item {
             Music.play([c.track], 0);
         else if (c.type === "collection")
             root.openCollection(c.collection);
-        else if (c.type === "media" && (c.mediaKind === "show" || c.item?.source === "plugin"))
+        // A show or a movie: its page (to play, add, download ...), as on Home and Watch.
+        else if (c.type === "media" && (c.mediaKind === "show" || c.mediaKind === "movie"))
             root.openDetails(c);
         else
             root.play(c);

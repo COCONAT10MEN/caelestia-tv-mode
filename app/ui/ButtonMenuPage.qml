@@ -15,6 +15,9 @@ TvPage {
     property real shown: 0
     property real endW: 480
     property real endH: 300
+    // The height it would take with everything in view: it opens upwards when that
+    // doesn't fit below the button and there's more room above.
+    property real wantH: endH
     default property alias content: body.data
 
     readonly property var src: root.morphFrom ?? { x: 960 - 110, y: 300, width: 220, height: 64, radius: 32 }
@@ -24,9 +27,13 @@ TvPage {
     // Centred on the button, kept on screen.
     readonly property real endX: Math.max(48, Math.min(1920 - 48 - root.endW, root.src.x + root.src.width / 2 - root.endW / 2))
     readonly property real curve: shape.curve
-    // The panel's top, and the room below it.
-    readonly property real panelTop: root.src.y + root.src.height + shape.curve
-    readonly property real below: 1080 - 40 - root.panelTop
+    readonly property real below: 1080 - 40 - (root.src.y + root.src.height + shape.curve)
+    readonly property real above: root.src.y - shape.curve - 40
+    // (Decided as it opens: it never flips while open.)
+    property bool up: false
+    // The room it has, and its panel's top.
+    readonly property real room: root.up ? root.above : root.below
+    readonly property real panelTop: root.up ? root.src.y - shape.curve - root.endH : root.src.y + root.src.height + shape.curve
 
     scrim: "none"
     backLabel: ""
@@ -35,6 +42,7 @@ TvPage {
     hints: []
 
     Component.onCompleted: {
+        root.up = root.wantH > root.below && root.above > root.below;
         if (root.btn)
             root.btn.bare = true;
         root.shown = 1;
@@ -81,6 +89,7 @@ TvPage {
         // a captured page shows its see-through parts too bright when blurred).
         behind: TvState.backdropItem
         btn: shape.btn
+        up: root.up
         t: root.shown
         endX: root.endX
         endW: root.endW
@@ -94,6 +103,7 @@ TvPage {
         anchors.fill: parent
         btn: Qt.rect(root.src.x, root.src.y, root.src.width, root.src.height)
         fill: root.face
+        up: root.up
         t: root.shown
         endX: root.endX
         endW: root.endW

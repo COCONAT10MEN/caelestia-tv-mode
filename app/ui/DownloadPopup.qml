@@ -294,6 +294,8 @@ ButtonMenuPage {
     mark: "download"
     endW: root.movie ? 620 : 1560
     endH: root.fixedH + root.rowsShown * root.pitch
+    // (At least three rows: the resolutions come in only after it's open.)
+    wantH: root.fixedH + Math.max(root.resRows.length, root.pickRows.length, root.epRows.length, 3) * root.pitch
 
     Component.onCompleted: {
         SourcePlugins.probe(root.show);
@@ -322,7 +324,7 @@ ButtonMenuPage {
     readonly property real headH: 40
     readonly property real footH: 84
     readonly property real fixedH: 2 * root.pad + root.headH + root.footH + 10
-    readonly property int fit: Math.max(2, Math.floor((root.below - root.fixedH) / root.pitch))
+    readonly property int fit: Math.max(1, Math.floor((root.room - root.fixedH) / root.pitch))
     readonly property int rowsShown: Math.min(root.fit, Math.max(root.resRows.length, root.pickRows.length, root.epRows.length, 1))
 
     Item {

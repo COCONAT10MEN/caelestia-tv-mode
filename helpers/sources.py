@@ -399,18 +399,34 @@ def fetch(url, dest, headers, report):
             report(got / total if total else -1, got, total)
 
 
+_LAX = None
+
+
+def lax_hls():
+    """ffmpeg options so HLS segments named like pictures (.jpg ...) are still read: some
+    sources disguise them. [] when this ffmpeg doesn't know the options."""
+    global _LAX
+    if _LAX is None:
+        try:
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-h", "demuxer=hls"], capture_output=True, text=True, timeout=10)
+            _LAX = ["-allowed_segment_extensions", "ALL", "-extension_picky", "0"] if "extension_picky" in r.stdout else []
+        except (OSError, subprocess.SubprocessError):
+            _LAX = []
+    return _LAX
+
+
 def remux(url, dest, headers, report):
     """HLS / DASH and the like: ffmpeg copies the streams into one file."""
     hdr = ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())] if headers else []
     total = 0.0
     if shutil.which("ffprobe"):
         try:
-            r = subprocess.run(["ffprobe", "-v", "error"] + hdr + ["-show_entries", "format=duration", "-of", "csv=p=0", url],
+            r = subprocess.run(["ffprobe", "-v", "error"] + hdr + lax_hls() + ["-show_entries", "format=duration", "-of", "csv=p=0", url],
                                capture_output=True, text=True, timeout=40)
             total = float(r.stdout.strip() or 0)
         except (OSError, subprocess.SubprocessError, ValueError):
             pass
-    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"] + hdr +
+    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"] + hdr + lax_hls() +
                             ["-i", url, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mp4", dest],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     size = 0
@@ -435,13 +451,19 @@ def probe(url, headers):
         url = urllib.parse.unquote(url[7:])
     hdr = ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())] if headers and not url.startswith("/") else []
     try:
-        r = subprocess.run(["ffprobe", "-v", "error"] + hdr + ["-show_entries", "format=duration,size,bit_rate", "-of", "json", url],
+        r = subprocess.run(["ffprobe", "-v", "error"] + hdr + lax_hls() + ["-show_entries", "format=duration,size,bit_rate,format_name:program_tags=variant_bitrate", "-of", "json", url],
                            capture_output=True, text=True, timeout=40)
-        f = json.loads(r.stdout or "{}").get("format") or {}
+        j = json.loads(r.stdout or "{}")
+        f = j.get("format") or {}
         length = float(f.get("duration") or 0)
         size = int(f.get("size") or 0)
-        # A stream (HLS): from its bit rate.
-        if not size and length and str(f.get("bit_rate") or "").isdigit():
+        # A stream (HLS): "size" is the playlist's own; from the bit rate instead (the
+        # highest variant's, as downloads take it).
+        if "hls" in str(f.get("format_name") or ""):
+            rates = [int(p.get("tags", {}).get("variant_bitrate") or 0) for p in j.get("programs") or []]
+            rate = int(f.get("bit_rate") or 0) if str(f.get("bit_rate") or "").isdigit() else max(rates or [0])
+            size = int(rate / 8 * length) if rate and length else 0
+        elif not size and length and str(f.get("bit_rate") or "").isdigit():
             size = int(int(f["bit_rate"]) / 8 * length)
         return length, size
     except (OSError, subprocess.SubprocessError, ValueError):

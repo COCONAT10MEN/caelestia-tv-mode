@@ -20,13 +20,14 @@ ButtonMenuPage {
     readonly property real pitch: 72
     readonly property real titleH: root.title ? 52 : 0
     readonly property real tipsH: 52
-    readonly property int fit: Math.max(1, Math.floor((root.below - 2 * root.pad - root.titleH - root.tipsH) / root.pitch))
+    readonly property int fit: Math.max(1, Math.floor((root.room - 2 * root.pad - root.titleH - root.tipsH) / root.pitch))
     readonly property int rowsShown: Math.min(root.items.length, root.fit)
     property int first: Math.max(0, Math.min(root.index - Math.floor((root.rowsShown - 1) / 2), root.items.length - root.rowsShown))
     onIndexChanged: root.first = Math.max(Math.min(root.first, root.index), root.index - root.rowsShown + 1)
 
     endW: Math.max(root.src.width + 40, 480)
     endH: 2 * root.pad + root.titleH + root.rowsShown * root.pitch + root.tipsH
+    wantH: 2 * root.pad + root.titleH + root.items.length * root.pitch + root.tipsH
 
     function pick(i: int): void {
         const it = root.items[i];
