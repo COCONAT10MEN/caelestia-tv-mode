@@ -506,7 +506,8 @@ TvPage {
         out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded });
         if (root.series)
             out.push({ id: "next", group: "center", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true, hint: "nextTab" });
-        if (root.hasOutro)
+        // With a next episode, its button already skips the credits (the Up next card does too).
+        if (root.hasOutro && !root.nextItem)
             out.push({ id: "outro", group: "center", icon: "fast_forward", skip: true, label: qsTr("Credits"), enabled: root.outroEnd > 0, after: true });
         return out.concat(side.slice(half).map(c => Object.assign({ group: "right" }, c)));
     }
