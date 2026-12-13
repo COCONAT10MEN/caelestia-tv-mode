@@ -5,21 +5,52 @@ import qs.services
 import qs.components
 
 // The desktop's notifications, in a panel from the right. A dismisses one (on the
-// desktop too), X clears them all. Nothing opens from here: that would leave TV mode.
+// desktop too), X (or up to Clear all, then A) clears them all; each swipes away to the
+// right. Nothing opens from here: that would leave TV mode.
 TvPage {
     id: root
 
     readonly property bool overlay: true
     readonly property bool isNotifs: true
+    // -1: the Clear all button.
     property int index: 0
     readonly property var items: DesktopNotifs.items
+    // Ids swiping away (dismissed once their card is off the panel), and Clear all going.
+    property var going: ({})
+    property bool clearing: false
+
+    function dismiss(i: int): void {
+        const n = root.items[i];
+        if (n && !root.clearing)
+            root.going = Object.assign({}, root.going, { [n.id]: true });
+    }
+
+    // Every card swipes away, one just after another, then they're cleared.
+    function clearAll(): void {
+        if (!root.items.length || root.clearing)
+            return;
+        root.clearing = true;
+        clearTimer.interval = 300 + Math.min(root.items.length, 8) * 35;
+        clearTimer.start();
+    }
+
+    Timer {
+        id: clearTimer
+
+        onTriggered: {
+            DesktopNotifs.clearAll();
+            root.clearing = false;
+            root.going = {};
+            root.index = 0;
+        }
+    }
 
     scrim: "none"
     backLabel: ""
     selfAnimated: true
     outDuration: 260
     hints: root.items.length > 0 ? [
-        { button: "accept", label: qsTr("Dismiss") },
+        { button: "accept", label: root.index < 0 ? qsTr("Clear all") : qsTr("Dismiss") },
         { button: "x", label: qsTr("Clear all") },
         { button: "back", label: qsTr("Close") }
     ] : [{ button: "back", label: qsTr("Close") }]
@@ -37,7 +68,7 @@ TvPage {
         }
     }
 
-    onItemsChanged: root.index = Math.max(0, Math.min(root.index, root.items.length - 1))
+    onItemsChanged: if (root.index >= 0 || !root.items.length) root.index = Math.max(0, Math.min(root.index, root.items.length - 1))
 
     function ago(t: real): string {
         const s = Math.max(0, (Date.now() - t) / 1000);
@@ -61,17 +92,19 @@ TvPage {
     function nav(a: string): bool {
         switch (a) {
         case "up":
-            root.index = Math.max(0, root.index - 1);
+            root.index = Math.max(root.items.length ? -1 : 0, root.index - 1);
             return true;
         case "down":
             root.index = Math.min(root.items.length - 1, root.index + 1);
             return true;
         case "accept":
-            if (root.items[root.index])
-                DesktopNotifs.dismiss(root.items[root.index].id);
+            if (root.index < 0)
+                root.clearAll();
+            else
+                root.dismiss(root.index);
             return true;
         case "x":
-            DesktopNotifs.clearAll();
+            root.clearAll();
             return true;
         case "left":
         case "right":
@@ -147,7 +180,14 @@ TvPage {
             width: clearText.implicitWidth + 36
             height: 44
             radius: 22
-            color: clearArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.12) : Qt.alpha(Colours.palette.m3onSurface, 0.06)
+            color: clearArea.containsMouse || root.index < 0 ? Qt.alpha(Colours.palette.m3onSurface, 0.14) : Qt.alpha(Colours.palette.m3onSurface, 0.06)
+
+            FocusRing {
+                anchors.fill: parent
+                radius: parent.radius
+                gap: 2
+                shown: root.index < 0
+            }
 
             TText {
                 id: clearText
@@ -164,7 +204,7 @@ TvPage {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: DesktopNotifs.clearAll()
+                onClicked: root.clearAll()
             }
         }
 
@@ -202,28 +242,24 @@ TvPage {
             bottomMargin: 6
             clip: true
             spacing: 10
-            model: root.items
+            // A count, not the rows: a change updates them in place instead of rebuilding
+            // the list, which jumped back to the top.
+            model: root.items.length
+
+            // Rows added or gone: stay where you were.
+            Connections {
+                target: root
+
+                function onItemsChanged(): void {
+                    const y = list.contentY;
+                    Qt.callLater(() => list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height)));
+                }
+            }
             currentIndex: root.index
             highlightFollowsCurrentItem: false
             boundsBehavior: Flickable.StopAtBounds
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
-            add: Transition {
-                NumberAnimation {
-                    property: "opacity"
-                    from: 0
-                    to: 1
-                    duration: 220
-                }
-            }
-            remove: Transition {
-                NumberAnimation {
-                    property: "x"
-                    to: 600
-                    duration: 260
-                    easing.type: Easing.InCubic
-                }
-            }
             displaced: Transition {
                 NumberAnimation {
                     property: "y"
@@ -235,10 +271,42 @@ TvPage {
             delegate: Rectangle {
                 id: card
 
-                required property var modelData
+                readonly property var modelData: root.items[index] ?? ({})
                 required property int index
                 readonly property bool on: root.index === index
+                readonly property string nid: String(modelData.id ?? "")
+                readonly property bool swiping: root.clearing || !!root.going[nid]
+                property real slide: 0
 
+                // The row shows the next notification once this one is gone: back in place.
+                onNidChanged: {
+                    swipe.stop();
+                    slide = 0;
+                }
+                onSwipingChanged: if (swiping) swipe.start()
+
+                SequentialAnimation {
+                    id: swipe
+
+                    PauseAnimation {
+                        duration: root.clearing ? Math.min(card.index, 8) * 35 : 0
+                    }
+                    NumberAnimation {
+                        target: card
+                        property: "slide"
+                        to: card.width + 60
+                        duration: 260
+                        easing.type: Easing.InCubic
+                    }
+                    ScriptAction {
+                        script: if (!root.clearing) DesktopNotifs.dismiss(card.nid)
+                    }
+                }
+
+                transform: Translate {
+                    x: card.slide
+                }
+                opacity: 1 - Math.min(1, card.slide / card.width)
                 width: list.width - 12
                 height: Math.max(96, body.y + body.height + 18)
                 radius: 22
@@ -343,7 +411,7 @@ TvPage {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: DesktopNotifs.dismiss(card.modelData.id)
+                        onClicked: root.dismiss(card.index)
                     }
                 }
             }

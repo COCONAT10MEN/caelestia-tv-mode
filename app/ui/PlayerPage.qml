@@ -2273,7 +2273,19 @@ TvPage {
                     topMargin: 6
                     bottomMargin: 6
                     spacing: 6
-                    model: popout.entries
+                    // A count, not the rows: a change updates them in place instead of rebuilding
+                    // the list, which jumped back to the top.
+                    model: popout.entries.length
+
+                    // Rows added or gone: stay where you were.
+                    Connections {
+                        target: popout
+
+                        function onEntriesChanged(): void {
+                            const y = list.contentY;
+                            Qt.callLater(() => list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height)));
+                        }
+                    }
                     currentIndex: root.menuIndex
                     highlight: Item {}
                     highlightFollowsCurrentItem: true
@@ -2286,7 +2298,7 @@ TvPage {
                     delegate: Item {
                         id: entry
 
-                        required property var modelData
+                        readonly property var modelData: popout.entries[index] ?? ({})
                         required property int index
                         readonly property bool on: root.menuIndex === index
                         readonly property bool ep: popout.kind === "episodes"

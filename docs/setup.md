@@ -81,14 +81,19 @@ like from it to your library or download it.
 
 ## Your menu: downloads and power
 
-**Downloads** (in your menu, with a count when something is going) shows the episodes
-and movies you're downloading from plugins, and the games Steam is installing or
-updating, with progress, speed and what's waiting. **A** on a plugin's download stops it
-(press twice); **A** on a Steam one opens Steam's own Downloads page. A note pops up in
-the corner when a download or a game update is done, and it stays on the page under
-**Done** (the last 100, kept between sessions): **A** removes one, **X** clears them. While
-something is downloading, an icon with the count sits by the clock; clicking it opens
-the page.
+**Downloads** (in your menu, with a count when something is going) is laid out like
+Steam's. On top, what's downloading now: its picture fills the card, with its size so
+far and in all, speed and time left (**X** stops it, press twice). Under it, **Up next**:
+the rest of the queue in the order it'll go (one at a time), plus the games Steam is
+installing or updating. **A** makes one next, **X** removes it, and **A** on a failed one tries
+again; **A** on a Steam game opens Steam's own Downloads page. Then **Completed** (the
+last 100, kept between sessions), with each one's size and where it was saved: **A**
+removes one, **X** clears the list (press twice). A note pops up in the corner when a
+download or a game update is done. While something is downloading, an icon with the
+count sits by the clock; clicking it opens the page.
+
+To download, press **Download** on a show or movie from a plugin: the menu opens right
+out of the button, for the whole show, a season, or the episodes you tick.
 
 **Power**: **left/right** picks Sleep, Restart or Shut down, **A** does it. Restart and
 Shut down ask for a second press.
@@ -167,6 +172,12 @@ time you open it.
   names come from the files and pictures from the videos.
 - **Music:** your files' own tags and covers first, then Deezer, iTunes, LRCLIB (lyrics)
   and Wikipedia (artist info) for what's missing. No key, and you can turn it off.
+
+**Picking a poster yourself:** a show's or movie's page → **Edit** → **Cover** or
+**Backdrop** shows every poster or backdrop TMDB has for it (any language), what it has
+now, and **Your own picture**. On a plugin's show the one you pick stays when the plugin
+updates its details. A season without a poster of its own shows the show's picture,
+blurred, with the season's number.
 
 ### Matches and where things came from
 

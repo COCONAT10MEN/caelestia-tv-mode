@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-2.8.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-3.0.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-3.1.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -86,9 +86,12 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 - **One volume, up to 200%.** The same volume in your menu, the video player and the
   music player, boosted past 100 like VLC. The volume keys (and + / −) work on every
   screen with a bar that pops up, and past 125% it checks with you once first.
-- **Downloads, all in one place.** Your menu → Downloads lists episodes and movies coming
-  from plugins and the games Steam is installing or updating, with progress and speed,
-  and what finished before. A note pops up when one is done.
+- **Pick any poster.** Edit a show or movie to choose from every poster and backdrop
+  TMDB has for it, or use your own picture.
+- **Downloads, like Steam's.** Your menu → Downloads: what's downloading now with its
+  size, speed and time left, what's up next (move one up or remove it), the games Steam is
+  installing or updating, and what finished, with where it went. A note pops up when one
+  is done.
 - **Sound effects and vibration.** Caelestia's own clicks as you move, pick and go back,
   plus a few more in the same style: a start-up chime with the logo, one for picking a
   profile, one for closing, and for tabs, your menu, volume and warnings. The controller

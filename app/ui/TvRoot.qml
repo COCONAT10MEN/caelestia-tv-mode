@@ -1150,7 +1150,7 @@ FocusScope {
             onPlay: card => root.play(card)
             onPlayFromStart: card => root.playFromStart(card)
             onSecondary: card => root.secondary(card)
-            onOpenDownload: movie => root.openPage(downloadPopup, { show: movie, morphFrom: null })
+            onOpenDownload: movie => root.openPage(downloadPopup, { show: movie, morphFrom: Morph.rectOf("download", pageStack) })
         }
     }
 
@@ -1162,8 +1162,14 @@ FocusScope {
             onPlay: playlist => Player.play(playlist)
             onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
-            onOpenDownload: show => root.openPage(downloadPopup, { show: show, morphFrom: null })
+            onOpenDownload: show => root.openPage(downloadPopup, { show: show, morphFrom: Morph.rectOf("download", pageStack) })
         }
+    }
+
+    Component {
+        id: artPage
+
+        ArtPage {}
     }
 
     Component {
@@ -1420,6 +1426,11 @@ FocusScope {
 
         EditPage {
             onBrowseImage: done => root.browse("image", qsTr("Choose a picture"), "", done, null)
+            onPickArt: (field, item, done) => {
+                const page = root.openPage(artPage, { field: field, item: item, done: done });
+                if (page)
+                    page.browseOwn.connect(d => root.browse("image", qsTr("Choose a picture"), "", d, null));
+            }
             onChangeMatch: (kind, query, year, currentId, done) => root.changeMatch(kind, query, year, currentId, done)
             onOpenEpisodes: showId => root.openPage(episodesPage, { showId: showId })
             onRemoved: root.closeAllPages()

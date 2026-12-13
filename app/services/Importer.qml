@@ -83,6 +83,21 @@ Singleton {
         root.setCandidate(i, c);
     }
 
+    // Every poster and backdrop TMDB has for it (Edit -> Cover / Backdrop):
+    // done({ posters: [{ url, thumb }], backdrops: [...] }), or done(null) when it can't.
+    function art(kind: string, tmdbId: int, title: string, year: int, done: var): void {
+        const p = oneShot.createObject(root, { command: root.helper.concat(["art"]), request: { kind: kind, tmdb: tmdbId, title: title, year: year, key: root.key } });
+        p.finished.connect(j => done(j));
+        p.running = true;
+    }
+
+    // A picked online picture, saved with the rest of the artwork: done(path, "" if it failed).
+    function savePicture(url: string, done: var): void {
+        const p = oneShot.createObject(root, { command: root.helper.concat(["save"]), request: { url: url } });
+        p.finished.connect(j => done(j?.path ?? ""));
+        p.running = true;
+    }
+
     // TMDB search for "Change match": done(results)
     function search(kind: string, query: string, year: int, done: var): void {
         const p = oneShot.createObject(root, { command: root.helper.concat(["search"]), request: { kind: kind, query: query, year: year, key: root.key } });

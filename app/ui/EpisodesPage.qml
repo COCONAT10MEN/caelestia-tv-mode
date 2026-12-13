@@ -183,7 +183,19 @@ TvPage {
         leftMargin: 12
         topMargin: 8
         bottomMargin: 8
-        model: root.rows
+        // A count, not the rows: a change updates them in place instead of rebuilding
+        // the list, which jumped back to the top.
+        model: root.rows.length
+
+        // Rows added or gone: stay where you were.
+        Connections {
+            target: root
+
+            function onRowsChanged(): void {
+                const y = list.contentY;
+                Qt.callLater(() => list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height)));
+            }
+        }
         currentIndex: root.index
         highlight: Item {}
         highlightFollowsCurrentItem: true
@@ -204,7 +216,7 @@ TvPage {
         delegate: Item {
             id: row
 
-            required property var modelData
+            readonly property var modelData: root.rows[index] ?? ({})
             required property int index
             readonly property bool on: root.focusId === modelData.id && !modelData.header
 

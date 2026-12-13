@@ -391,7 +391,7 @@ def fetch(url, dest, headers, report):
                 break
             f.write(block)
             got += len(block)
-            report(got / total if total else -1)
+            report(got / total if total else -1, got, total)
 
 
 def remux(url, dest, headers, report):
@@ -408,12 +408,17 @@ def remux(url, dest, headers, report):
     proc = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"] + hdr +
                             ["-i", url, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mp4", dest],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    size = 0
     for line in proc.stdout:
-        if line.startswith("out_time_us=") and total:
-            try:
-                report(min(1.0, int(line.split("=")[1]) / 1e6 / total))
-            except ValueError:
-                pass
+        try:
+            if line.startswith("total_size="):
+                size = int(line.split("=")[1])
+            elif line.startswith("out_time_us=") and total:
+                # The whole size isn't known ahead: guessed from how far in it is.
+                f = min(1.0, int(line.split("=")[1]) / 1e6 / total)
+                report(f, size, int(size / f) if f > 0.02 else 0)
+        except ValueError:
+            pass
     proc.wait()
     if proc.returncode != 0:
         raise OSError((proc.stderr.read().strip().splitlines() or ["ffmpeg failed"])[-1])
@@ -422,8 +427,9 @@ def remux(url, dest, headers, report):
 def cmd_download():
     """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file", "options", "quality"}]}
     (file: where to put it, without
-    an extension). Out, per job: {"e": "progress", "key", "progress": 0..1 | -1},
-    {"e": "done", "key", "path", "subs": [{"path", "lang"}]} or {"e": "error", "key",
+    an extension). Out, per job: {"e": "progress", "key", "progress": 0..1 | -1, "done":
+    bytes so far, "total": bytes (0 when unknown)},
+    {"e": "done", "key", "path", "size", "subs": [{"path", "lang"}]} or {"e": "error", "key",
     "error"}; then {"e": "end"}."""
     req = json.loads(sys.stdin.readline() or "{}")
     part = [None]
@@ -456,12 +462,13 @@ def cmd_download():
         dest = job["file"] + (".mp4" if streamed else ext or ".mp4")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         part[0] = dest + ".part"
-        last = [0.0]
+        last = [0.0, 0]
 
-        def report(f):
-            if f < 0 or f - last[0] >= 0.01 or f >= 1:
-                last[0] = max(f, last[0])
-                out({"e": "progress", "key": key, "progress": round(f, 3)})
+        def report(f, done=0, total=0):
+            # Every 1%, or every 4 MB when the size isn't known (for the speed).
+            if f - last[0] >= 0.01 or f >= 1 or (f < 0 and done - last[1] >= 4 << 20):
+                last[0], last[1] = max(f, last[0]), done
+                out({"e": "progress", "key": key, "progress": round(f, 3), "done": done, "total": total})
         try:
             if streamed:
                 if not shutil.which("ffmpeg"):
@@ -469,6 +476,8 @@ def cmd_download():
                 remux(url, part[0], s["headers"], report)
             elif url.startswith("/"):
                 shutil.copyfile(url, part[0])
+                n = os.path.getsize(part[0])
+                report(1.0, n, n)
             else:
                 fetch(url, part[0], s["headers"], report)
             os.replace(part[0], dest)
@@ -484,11 +493,11 @@ def cmd_download():
             sext = os.path.splitext(urllib.parse.urlparse(sub["url"]).path)[1].lower()
             spath = f"{job['file']}.{re.sub(r'[^A-Za-z0-9-]', '', sub['lang']) or i}{sext if sext in ('.srt', '.vtt', '.ass') else '.srt'}"
             try:
-                fetch(sub["url"], spath, s["headers"], lambda f: None)
+                fetch(sub["url"], spath, s["headers"], lambda *_: None)
                 subs.append({"path": spath, "lang": sub["lang"]})
             except (OSError, ValueError):
                 pass
-        out({"e": "done", "key": key, "path": dest, "subs": subs})
+        out({"e": "done", "key": key, "path": dest, "subs": subs, "size": os.path.getsize(dest)})
     out({"e": "end"})
 
 

@@ -20,6 +20,9 @@ Singleton {
     readonly property bool on: allowed && !TvState.booting
     readonly property bool rumbleOn: TvConfig.data.rumble && Input.usingPad && Input.pads > 0 && TvState.onScreen && !TvState.steppedAside
 
+    // All effects, under the media's own volume (they were louder than a video at a normal level).
+    readonly property real level: 0.35
+
     property string last: ""
     property int played: 0
     property int buzzed: 0
@@ -188,7 +191,6 @@ Singleton {
                 want = true;
         }
 
-        volume: 0.6
         onStatusChanged: if (want && status === SoundEffect.Ready) {
             want = false;
             play();
@@ -199,84 +201,84 @@ Singleton {
         id: moveFx
 
         source: root.shellSounds + "Effect_Tick.wav"
-        volume: 0.25
+        volume: 0.25 * root.level
     }
 
     Fx {
         id: selectFx
 
         source: root.shellSounds + "Unlock.wav"
-        volume: 0.9
+        volume: 0.9 * root.level
     }
 
     Fx {
         id: backFx
 
         source: root.shellSounds + "Lock.wav"
-        volume: 0.7
+        volume: 0.7 * root.level
     }
 
     Fx {
         id: notifyFx
 
         source: root.shellSounds + "notifications/" + root.chime
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: tabFx
 
         source: Qt.resolvedUrl("../assets/sounds/tab.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: openFx
 
         source: Qt.resolvedUrl("../assets/sounds/open.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: volumeFx
 
         source: Qt.resolvedUrl("../assets/sounds/volume.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: warnFx
 
         source: Qt.resolvedUrl("../assets/sounds/warn.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: errorFx
 
         source: Qt.resolvedUrl("../assets/sounds/error.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: bootFx
 
         source: Qt.resolvedUrl("../assets/sounds/boot.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: shutdownFx
 
         source: Qt.resolvedUrl("../assets/sounds/shutdown.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     Fx {
         id: profileFx
 
         source: Qt.resolvedUrl("../assets/sounds/profile.wav")
-        volume: 0.6
+        volume: 0.6 * root.level
     }
 
     // Caelestia's own settings file, for the chime picked there (a name, never a path).

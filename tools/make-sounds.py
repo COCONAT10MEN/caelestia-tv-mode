@@ -67,10 +67,9 @@ SOUNDS = {
     "volume.wav": note(E6, E6, 0.045, peak=0.35, harmonic=0.08),
     # A warning ("press again ..."): two notes down.
     "warn.wav": seq(note(B5, B5, 0.09, peak=0.42), note(E5, E5, 0.16, peak=0.42), gap=0.02),
-    # TV mode starting (with the logo): E major rising, each note left ringing.
-    "boot.wav": mix(1.25, (0.0, note(E5 / 2, E5 / 2, 1.1, peak=0.22, attack=0.02)), (0.0, note(E5, E5, 1.0, peak=0.24, attack=0.01)),
-                    (0.11, note(GS5, GS5, 0.95, peak=0.22, attack=0.01)), (0.22, note(B5, B5, 0.9, peak=0.22, attack=0.01)),
-                    (0.33, note(E6, E6, 0.9, peak=0.2, attack=0.01))),
+    # TV mode starting (with the logo): two soft notes up, a fifth apart, like a console waking.
+    "boot.wav": mix(0.9, (0.0, note(E5, E5, 0.5, peak=0.2, attack=0.015, harmonic=0.1)),
+                    (0.16, note(B5, B5, 0.72, peak=0.2, attack=0.015, harmonic=0.1))),
     # TV mode closing: the same notes falling, shorter (it fits the fade-out).
     "shutdown.wav": mix(0.6, (0.0, note(E6, E6, 0.4, peak=0.2)), (0.08, note(B5, B5, 0.4, peak=0.22)),
                         (0.16, note(GS5, GS5, 0.4, peak=0.22)), (0.24, note(E5, E5, 0.36, peak=0.26))),

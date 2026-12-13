@@ -122,7 +122,7 @@ TvPage {
             root.before = root.step;
         root.step = step;
         root.index = step === "res" && root.qualities ? Math.max(0, root.rows.findIndex(r => r.id === "q:" + root.lastRes)) : 0;
-        list.positionViewAtBeginning();
+        Qt.callLater(() => list.positionViewAtBeginning()); // (after the list keeps its place)
     }
 
     // What to download: then its resolution, if there's a choice.
@@ -210,14 +210,34 @@ TvPage {
         }
     }
 
+    // Grows down out of the Download button (as Play grows sideways into the accounts):
+    // the button's own box at 0, the menu under it at 1, shifted up if there's no room.
+    readonly property var src: root.morphFrom ?? { x: 960 - 110, y: 300, width: 220, height: 64, radius: 32 }
+    readonly property real endW: 880
+    readonly property real endH: body.implicitHeight + 80
+    readonly property real endX: Math.max(48, Math.min(root.src.x, 1920 - 48 - root.endW))
+    readonly property real endY: Math.max(40, Math.min(root.src.y, 1080 - 40 - root.endH))
+
+    function lerp(a: real, b: real, t: real): real {
+        return a + (b - a) * t;
+    }
+
     Rectangle {
-        anchors.centerIn: parent
-        width: 1000
-        height: body.implicitHeight + 104
-        radius: 40
+        x: root.lerp(root.src.x, root.endX, root.shown)
+        y: root.lerp(root.src.y, root.endY, root.shown)
+        width: root.lerp(root.src.width, root.endW, root.shown)
+        height: root.lerp(root.src.height, root.endH, root.shown)
+        radius: root.lerp(root.src.radius ?? 32, 36, root.shown)
         color: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
-        opacity: root.shown
-        scale: 0.94 + 0.06 * root.shown
+        clip: true
+
+        Behavior on height {
+            enabled: root.shown === 1
+            NumberAnimation {
+                duration: 260
+                easing.type: Easing.OutCubic
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -226,16 +246,17 @@ TvPage {
         Column {
             id: body
 
-            x: 56
-            y: 52
-            width: parent.width - 112
-            spacing: 26
+            x: 40
+            y: 40
+            width: root.endW - 80
+            spacing: 22
+            opacity: Math.max(0, root.shown * 2 - 1)
 
             TText {
                 width: parent.width
                 elide: Text.ElideRight
                 text: root.step === "res" ? qsTr("Which resolution?") : root.step === "season" ? qsTr("Which season?") : root.step === "episodes" ? (root.pickedCount ? qsTr("%1 picked").arg(root.pickedCount) : qsTr("Which episodes?")) : qsTr("Download %1").arg(root.show?.title ?? "")
-                font.pixelSize: 34
+                font.pixelSize: 30
                 font.weight: 700
             }
 
@@ -247,7 +268,19 @@ TvPage {
                 height: Math.min(root.rows.length * 84 - 8, 600)
                 clip: true
                 spacing: 8
-                model: root.rows
+                // A count, not the rows: a change updates them in place instead of rebuilding
+                // the list, which jumped back to the top.
+                model: root.rows.length
+
+                // Rows added or gone: stay where you were.
+                Connections {
+                    target: root
+
+                    function onRowsChanged(): void {
+                        const y = list.contentY;
+                        Qt.callLater(() => list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height)));
+                    }
+                }
                 currentIndex: root.index
                 highlightMoveDuration: 200
                 preferredHighlightBegin: 160
@@ -258,7 +291,7 @@ TvPage {
                 delegate: Rectangle {
                     id: row
 
-                    required property var modelData
+                    readonly property var modelData: root.rows[index] ?? ({})
                     required property int index
                     readonly property bool on: root.index === index
 

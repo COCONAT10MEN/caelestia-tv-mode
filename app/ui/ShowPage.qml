@@ -32,9 +32,9 @@ TvPage {
         return root.show ? Media.card(root.show) : root.card;
     }
     readonly property var seasons: show?.seasons ?? []
-    // Each season's own portrait poster before its episodes (Settings → Season posters),
-    // when at least one season has one; the others show the show's poster.
-    readonly property bool posterCol: TvConfig.data.seasonPosters && root.seasons.some(s => !!s.poster)
+    // Each season's own portrait poster before its episodes (Settings → Season posters);
+    // a season without one (a plugin's show, say) gets the show's, blurred, with its number.
+    readonly property bool posterCol: TvConfig.data.seasonPosters && root.seasons.length > 0
     readonly property real posterW: Math.round(root.thumbH * 2 / 3)
 
     // How far you are through a season: watched episodes count whole, a started one
@@ -350,6 +350,8 @@ TvPage {
                 model: root.buttons
 
                 PillButton {
+                    id: actionBtn
+
                     required property var modelData
                     required property int index
 
@@ -359,6 +361,8 @@ TvPage {
                     icon: modelData.icon ?? ""
                     fontSize: 21
                     focused: root.zone === 0 && root.button === index
+                    // The download menu grows out of it.
+                    Component.onCompleted: if (modelData.id === "download") Morph.mark("download", actionBtn)
                     onClicked: {
                         root.zone = 0;
                         root.button = index;
@@ -522,9 +526,50 @@ TvPage {
                     radius: 20
                     color: "#1a1418"
 
+                    // No poster of its own: the show's, soft and dark, with the season's number
+                    // (as an episode without a picture).
                     Image {
                         anchors.fill: parent
-                        source: root.posterCol ? root.art(seasonCard.season?.poster || root.show?.cover || "") : ""
+                        visible: !seasonCard.season?.poster && status === Image.Ready
+                        source: root.posterCol && !seasonCard.season?.poster ? root.art(root.show?.cover || root.show?.backdrop || "") : ""
+                        fillMode: Image.PreserveAspectCrop
+                        sourceSize.width: 240
+                        asynchronous: true
+                        layer.enabled: visible
+                        layer.effect: MultiEffect {
+                            blurEnabled: true
+                            blur: 1
+                            blurMax: 40
+                            brightness: -0.35
+                        }
+                    }
+
+                    Column {
+                        anchors.centerIn: parent
+                        visible: !seasonCard.season?.poster
+                        spacing: -6
+
+                        TText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qsTr("SEASON")
+                            font.pixelSize: 15
+                            font.weight: 700
+                            font.letterSpacing: 2
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.55)
+                        }
+
+                        TText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: seasonCard.season?.number ?? ""
+                            font.pixelSize: 96
+                            font.weight: 700
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.45)
+                        }
+                    }
+
+                    Image {
+                        anchors.fill: parent
+                        source: root.posterCol && seasonCard.season?.poster ? root.art(seasonCard.season.poster) : ""
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: Math.ceil(root.posterW * root.pixelScale)
                         asynchronous: true

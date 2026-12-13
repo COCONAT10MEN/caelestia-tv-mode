@@ -4,32 +4,94 @@ import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// Everything downloading, in a panel from the right (like Notifications): TV mode's own
-// downloads from source plugins, and Steam installing or updating games. A on a plugin's
-// download stops it (press twice); A on a Steam one opens Steam's Downloads. Under them,
-// what finished before ("Done"): A removes one, X clears them.
+// Everything downloading, laid out like Steam's Downloads, in a pop-up like Settings:
+// what's downloading now (big, with its size, speed and time left), what's up next
+// (TV mode's queue in order, and Steam's queued or paused games), and what finished
+// before, with where it went. All of it by controller:
+//   downloading: X stops it (press twice)
+//   up next:     A makes it next, X removes it (a failed one: A tries again)
+//   Steam:       A opens Steam's Downloads (TV mode can't pause Steam's)
+//   completed:   A removes it from the list, X clears the list (press twice)
 TvPage {
     id: root
 
     readonly property bool overlay: true
     readonly property bool isDownloads: true
+    property real shown: 0
     property int index: 0
-    // The show whose downloads A stops on the next press.
+    // A row whose X needs a second press ("stop:<key>", "clear").
     property string confirm: ""
-    readonly property var items: Downloads.own.map(o => Object.assign({ type: "own", key: "own:" + o.show }, o)).concat(Downloads.steam.map(s => Object.assign({ type: "steam", key: "steam:" + s.appid }, s))).concat(Downloads.history.map((h, i) => Object.assign({}, h, { type: "done", from: h.type, at: i })))
-    readonly property int activeCount: root.items.filter(i => i.type !== "done").length
-    readonly property var current: root.items[root.index] ?? null
+
+    // Section headers and rows, in one list: [{ kind: head|empty|item, section, it }]
+    readonly property var rows: {
+        const r = [];
+        const add = (section, title, list) => {
+            if (!list.length && section !== "active")
+                return;
+            r.push({ kind: "head", section: section, text: title, count: list.length });
+            if (!list.length)
+                r.push({ kind: "empty", section: section });
+            for (const it of list)
+                r.push({ kind: "item", section: section, it: it });
+        };
+        add("active", qsTr("Downloading"), Downloads.active);
+        add("waiting", qsTr("Up next"), Downloads.waiting);
+        add("done", qsTr("Completed"), Downloads.history.map((h, i) => Object.assign({}, h, { at: i })));
+        return r;
+    }
+    readonly property var current: root.rows[root.index] ?? null
+    readonly property var it: root.current?.kind === "item" ? root.current.it : null
+    readonly property real speed: Downloads.active.reduce((a, x) => a + (x.speed ?? 0), 0)
+
+    function selectable(i: int): bool {
+        return root.rows[i]?.kind === "item";
+    }
+
+    function step(from: int, d: int): int {
+        for (let i = from; i >= 0 && i < root.rows.length; i += d)
+            if (root.selectable(i))
+                return i;
+        return -1;
+    }
+
+    // Keep the focus on a row (or the nearest one) as rows come and go.
+    onRowsChanged: if (!root.selectable(root.index)) {
+        const i = root.step(Math.min(root.index, root.rows.length - 1), -1);
+        root.index = i >= 0 ? i : Math.max(0, root.step(0, 1));
+    }
+    onIndexChanged: root.confirm = ""
+    onConfirmChanged: if (root.confirm !== "") Sounds.play("warn")
+
+    readonly property var src: root.morphFrom ?? { x: 960 - 200, y: 540 - 40, width: 400, height: 80, radius: 40 }
+    readonly property var dest: ({ x: (1920 - 1560) / 2, y: 70, width: 1560, height: 940 })
+
+    function lerp(a: real, b: real, t: real): real {
+        return a + (b - a) * t;
+    }
 
     scrim: "none"
     backLabel: ""
     selfAnimated: true
-    outDuration: 260
-    hints: (!root.current ? [] : [{ button: "accept", label: root.current.type === "done" ? qsTr("Remove") : root.current.type === "steam" ? qsTr("Open in Steam") : root.confirm === root.current.show ? qsTr("Press again to stop") : qsTr("Stop") }]).concat(Downloads.history.length > 0 ? [{ button: "x", label: qsTr("Clear done") }] : []).concat([{ button: "back", label: qsTr("Close") }])
-
-    property real shown: 0
+    outDuration: 320
+    hints: {
+        const it = root.it;
+        const h = [];
+        if (root.current?.section === "done")
+            h.push({ button: "accept", label: qsTr("Remove") }, { button: "x", label: root.confirm === "clear" ? qsTr("Press again to clear") : qsTr("Clear list") });
+        else if (it?.type === "steam")
+            h.push({ button: "accept", label: qsTr("Open in Steam") });
+        else if (it?.state === "downloading")
+            h.push({ button: "x", label: root.confirm === "stop:" + it.key ? qsTr("Press again to stop") : qsTr("Stop") });
+        else if (it?.state === "queued")
+            h.push({ button: "accept", label: qsTr("Download next") }, { button: "x", label: qsTr("Remove") });
+        else if (it?.state === "failed")
+            h.push({ button: "accept", label: qsTr("Try again") }, { button: "x", label: qsTr("Remove") });
+        return h.concat([{ button: "back", label: qsTr("Close") }]);
+    }
 
     Component.onCompleted: {
-        shown = 1;
+        root.index = Math.max(0, root.step(0, 1));
+        root.shown = 1;
         Downloads.watching = true;
         Downloads.refresh();
     }
@@ -38,36 +100,12 @@ TvPage {
 
     Behavior on shown {
         NumberAnimation {
-            duration: root.shown > 0.5 ? 260 : 420
+            duration: root.shown > 0.5 ? 320 : 560
             easing.type: Easing.BezierSpline
             easing.bezierCurve: root.shown > 0.5 ? [0.3, 0, 0.8, 0.15, 1, 1] : [0.05, 0.7, 0.1, 1, 1, 1]
         }
     }
 
-    onItemsChanged: root.index = Math.max(0, Math.min(root.index, root.items.length - 1))
-    onIndexChanged: root.confirm = ""
-    onConfirmChanged: if (root.confirm !== "") Sounds.play("warn")
-
-    function activate(it: var): void {
-        if (!it)
-            return;
-        if (it.type === "done") {
-            Downloads.forget(it.at);
-            return;
-        }
-        if (it.type === "steam") {
-            Launcher.openSteam({ id: "steam:" + it.appid, appid: it.appid }, "downloads");
-            return;
-        }
-        if (root.confirm === it.show) {
-            root.confirm = "";
-            SourcePlugins.cancel(it.show);
-        } else {
-            root.confirm = it.show;
-        }
-    }
-
-    // The line under a download's name.
     function ago(t: real): string {
         const s = Math.max(0, (Date.now() - t) / 1000);
         if (s < 3600)
@@ -79,47 +117,111 @@ TvPage {
         return Qt.formatDate(new Date(t), "d MMM yyyy");
     }
 
-    function detail(it: var): string {
-        if (it.type === "done") {
-            const what = it.from === "steam" ? (it.kind === "install" ? qsTr("Steam · Installed") : qsTr("Steam · Updated")) : (it.source || qsTr("TV mode")) + " · " + qsTr("Downloaded");
-            return what + " · " + root.ago(it.time);
-        }
-        if (it.type === "steam") {
-            const what = it.kind === "install" ? qsTr("Installing") : qsTr("Updating");
-            if (it.state === "paused")
-                return qsTr("Steam · %1 · paused at %2 of %3").arg(what).arg(Downloads.size(it.done)).arg(Downloads.size(it.total));
-            if (it.state === "queued" || it.total <= 0)
-                return qsTr("Steam · %1 · waiting").arg(what);
-            return qsTr("Steam · %1 · %2 of %3").arg(what).arg(Downloads.size(it.done)).arg(Downloads.size(it.total)) + (it.speed > 0 ? " · " + qsTr("%1/s").arg(Downloads.size(it.speed)) : "");
-        }
-        const from = it.source || qsTr("TV mode");
-        if (it.error)
-            return from + " · " + (it.error.title ?? qsTr("Couldn't download"));
-        if (!it.current)
-            return from + " · " + (it.count === 1 ? qsTr("waiting") : qsTr("%1 waiting").arg(it.count));
-        const pct = it.current.progress >= 0 ? Math.round(it.current.progress * 100) + "%" : qsTr("starting");
-        return [from, it.current.label, pct, it.count > 1 ? qsTr("%1 left").arg(it.count) : ""].filter(x => x).join(" · ");
+    function art(u: string): string {
+        return u ? (u.startsWith("/") ? "file://" + u : u) : "";
     }
 
     function progress(it: var): real {
+        if (!it || it.state === undefined)
+            return 0;
         if (it.type === "steam")
             return it.total > 0 ? it.done / it.total : 0;
-        return Math.max(0, it.current?.progress ?? 0);
+        return it.progress ?? 0;
+    }
+
+    // "1.2 GB of 3.4 GB · 12 MB/s · 4 min left"
+    function sizes(it: var): string {
+        if (!it)
+            return "";
+        if (it.type === "steam" && it.state === "queued")
+            return it.total > 0 ? qsTr("%1 to download").arg(Downloads.size(it.total - it.done)) : qsTr("Waiting in Steam");
+        if (it.state === "queued")
+            return qsTr("Waiting its turn");
+        if (it.state === "failed")
+            return it.error?.title ?? qsTr("Couldn't download");
+        const parts = [];
+        if (it.done > 0)
+            parts.push(it.total > 0 ? qsTr("%1 of %2").arg(Downloads.size(it.done)).arg(Downloads.size(it.total)) : Downloads.size(it.done));
+        else
+            parts.push(qsTr("Starting…"));
+        if (it.state === "paused")
+            return parts.concat([qsTr("Paused in Steam")]).join(" · ");
+        if (it.speed > 0)
+            parts.push(qsTr("%1/s").arg(Downloads.size(it.speed)));
+        const left = Downloads.left(it.done, it.total, it.speed);
+        if (left)
+            parts.push(left);
+        return parts.join(" · ");
+    }
+
+    function subline(it: var, done: bool): string {
+        if (done) {
+            const what = it.type === "steam" ? (it.kind === "install" ? qsTr("Steam · Installed") : qsTr("Steam · Updated")) : (it.source || qsTr("TV mode"));
+            return [what, it.size > 0 ? Downloads.size(it.size) : "", root.ago(it.time)].filter(x => x).join(" · ");
+        }
+        if (it.type === "steam")
+            return qsTr("Steam") + " · " + (it.kind === "install" ? qsTr("Installing") : qsTr("Update"));
+        return [it.label, it.source].filter(x => x).join(" · ");
+    }
+
+    function activate(): void {
+        const it = root.it;
+        if (!it)
+            return;
+        if (root.current.section === "done")
+            Downloads.forget(it.at);
+        else if (it.type === "steam")
+            Launcher.openSteam({ id: "steam:" + it.appid, appid: it.appid }, "downloads");
+        else if (it.state === "queued")
+            SourcePlugins.moveToTop(it.key);
+        else if (it.state === "failed")
+            SourcePlugins.retry(it.key);
+    }
+
+    function remove(): void {
+        const it = root.it;
+        if (root.current?.section === "done") {
+            if (root.confirm === "clear") {
+                root.confirm = "";
+                Downloads.clearHistory();
+            } else {
+                root.confirm = "clear";
+            }
+            return;
+        }
+        if (it?.type !== "own")
+            return;
+        if (it.state !== "downloading") {
+            SourcePlugins.cancelOne(it.key);
+        } else if (root.confirm === "stop:" + it.key) {
+            root.confirm = "";
+            SourcePlugins.cancelOne(it.key);
+        } else {
+            root.confirm = "stop:" + it.key;
+        }
     }
 
     function nav(a: string): bool {
         switch (a) {
-        case "up":
-            root.index = Math.max(0, root.index - 1);
+        case "up": {
+            const i = root.step(root.index - 1, -1);
+            if (i >= 0)
+                root.index = i;
+            else
+                list.positionViewAtBeginning();
             return true;
-        case "down":
-            root.index = Math.min(root.items.length - 1, root.index + 1);
+        }
+        case "down": {
+            const i = root.step(root.index + 1, 1);
+            if (i >= 0)
+                root.index = i;
             return true;
+        }
         case "accept":
-            root.activate(root.current);
+            root.activate();
             return true;
         case "x":
-            Downloads.clearHistory();
+            root.remove();
             return true;
         case "left":
         case "right":
@@ -130,7 +232,7 @@ TvPage {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.4 * root.shown)
+        color: Qt.rgba(0, 0, 0, 0.45 * root.shown)
 
         MouseArea {
             anchors.fill: parent
@@ -141,230 +243,416 @@ TvPage {
     Rectangle {
         id: panel
 
-        width: 640
-        height: parent.height - 48
-        y: 24
-        x: parent.width - (width + 24) * root.shown
-        radius: 32
-        color: Colours.palette.m3surfaceContainer
+        x: root.lerp(root.src.x, root.dest.x, root.shown)
+        y: root.lerp(root.src.y, root.dest.y, root.shown)
+        width: root.lerp(root.src.width, root.dest.width, root.shown)
+        height: root.lerp(root.src.height, root.dest.height, root.shown)
+        radius: root.lerp(root.src.radius ?? 36, 44, root.shown)
+        color: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
+        clip: true
 
         MouseArea {
             anchors.fill: parent
         }
 
-        Row {
-            x: 32
-            y: 30
-            spacing: 14
+        Item {
+            width: root.dest.width
+            height: root.dest.height
+            opacity: Math.max(0, root.shown * 1.8 - 0.8)
 
             TText {
-                anchors.verticalCenter: parent.verticalCenter
+                id: heading
+
+                x: 68
+                y: 40
                 text: qsTr("Downloads")
-                font.pixelSize: 30
-                font.weight: 600
+                font.pixelSize: 44
+                font.weight: 700
             }
 
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeCount > 0
-                width: Math.max(34, countText.implicitWidth + 18)
-                height: 34
-                radius: 17
-                color: Colours.palette.m3primaryContainer
-
-                TText {
-                    id: countText
-
-                    anchors.centerIn: parent
-                    text: root.activeCount
-                    font.pixelSize: 17
-                    font.weight: 600
-                    color: Colours.palette.m3onPrimaryContainer
-                }
-            }
-        }
-
-        Column {
-            anchors.centerIn: parent
-            visible: root.items.length === 0
-            spacing: 14
-
-            Symbol {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "download_done"
-                size: 56
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.4)
-            }
-
+            // The whole picture at a glance, as Steam's header.
             TText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Nothing downloading")
-                font.pixelSize: 22
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                x: 68
+                y: heading.y + heading.height + 2
+                width: root.dest.width - 2 * 68 - hintsTop.width - 20
+                elide: Text.ElideRight
+                text: {
+                    const n = Downloads.waiting.length;
+                    const parts = [];
+                    if (root.speed > 0)
+                        parts.push(qsTr("Downloading at %1/s").arg(Downloads.size(root.speed)));
+                    else if (Downloads.active.length)
+                        parts.push(qsTr("Downloading"));
+                    else
+                        parts.push(qsTr("Nothing downloading"));
+                    if (n)
+                        parts.push(n === 1 ? qsTr("1 up next") : qsTr("%1 up next").arg(n));
+                    parts.push(qsTr("Saved to %1").arg(SourcePlugins.downloadsDir.replace(Quickshell.env("HOME"), "~")));
+                    return parts.join(" · ");
+                }
+                font.pixelSize: 19
+                color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
             }
 
-            TText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 460
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Episodes and movies you download, and games Steam installs or updates, show up here.")
-                font.pixelSize: 17
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.45)
+            Hints {
+                id: hintsTop
+
+                anchors.right: parent.right
+                anchors.rightMargin: 52
+                y: 56
+                showHome: false
+                hints: root.hints
             }
-        }
 
-        ListView {
-            id: list
+            ListView {
+                id: list
 
-            // 6 px around the cards inside the clip, for the focus ring.
-            x: 10
-            y: 94
-            width: parent.width - 20
-            height: parent.height - y - 10
-            leftMargin: 6
-            rightMargin: 6
-            topMargin: 6
-            bottomMargin: 6
-            clip: true
-            spacing: 10
-            model: root.items
-            currentIndex: root.index
-            highlightFollowsCurrentItem: false
-            boundsBehavior: Flickable.StopAtBounds
-            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+                x: 56
+                y: 150
+                width: root.dest.width - 112
+                height: root.dest.height - y - 24
+                clip: true
+                interactive: false
+                topMargin: 6
+                bottomMargin: 40
+                spacing: 10
+                // A count, not the rows: a change updates them in place (progress ticks
+                // all the time) instead of rebuilding the list back at the top.
+                model: root.rows.length
+                currentIndex: root.index
+                highlight: Item {}
+                highlightFollowsCurrentItem: true
+                highlightRangeMode: ListView.ApplyRange
+                preferredHighlightBegin: 120
+                preferredHighlightEnd: height - 140
+                highlightMoveDuration: 280
 
-            delegate: Rectangle {
-                id: card
+                Connections {
+                    target: root
 
-                required property var modelData
-                required property int index
-                readonly property bool on: root.index === index
-
-                // The first finished one has "Done" above it.
-                readonly property bool firstDone: modelData.type === "done" && (index === 0 || root.items[index - 1].type !== "done")
-                readonly property real headroom: firstDone ? 46 : 0
-
-                width: list.width - 12
-                height: 116 + headroom
-                radius: 22
-                color: "transparent"
-
-                TText {
-                    visible: card.firstDone
-                    x: 10
-                    y: 8
-                    text: qsTr("Done")
-                    font.pixelSize: 20
-                    font.weight: 600
-                    color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
+                    function onRowsChanged(): void {
+                        const y = list.contentY;
+                        Qt.callLater(() => list.contentY = Math.max(list.originY - list.topMargin, Math.min(y, list.originY + list.contentHeight - list.height + list.bottomMargin)));
+                    }
                 }
 
-                Rectangle {
-                    id: face
+                delegate: Item {
+                    id: row
 
-                    y: card.headroom
-                    width: parent.width
-                    height: 116
-                    radius: 22
-                    color: card.on ? Qt.alpha(Colours.palette.m3onSurface, 0.1) : Qt.alpha(Colours.palette.m3onSurface, 0.04)
-                }
+                    required property int index
+                    readonly property var modelData: root.rows[index] ?? ({})
+                    readonly property var it: modelData.it ?? null
+                    readonly property bool on: root.index === index
+                    // The first one downloading: big, as Steam's.
+                    readonly property bool hero: modelData.kind === "item" && modelData.section === "active" && index === 1
+                    readonly property bool done: modelData.section === "done"
+                    // Text over the hero's picture is always light.
+                    readonly property color ink: hero ? "#ffffff" : Colours.palette.m3onSurface
 
-                Item {
-                    y: card.headroom
-                    width: parent.width
-                    height: 116
+                    width: list.width
+                    height: modelData.kind === "head" ? 58 : modelData.kind === "empty" ? 120 : hero ? 360 : 124
 
-                    FocusRing {
-                        anchors.fill: parent
-                        radius: 22
-                        shown: card.on && Input.mode !== "mouse"
-                    }
+                    // A section's name and how many.
+                    Row {
+                        visible: row.modelData.kind === "head"
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 10
+                        x: 12
+                        spacing: 12
 
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: if (TvConfig.data.hoverFocus) root.index = card.index
-                        onClicked: {
-                            root.index = card.index;
-                            root.activate(card.modelData);
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.modelData.text ?? ""
+                            font.pixelSize: 24
+                            font.weight: 700
+                        }
+
+                        TText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: (row.modelData.count ?? 0) > 0
+                            text: row.modelData.count ?? ""
+                            font.pixelSize: 19
+                            color: Qt.alpha(Colours.palette.m3onSurface, 0.55)
                         }
                     }
 
-                    // The cover (a poster), or what it is.
-                    ClippingRectangle {
-                        id: art
-
-                        x: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 62
-                        height: 86
-                        radius: 10
-                        color: Qt.alpha(Colours.palette.m3onSurface, 0.08)
-
-                        Image {
-                            id: cover
-
-                            anchors.fill: parent
-                            source: card.modelData.cover ?? ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            sourceSize.width: 124
-                        }
-
-                        Symbol {
-                            anchors.centerIn: parent
-                            visible: cover.status !== Image.Ready
-                            text: (card.modelData.from ?? card.modelData.type) === "steam" ? "sports_esports" : "movie"
-                            size: 30
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
-                        }
-                    }
-
-                    TText {
-                        id: name
-
-                        x: art.x + art.width + 18
-                        // (Finished ones have no bar: their two lines sit in the middle.)
-                        y: card.modelData.type === "done" ? 32 : 20
-                        width: parent.width - x - 24
-                        elide: Text.ElideRight
-                        text: card.modelData.title
-                        font.pixelSize: 21
-                        font.weight: 600
-                    }
-
-                    TText {
-                        id: sub
-
-                        x: name.x
-                        y: name.y + name.height + 4
-                        width: name.width
-                        elide: Text.ElideRight
-                        text: card.on && card.modelData.type === "own" && root.confirm === card.modelData.show ? qsTr("Press A again to stop these downloads") : root.detail(card.modelData)
-                        font.pixelSize: 16
-                        color: card.modelData.error || (card.on && root.confirm === card.modelData.show) ? Colours.palette.m3error : Qt.alpha(Colours.palette.m3onSurface, 0.65)
-                    }
-
-                    // Progress (dimmed while paused or waiting).
+                    // Nothing downloading now.
                     Rectangle {
-                        visible: card.modelData.type !== "done"
-                        x: name.x
-                        y: sub.y + sub.height + 14
-                        width: name.width
-                        height: 6
-                        radius: 3
-                        color: Qt.alpha(Colours.palette.m3onSurface, 0.12)
+                        visible: row.modelData.kind === "empty"
+                        anchors.fill: parent
+                        radius: 26
+                        color: Qt.alpha(Colours.palette.m3onSurface, 0.04)
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 14
+
+                            Symbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "download_done"
+                                size: 34
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.45)
+                            }
+
+                            TText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("Nothing downloading right now. Download a show or movie from its page.")
+                                font.pixelSize: 20
+                                color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
+                            }
+                        }
+                    }
+
+                    // (Inside the row, with room around the card: the list's clip doesn't cut it.)
+                    FocusRing {
+                        anchors.fill: card
+                        radius: card.radius
+                        gap: 2
+                        shown: row.on && row.modelData.kind === "item" && Input.mode !== "mouse"
+                    }
+
+                    ClippingRectangle {
+                        id: card
+
+                        visible: row.modelData.kind === "item"
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        radius: row.hero ? 30 : 24
+                        color: row.hero ? "#15121a" : row.on ? Qt.alpha(Colours.palette.m3primary, 0.14) : Qt.alpha(row.ink, 0.035)
+
+                        // The one downloading now: its picture fills the card and the details
+                        // sit on it, darkened from the left and the bottom (as Steam's).
+                        Image {
+                            anchors.fill: parent
+                            visible: row.hero
+                            source: row.hero && row.it ? root.art(row.it.backdrop || row.it.cover || "") : ""
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize.width: 1600
+                            asynchronous: true
+                            opacity: status === Image.Ready ? 1 : 0
+
+                            Behavior on opacity {
+                                NumberAnimation {
+                                    duration: 300
+                                }
+                            }
+                        }
 
                         Rectangle {
-                            width: parent.width * Math.min(1, root.progress(card.modelData))
-                            height: parent.height
-                            radius: 3
-                            color: card.modelData.state === "paused" || card.modelData.state === "queued" || (card.modelData.type === "own" && !card.modelData.current) ? Qt.alpha(Colours.palette.m3onSurface, 0.35) : Colours.palette.m3primary
+                            anchors.fill: parent
+                            visible: row.hero
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
 
-                            Behavior on width {
-                                Anim {}
+                                GradientStop {
+                                    position: 0
+                                    color: Qt.rgba(0, 0, 0, 0.85)
+                                }
+                                GradientStop {
+                                    position: 0.6
+                                    color: Qt.rgba(0, 0, 0, 0.4)
+                                }
+                                GradientStop {
+                                    position: 1
+                                    color: Qt.rgba(0, 0, 0, 0.1)
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: row.hero
+                            gradient: Gradient {
+                                GradientStop {
+                                    position: 0.45
+                                    color: "transparent"
+                                }
+                                GradientStop {
+                                    position: 1
+                                    color: Qt.rgba(0, 0, 0, 0.65)
+                                }
+                            }
+                        }
+
+                        // A thumbnail (the hero's picture is its background).
+                        ClippingRectangle {
+                            id: pic
+
+                            visible: !row.hero
+                            x: 14
+                            y: 14
+                            width: row.hero ? 0 : 150
+                            height: parent.height - 2 * y
+                            radius: 14
+                            color: "#1a1418"
+
+                            Image {
+                                anchors.fill: parent
+                                source: row.it ? root.art(row.it.backdrop || row.it.cover || "") : ""
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize.width: row.hero ? 640 : 220
+                                asynchronous: true
+                                opacity: status === Image.Ready ? 1 : 0
+
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: 220
+                                    }
+                                }
+                            }
+
+                            Symbol {
+                                anchors.centerIn: parent
+                                visible: !(row.it?.backdrop || row.it?.cover)
+                                text: row.it?.type === "steam" ? "sports_esports" : "movie"
+                                size: row.hero ? 64 : 34
+                                color: Qt.alpha(row.ink, 0.35)
+                            }
+                        }
+
+                        Column {
+                            x: row.hero ? 48 : pic.x + pic.width + 22
+                            width: row.hero ? Math.min(900, parent.width - 96) : parent.width - x - side.width - 48
+                            y: row.hero ? parent.height - height - 40 : (parent.height - height) / 2
+                            spacing: row.hero ? 10 : 4
+
+                            TText {
+                                visible: row.hero
+                                text: qsTr("DOWNLOADING NOW")
+                                font.pixelSize: 15
+                                font.weight: 700
+                                font.letterSpacing: 1.6
+                                color: Colours.palette.m3primary
+                            }
+
+                            TText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: row.it?.title ?? ""
+                                font.pixelSize: row.hero ? 46 : 23
+                                font.weight: 700
+                                color: row.ink
+                            }
+
+                            TText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: row.it ? root.subline(row.it, row.done) : ""
+                                font.pixelSize: row.hero ? 21 : 17
+                                color: Qt.alpha(row.ink, 0.7)
+                            }
+
+                            // Where a finished one went.
+                            TText {
+                                visible: row.done && !!row.it?.path
+                                width: parent.width
+                                elide: Text.ElideMiddle
+                                text: (row.it?.path ?? "").replace(Quickshell.env("HOME"), "~")
+                                font.pixelSize: 15
+                                color: Qt.alpha(row.ink, 0.5)
+                            }
+
+                            Item {
+                                visible: row.hero
+                                width: 1
+                                height: 8
+                            }
+
+                            // Progress, sizes, speed and time left (not for one still waiting).
+                            Rectangle {
+                                visible: !row.done && (row.it?.state === "downloading" || row.it?.state === "paused" || root.progress(row.it) > 0)
+                                width: parent.width
+                                height: row.hero ? 12 : 6
+                                radius: height / 2
+                                color: Qt.alpha(row.ink, 0.12)
+
+                                Rectangle {
+                                    width: root.progress(row.it) > 0 ? Math.max(parent.height, parent.width * Math.min(1, root.progress(row.it))) : 0
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: row.it?.state === "failed" ? Colours.palette.m3error : row.it?.state === "downloading" ? Colours.palette.m3primary : Qt.alpha(row.ink, 0.4)
+
+                                    Behavior on width {
+                                        NumberAnimation {
+                                            duration: 600
+                                            easing.type: Easing.OutCubic
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item {
+                                visible: !row.done
+                                width: parent.width
+                                height: sizeText.implicitHeight
+
+                                TText {
+                                    id: sizeText
+
+                                    width: parent.width - pct.implicitWidth - 20
+                                    elide: Text.ElideRight
+                                    text: root.sizes(row.it)
+                                    font.pixelSize: row.hero ? 21 : 16
+                                    color: row.it?.state === "failed" ? Colours.palette.m3error : Qt.alpha(row.ink, 0.75)
+                                }
+
+                                TText {
+                                    id: pct
+
+                                    anchors.right: parent.right
+                                    visible: root.progress(row.it) > 0
+                                    text: Math.floor(root.progress(row.it) * 100) + "%"
+                                    font.pixelSize: row.hero ? 24 : 16
+                                    font.weight: 700
+                                    color: row.ink
+                                }
+                            }
+                        }
+
+                        // A small row's state, on its right.
+                        Rectangle {
+                            id: side
+
+                            visible: !row.hero
+                            anchors.right: parent.right
+                            anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: sideRow.implicitWidth + 28
+                            height: 40
+                            radius: 20
+                            color: row.it?.state === "failed" ? Colours.palette.m3errorContainer : Qt.alpha(row.ink, 0.07)
+
+                            Row {
+                                id: sideRow
+
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Symbol {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: row.done ? "download_done" : row.it?.state === "failed" ? "error" : row.it?.state === "paused" ? "pause" : row.it?.state === "downloading" ? "downloading" : "schedule"
+                                    size: 20
+                                    color: row.it?.state === "failed" ? Colours.palette.m3onErrorContainer : Colours.palette.m3onSurface
+                                }
+
+                                TText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: row.done ? qsTr("Done") : row.it?.state === "failed" ? qsTr("Failed") : row.it?.state === "paused" ? qsTr("Paused") : row.it?.state === "downloading" ? qsTr("Downloading") : qsTr("Queued")
+                                    font.pixelSize: 16
+                                    font.weight: 600
+                                    color: row.it?.state === "failed" ? Colours.palette.m3onErrorContainer : Colours.palette.m3onSurface
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: if (TvConfig.data.hoverFocus) root.index = row.index
+                            onClicked: {
+                                root.index = row.index;
+                                root.activate();
                             }
                         }
                     }

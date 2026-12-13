@@ -18,38 +18,55 @@ Singleton {
     property bool watching: false
     readonly property string pluginDir: Quickshell.env("TV_PLUGIN_DIR") || ""
 
-    // TV mode's own: [{ show, title, cover, count, current: { label, progress }, waiting, error }]
+    // TV mode's own, one row per episode or movie, in the order they go (the one going,
+    // the queue, then any that failed): [{ type: "own", key, show, title, label, cover,
+    // backdrop, source, state: downloading|queued|failed, progress, done, total (bytes, 0
+    // while unknown), speed (bytes/s), error }]
     readonly property var own: {
-        const groups = {};
-        for (const [key, d] of Object.entries(SourcePlugins.downloads)) {
-            const g = groups[d.show] ?? (groups[d.show] = { show: d.show, items: [] });
-            g.items.push(Object.assign({ key: key }, d));
-        }
-        return Object.values(groups).map(g => {
-            const m = Media.find(g.show);
-            const going = g.items.find(i => !i.waiting && !i.error);
-            const ep = going && m?.kind === "show" ? Media.episodes(m).find(e => e.id === going.key) : null;
+        const d = SourcePlugins.downloads;
+        const keys = Object.keys(d);
+        const order = [...new Set(keys.filter(k => !d[k].waiting && !d[k].error).concat(SourcePlugins.queue.map(j => j.key).filter(k => d[k] && !d[k].error)).concat(keys.filter(k => d[k].waiting && !d[k].error)).concat(keys.filter(k => d[k].error)))];
+        const shows = {};
+        return order.map(k => {
+            const v = d[k];
+            const m = shows[v.show] !== undefined ? shows[v.show] : (shows[v.show] = Media.find(v.show) ?? null);
+            const ep = m?.kind === "show" ? Media.episodes(m).find(e => e.id === k) : null;
             return {
-                show: g.show,
+                type: "own",
+                key: k,
+                show: v.show,
                 title: m?.title ?? qsTr("Video"),
-                source: m ? SourcePlugins.name(m.plugin) : "",
+                label: ep ? qsTr("S%1 E%2").arg(ep.season).arg(ep.number) + (ep.title ? " · " + ep.title : "") : (m?.kind === "movie" ? qsTr("Movie") : ""),
                 cover: m?.cover ?? "",
-                count: g.items.length,
-                current: going ? { label: ep ? qsTr("S%1 E%2").arg(ep.season).arg(ep.number) : "", progress: going.progress } : null,
-                error: g.items.find(i => i.error)?.error ?? null
+                backdrop: ep?.thumb || m?.backdrop || m?.cover || "",
+                source: m?.plugin ? (SourcePlugins.name(m.plugin) || "") : "",
+                state: v.error ? "failed" : v.waiting ? "queued" : "downloading",
+                progress: Math.max(0, v.progress ?? 0),
+                done: v.done ?? 0,
+                total: v.total ?? 0,
+                speed: v.speed ?? 0,
+                error: v.error ?? null
             };
         });
     }
 
+    // The one download shown as going (TV mode's own first, else Steam's), and everything
+    // else, up next: TV mode's queue, Steam's other games, then any that failed.
+    readonly property var all: root.own.filter(o => o.state !== "failed").concat(root.steam.map(s => Object.assign({ type: "steam" }, s)).sort((a, b) => (a.state === "downloading" ? 0 : 1) - (b.state === "downloading" ? 0 : 1))).concat(root.own.filter(o => o.state === "failed"))
+    readonly property var active: root.all.length && root.all[0].state === "downloading" ? [root.all[0]] : []
+    readonly property var waiting: root.all.slice(root.active.length)
+    readonly property bool moving: root.own.some(o => o.state === "downloading") || root.steam.some(s => s.state === "downloading")
+
     readonly property int count: root.steam.length + root.own.length
     // Something is actually moving (not paused or waiting): the PC shouldn't go to sleep.
-    readonly property bool busy: root.steam.some(s => s.state === "downloading") || root.own.some(o => o.current !== null)
+    readonly property bool busy: root.moving
 
     // A download is done ("Sintel", "Steam · Marvel Rivals is updated").
     signal finished(string text, string icon)
 
     // What finished before, newest first (for the whole PC, not per profile):
-    // [{ title, type: own|steam, kind (Steam: install|update), cover, time (ms) }]
+    // [{ title, type: own|steam, kind (Steam: install|update), cover, time (ms), and for
+    // TV mode's own: source, path (where it went), size (bytes) }]
     property var history: []
     readonly property string historyPath: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode/downloads.json"
 
@@ -92,6 +109,18 @@ Singleton {
         const was = root.steam.map(s => s.appid).join(",");
         proc.command = ["python3", "-I", root.pluginDir + "/helpers/library.py", "downloads"].concat(was ? ["--was", was] : []);
         proc.running = true;
+    }
+
+    // "4 min left" from bytes to go and the speed ("" when it can't tell).
+    function left(done: real, total: real, speed: real): string {
+        if (!(total > done) || !(speed > 0))
+            return "";
+        const s = (total - done) / speed;
+        if (s < 60)
+            return qsTr("under a minute left");
+        if (s < 3600)
+            return qsTr("%1 min left").arg(Math.ceil(s / 60));
+        return qsTr("%1 h %2 min left").arg(Math.floor(s / 3600)).arg(Math.round((s % 3600) / 60));
     }
 
     function size(b: real): string {
@@ -148,10 +177,10 @@ Singleton {
     Connections {
         target: SourcePlugins
 
-        function onDownloaded(title: string, show: string): void {
+        function onDownloaded(title: string, show: string, path: string, size: real): void {
             root.finished(qsTr("%1 is downloaded").arg(title), "download_done");
             const m = Media.find(show);
-            root.remember({ title: title, type: "own", cover: m?.cover ?? "", source: m ? SourcePlugins.name(m.plugin) : "" });
+            root.remember({ title: title, type: "own", cover: m?.cover ?? "", source: m ? SourcePlugins.name(m.plugin) : "", path: path, size: size });
         }
     }
 }

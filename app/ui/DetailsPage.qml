@@ -366,6 +366,8 @@ TvPage {
                     model: root.actions
 
                     PillButton {
+                        id: actionBtn
+
                         required property var modelData
                         required property int index
 
@@ -374,6 +376,8 @@ TvPage {
                         button: modelData.button ?? ""
                         icon: modelData.icon ?? ""
                         focused: root.index === index
+                        // The download menu grows out of it.
+                        Component.onCompleted: if (modelData.id === "download") Morph.mark("download", actionBtn)
                         onClicked: {
                             root.index = index;
                             root.run(modelData.id);

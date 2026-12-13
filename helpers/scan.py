@@ -1630,11 +1630,40 @@ def frames_cmd():
     out({k: v for k, v in got if k and v})
 
 
+def cmd_art(req):
+    """Every poster and backdrop TMDB has for a show or movie (found by its TMDB id, or
+    its title and year), for picking one: {"posters": [{"url", "thumb"}], "backdrops": [...]}."""
+    key = (req.get("key") or "").strip()
+    kind = "tv" if req.get("kind") == "show" else "movie"
+    tid = int(req.get("tmdb") or 0)
+    if not tid and req.get("title"):
+        params = {"query": req["title"], "include_adult": "false"}
+        if req.get("year"):
+            params["year" if kind == "movie" else "first_air_date_year"] = int(req["year"])
+        hits = ((tmdb(f"search/{kind}", key, **params) or {}).get("results") or [])
+        tid = hits[0]["id"] if hits else 0
+    got = (tmdb(f"{kind}/{tid}/images", key) or {}) if tid else {}
+
+    def pics(lst, big, small):
+        return [{"url": TMDB_IMG + big + i["file_path"], "thumb": TMDB_IMG + small + i["file_path"]}
+                for i in (lst or [])[:40] if i.get("file_path")]
+    out({"tmdb": tid, "posters": pics(got.get("posters"), "w780", "w342"),
+         "backdrops": pics(got.get("backdrops"), "w1280", "w500")})
+
+
+def cmd_save(req):
+    """A picked picture saved with the other artwork: {"path"} ("" when it failed)."""
+    url = req.get("url") or ""
+    ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()
+    name = "picked-" + hashlib.sha1(url.encode()).hexdigest()[:16] + (ext if ext in (".jpg", ".jpeg", ".png", ".webp") else ".jpg")
+    out({"path": download(url, name) if url.startswith(("http://", "https://")) else ""})
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "frames":
         return frames_cmd()
-    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons") else {}
+    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons", "art", "save") else {}
     if cmd == "scan":
         cmd_scan(req)
     elif cmd == "search":
@@ -1645,6 +1674,10 @@ def main():
         cmd_finalize(req)
     elif cmd == "seasons":
         cmd_seasons(req)
+    elif cmd == "art":
+        cmd_art(req)
+    elif cmd == "save":
+        cmd_save(req)
     else:
         print(__doc__)
 

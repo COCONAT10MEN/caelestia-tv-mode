@@ -24,6 +24,8 @@ TvPage {
     property bool rebuilding: false
 
     signal browseImage(var done)
+    // A show's or movie's cover / backdrop: TMDB's, the current one, or your own (ArtPage).
+    signal pickArt(string field, var item, var done)
     signal changeMatch(string kind, string query, int year, int currentId, var done)
     signal openEpisodes(string showId)
     // The item was removed from the library: everything about it closes.
@@ -103,7 +105,12 @@ TvPage {
 
     function set(fields: var): void {
         if (root.mode === "media") {
-            Media.update(root.itemId, fields);
+            // Picked by you: kept when an online source brings its details up to date.
+            const art = {};
+            for (const k of ["cover", "backdrop"])
+                if (k in fields)
+                    art[k] = !!fields[k];
+            Media.update(root.itemId, Object.keys(art).length ? Object.assign({}, fields, { artSet: Object.assign({}, root.media?.artSet ?? {}, art) }) : fields);
         } else if (root.mode === "candidate") {
             const c = Object.assign({}, root.cand);
             if ("title" in fields)
@@ -164,6 +171,11 @@ TvPage {
         root.confirm = "";
         if (r.kind === "text") {
             root.startEdit(r.id);
+        } else if (r.kind === "image" && (root.mode === "media" || root.mode === "candidate")) {
+            root.pickArt(r.id, root.shown, p => {
+                if (p)
+                    root.set({ [r.id]: p });
+            });
         } else if (r.kind === "image") {
             root.browseImage(p => {
                 if (p)
@@ -372,7 +384,19 @@ TvPage {
         topMargin: 8
         bottomMargin: 8
         spacing: 8
-        model: root.rows
+        // A count, not the rows: a change updates them in place instead of rebuilding
+        // the list, which jumped back to the top.
+        model: root.rows.length
+
+        // Rows added or gone: stay where you were.
+        Connections {
+            target: root
+
+            function onRowsChanged(): void {
+                const y = list.contentY;
+                Qt.callLater(() => list.contentY = Math.max(list.originY, Math.min(y, list.originY + list.contentHeight - list.height)));
+            }
+        }
         currentIndex: root.index
         highlight: Item {}
         highlightFollowsCurrentItem: true
@@ -385,7 +409,7 @@ TvPage {
         delegate: Item {
             id: row
 
-            required property var modelData
+            readonly property var modelData: root.rows[index] ?? ({})
             required property int index
             readonly property bool on: root.index === index && !root.editing
             readonly property bool tall: modelData.id === "description" || modelData.kind === "image"

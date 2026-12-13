@@ -142,7 +142,7 @@ TvPage {
         r.push({ kind: "choice", id: "watchLayout", label: qsTr("Layout"), value: layoutName(cfg.watchLayout), sub: layoutSub(cfg.watchLayout) });
         r.push({ kind: "choice", id: "coverStyle", label: qsTr("Covers"), value: coverName(cfg.coverStyle), sub: coverSub(cfg.coverStyle) });
         r.push({ kind: "choice", id: "seasonLayout", label: qsTr("Seasons"), value: cfg.seasonLayout === "stacked" ? qsTr("One under another") : qsTr("Tabs") });
-        toggle("seasonPosters", qsTr("Season posters"), qsTr("Each season's own poster beside its episodes, when there is one"));
+        toggle("seasonPosters", qsTr("Season posters"), qsTr("Each season's poster beside its episodes (without one, the show's, blurred, with the number)"));
         toggle("episodeNames", qsTr("Episode names"));
         r.push({ kind: "choice", id: "libraryUpdates", label: qsTr("Online changes"), sub: qsTr("New details for stored shows and movies"), value: (cfg.libraryUpdates ?? "ask") === "off" ? qsTr("Off") : qsTr("Let me review them") });
         toggle("autoplayNext", qsTr("Play the next episode automatically"));

@@ -25,10 +25,11 @@ Singleton {
     // { <id>: { items: [entry], next: { show: page, movie: page }, more, loading,
     //          error: { code, title, message } | null, stale: time } }
     property var catalogs: ({})
-    // Downloads by video id (an episode's or a movie's): { progress: 0..1 | -1, error, waiting }
+    // Downloads by video id (an episode's or a movie's): { progress: 0..1 | -1, error,
+    // waiting, show, done / total (bytes; total 0 while unknown), speed (bytes/s), startedAt }
     property var downloads: ({})
     // One finished ("Sintel", "Blender Reels S1 E2"), for the notice.
-    signal downloaded(string title, string show)
+    signal downloaded(string title, string show, string path, real size)
     property var queue: []
     // Entries being matched online right now (their ids).
     property var looking: []
@@ -381,7 +382,7 @@ Singleton {
             for (const e of Media.episodes(cur))
                 old[e.id] = e;
             const own = cur.info === "lookup";
-            const fields = own ? { options: full.options } : { options: full.options, title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
+            const fields = own ? { options: full.options } : { options: full.options, title: full.title, year: full.year, description: full.description, genres: full.genres, cover: cur.artSet?.cover ? cur.cover : full.cover || cur.cover, backdrop: cur.artSet?.backdrop ? cur.backdrop : full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
             if (cur.kind === "show") {
                 fields.seasons = (full.seasons ?? []).map(s => {
                     const was = (cur.seasons ?? []).find(x => x.number === s.number) ?? {};
@@ -496,6 +497,33 @@ Singleton {
         root.downloads = d;
     }
 
+    // One waiting download out of the queue, or the one going (stopped; the next starts).
+    function cancelOne(key: string): void {
+        if (dl.jobs.some(j => j.key === key)) {
+            dl.signal(15);
+            return;
+        }
+        root.queue = root.queue.filter(j => j.key !== key);
+        root.setDownload(key, null);
+    }
+
+    // A waiting download to the front of the queue: it's the next to go.
+    function moveToTop(key: string): void {
+        const j = root.queue.find(x => x.key === key);
+        if (j)
+            root.queue = [j].concat(root.queue.filter(x => x !== j));
+    }
+
+    // A failed one back in the queue.
+    function retry(key: string): void {
+        const d = root.downloads[key];
+        const m = d ? Media.find(d.show) : null;
+        if (!d?.error || !m)
+            return;
+        root.setDownload(key, null);
+        root.download(m, m.kind === "movie" ? null : Media.episodes(m).filter(e => e.id === key));
+    }
+
     function downloading(showId: string): bool {
         return Object.values(root.downloads).some(d => d.show === showId && !d.error);
     }
@@ -515,16 +543,15 @@ Singleton {
     function nextDownload(): void {
         if (dl.running || !root.queue.length)
             return;
-        // One show at a time, in order.
-        const show = root.queue[0].show;
-        dl.jobs = root.queue.filter(j => j.show === show);
-        root.queue = root.queue.filter(j => j.show !== show);
+        // One at a time, in order (so each waiting one can still be moved or stopped).
+        dl.jobs = [root.queue[0]];
+        root.queue = root.queue.slice(1);
         for (const j of dl.jobs)
             root.setDownload(j.key, { waiting: false });
         dl.running = true;
     }
 
-    function finished(key: string, path: string, subs: var): void {
+    function finished(key: string, path: string, subs: var, size: real): void {
         const job = dl.jobs.find(j => j.key === key);
         root.setDownload(key, null);
         const m = job ? Media.find(job.show) : null;
@@ -533,11 +560,11 @@ Singleton {
         const s = (subs ?? []).map(x => x.path);
         if (m.kind === "movie") {
             Media.update(m.id, { path: path, subs: s });
-            root.downloaded(m.title, m.id);
+            root.downloaded(m.title, m.id, path, size);
             return;
         }
         const ep = Media.episodes(m).find(e => e.id === key);
-        root.downloaded(ep ? qsTr("%1 S%2 E%3").arg(m.title).arg(ep.season).arg(ep.number) : m.title, m.id);
+        root.downloaded(ep ? qsTr("%1 S%2 E%3").arg(m.title).arg(ep.season).arg(ep.number) : m.title, m.id, path, size);
         Media.update(m.id, { seasons: m.seasons.map(se => Object.assign({}, se, { episodes: se.episodes.map(e => e.id === key ? Object.assign({}, e, { path: path, subs: s }) : e) })) });
     }
 
@@ -560,10 +587,21 @@ Singleton {
                 } catch (e) {
                     return;
                 }
-                if (m.e === "progress" && root.downloads[m.key])
-                    root.setDownload(m.key, { progress: m.progress });
-                else if (m.e === "done")
-                    root.finished(m.key, m.path, m.subs);
+                if (m.e === "progress" && root.downloads[m.key]) {
+                    // Bytes a second, smoothed over reads at least half a second apart.
+                    const was = root.downloads[m.key];
+                    const now = Date.now();
+                    const f = { progress: m.progress, done: m.done ?? 0, total: m.total ?? 0, startedAt: was.startedAt ?? now };
+                    const dt = (now - (was.t ?? now)) / 1000;
+                    if (!was.t || dt >= 0.5) {
+                        f.speed = was.t && f.done >= (was.sampled ?? 0) ? Math.round(((f.done - was.sampled) / dt) * 0.5 + (was.speed ?? 0) * 0.5) : 0;
+                        f.t = now;
+                        f.sampled = f.done;
+                    }
+                    root.setDownload(m.key, f);
+                } else if (m.e === "done") {
+                    root.finished(m.key, m.path, m.subs, m.size ?? 0);
+                }
                 else if (m.e === "error" && root.downloads[m.key])
                     root.setDownload(m.key, { error: m.error, progress: 0 });
             }
