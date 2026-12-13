@@ -89,7 +89,10 @@ installing or updating. **A** makes one next, **X** removes it, and **A** on a f
 again. Then **Completed** (the
 last 100, kept between sessions), with each one's size and where it was saved: **A**
 removes one, **X** clears the list (press twice). A note pops up in the corner when a
-download or a game update is done. While something is downloading, an icon with the
+download or a game update is done. Leaving TV mode while its own downloads are going asks
+first: keep downloading in the background (TV mode hides, the desktop works as usual, and
+it closes by itself when they're done; opening TV mode again brings it back), stay, or
+stop them and leave. Steam's downloads carry on either way. While something is downloading, an icon with the
 count sits by the clock; clicking it opens the page.
 
 **Steam's downloads** are controlled from here too: **A** pauses or resumes the game

@@ -392,7 +392,7 @@ Singleton {
                             if (!o)
                                 return e;
                             // Kept from before: the file, and online names if chosen.
-                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path || own ? o.thumb || e.thumb : e.thumb, src: o.src }, own ? { title: o.title, description: o.description || e.description } : {});
+                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path ? o.thumb : e.thumb, src: o.src }, own ? { title: o.title, description: o.description || e.description } : {});
                         })
                     });
                 });
@@ -454,8 +454,8 @@ Singleton {
                     const f = d.seasons?.[String(s.number)] ?? {};
                     return Object.assign({}, s, { name: f.name || s.name, poster: f.poster || s.poster, episodes: s.episodes.map(e => {
                                 const fe = f.episodes?.[String(e.number)] ?? {};
-                                // A downloaded one keeps its frame; the rest show the still.
-                                return Object.assign({}, e, { title: fe.title || e.title, description: fe.description || e.description, thumb: e.path ? e.thumb : fe.thumb || e.thumb });
+                                // (Names only: an episode's picture is always a frame from it.)
+                                return Object.assign({}, e, { title: fe.title || e.title, description: fe.description || e.description });
                             }) });
                 });
             Media.update(id, fields);

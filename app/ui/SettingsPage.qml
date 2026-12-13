@@ -435,7 +435,7 @@ TvPage {
             else
                 root.confirm = r.id;
         } else if (r.id === "exit") {
-            TvState.exit();
+            TvState.exit(false);
         } else if (r.folder !== undefined) {
             if (was === r.id)
                 root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).filter(f => f !== r.folder));

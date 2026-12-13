@@ -42,7 +42,7 @@ FocusScope {
 
     // Fades in over the desktop on start, out to a game while it runs, and out to the
     // desktop when leaving. With the video player the curtain (black) does the hiding.
-    readonly property bool present: !TvState.leaving && !(TvState.steppedAside && !Player.running)
+    readonly property bool present: !TvState.leaving && !TvState.background && !(TvState.steppedAside && !Player.running)
     property real presence: 0
     opacity: presence
     // (Stepped aside for a game it stays as it was, frozen behind it.)
@@ -102,7 +102,7 @@ FocusScope {
             return;
         }
         if (a === "homeHold") {
-            TvState.exit();
+            TvState.exit(false);
             return;
         }
         if (TvState.steppedAside) {
@@ -1163,6 +1163,21 @@ FocusScope {
             onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
             onOpenDownload: show => root.openPage(downloadPopup, { show: show, morphFrom: Morph.rectOf("download", pageStack) })
+        }
+    }
+
+    Component {
+        id: leavePage
+
+        LeavePage {}
+    }
+
+    Connections {
+        target: TvState
+
+        function onAskLeave(): void {
+            if (!(root.topPage?.isLeave ?? false))
+                root.openPage(leavePage, {});
         }
     }
 

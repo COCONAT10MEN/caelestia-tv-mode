@@ -119,7 +119,7 @@ TvPage {
             root.power();
             break;
         case "exit":
-            TvState.exit();
+            TvState.exit(false);
             break;
         }
     }

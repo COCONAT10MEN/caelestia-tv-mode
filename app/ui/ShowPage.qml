@@ -160,17 +160,27 @@ TvPage {
             SourcePlugins.sync(root.show.id);
         else if (root.remote)
             root.fetch();
-        // Start on the episode that is up next.
-        const up = root.live?.upNext;
-        if (up) {
-            const si = root.seasons.findIndex(s => s.number === up.season);
-            if (si >= 0) {
-                root.season = si;
-                root.episode = Math.max(0, root.seasons[si].episodes.findIndex(e => e.id === up.id));
-            }
-        }
+        root.pickStart();
         root.zone = root.live?.lastPlayed > 0 ? 0 : 2;
     }
+
+    // Start on the episode that is up next: now, or once your history has loaded (a
+    // fresh start), unless you've moved since.
+    property bool startPicked: false
+    function pickStart(): void {
+        const up = root.live?.upNext;
+        if (root.startPicked || !up)
+            return;
+        const si = root.seasons.findIndex(s => s.number === up.season);
+        if (si < 0)
+            return;
+        root.startPicked = true;
+        root.season = si;
+        root.episode = Math.max(0, root.seasons[si].episodes.findIndex(e => e.id === up.id));
+        if (root.live?.lastPlayed > 0 && root.zone === 2)
+            root.zone = 0;
+    }
+    onLiveChanged: root.pickStart()
 
     function playEpisode(e: var, fromStart: bool): void {
         if (!root.show || !e)
@@ -215,6 +225,8 @@ TvPage {
     }
 
     function nav(a: string): bool {
+        // You've moved: your place loading late no longer moves you.
+        root.startPicked = true;
         switch (a) {
         case "up":
             if (root.stacked && root.zone === 2 && root.season > 0) {
@@ -678,14 +690,22 @@ TvPage {
                 Connections {
                     target: root
 
+                    // Set from outside the row (your place, once history has loaded on a
+                    // fresh start): the row jumps there; moving along it glides instead.
                     function onEpisodeChanged(): void {
-                        if (root.season === block.si)
-                            epList.currentIndex = root.episode;
+                        if (root.season !== block.si)
+                            return;
+                        epList.currentIndex = root.episode;
+                        if (root.zone !== 2)
+                            Qt.callLater(epList.place);
                     }
 
                     function onSeasonChanged(): void {
-                        if (root.season === block.si)
-                            epList.currentIndex = root.episode;
+                        if (root.season !== block.si)
+                            return;
+                        epList.currentIndex = root.episode;
+                        if (root.zone !== 2)
+                            Qt.callLater(epList.place);
                     }
                 }
 

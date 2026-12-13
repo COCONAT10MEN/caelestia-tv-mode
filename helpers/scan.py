@@ -553,6 +553,20 @@ def trusted(names, found_names, year, found_year):
     return sim >= 0.93
 
 
+def closest(cands, names, year):
+    """[(item, its names, its year)] -> the one that's clearly this show, else the
+    closest (fit 60+ of 100), else None: fallbacks are there for when the main source has
+    nothing, and the nearest match beats an empty page."""
+    best, top = None, 0
+    for it, found_names, found_year in cands:
+        if trusted(names, found_names, year, found_year):
+            return it
+        r = rate(names, year, found_names, found_year)
+        if r > top:
+            best, top = it, r
+    return best if top >= 60 else None
+
+
 def fits(have, count):
     """Our episodes fit a fallback's season (else its numbering is different and its
     names would land on the wrong episodes)."""
@@ -564,6 +578,7 @@ ANI_FIELDS = ("id idMal format episodes title { romaji english } synonyms coverI
 
 
 def anilist_search(names, year):
+    cands = []
     for q in names:
         if not q:
             continue
@@ -573,9 +588,11 @@ def anilist_search(names, year):
             if m.get("format") not in ("TV", "TV_SHORT", "ONA"):
                 continue
             t = m.get("title") or {}
-            if trusted(names, [t.get("english"), t.get("romaji")] + (m.get("synonyms") or []), year, (m.get("startDate") or {}).get("year") or 0):
+            c = (m, [t.get("english"), t.get("romaji")] + (m.get("synonyms") or []), (m.get("startDate") or {}).get("year") or 0)
+            if trusted(names, c[1], year, c[2]):
                 return m
-    return None
+            cands.append(c)
+    return closest(cands, names, year)
 
 
 def anilist_chain(names, year, start=None):
@@ -649,14 +666,17 @@ def jikan_thumbs(mal):
 
 
 def tvmaze_show(names, year):
+    cands = []
     for q in names:
         if not q:
             continue
         for hit in get_json(TVMAZE + "search/shows?" + urllib.parse.urlencode({"q": q})) or []:
             s = hit.get("show") or {}
-            if trusted(names, [s.get("name")], year, int((s.get("premiered") or "0")[:4] or 0)):
+            c = (s, [s.get("name")], int((s.get("premiered") or "0")[:4] or 0))
+            if trusted(names, c[1], year, c[2]):
                 return s
-    return None
+            cands.append(c)
+    return closest(cands, names, year)
 
 
 def tvmaze_seasons(show, names, have):

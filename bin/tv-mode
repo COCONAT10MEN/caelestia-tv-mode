@@ -78,9 +78,16 @@ open() {
         setsid -f "$(qs_bin)" -n -p "$ENTRY" >"$RUNTIME/tv.log" 2>&1 </dev/null
 }
 
+hidden() {
+    [ "$("$(qs_bin)" ipc -p "$ENTRY" call tv hidden 2>/dev/null)" = "true" ]
+}
+
 close() {
     if running; then
-        "$(qs_bin)" ipc -p "$ENTRY" call tv exit >/dev/null 2>&1
+        # Downloads going: TV mode asks on screen, or keeps finishing them hidden.
+        case "$("$(qs_bin)" ipc -p "$ENTRY" call tv exit 2>/dev/null)" in
+            asking|background) return 0 ;;
+        esac
         # Give the fade-out a moment, then make sure it is gone.
         for _ in 1 2 3 4 5 6 7 8 9 10; do
             running || return 0
@@ -97,7 +104,7 @@ close() {
 
 case "${1:-}" in
     open) open "${2:-}" ;;
-    toggle) if running; then close; else open "${2:-}"; fi ;;
+    toggle) if running && ! hidden; then close; else open "${2:-}"; fi ;;
     close) close ;;
     running) running ;;
     *)

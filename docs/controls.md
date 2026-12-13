@@ -51,8 +51,8 @@ Watch, **X** opens Filter (New on your library) from anywhere on the tab; both b
 show theirs.
 
 In the player: **A** pauses or plays (or skips the intro / plays the next episode while
-that button is showing), **R3** (the right stick) skips the intro from anywhere while
-**Skip intro** shows, **left/right** jump 10 s, and any other button brings up the
+that button is showing), **R3** (the right stick) skips the intro from anywhere (to where it
+ends while **Skip intro** shows, or by your own length), **left/right** jump 10 s, and any other button brings up the
 controls. **X** opens Subtitles, **Y** opens Episodes (Audio for a movie), **≡** opens
 Settings, **LB/RB** go to the previous/next episode and **LT/RT** jump a minute. In a list, **A** picks and **B**
 closes it. **View** (⧉ / Select) hides or shows the controls. **B** hides them too, or leaves the

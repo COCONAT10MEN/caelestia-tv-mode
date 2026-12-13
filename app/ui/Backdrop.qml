@@ -130,14 +130,12 @@ Item {
         BackdropImage {
             id: imgA
 
-            horizontalAlignment: root.soft ? Image.AlignHCenter : Image.AlignRight
             onReady: if (root.front === 1 || opacity === 0) root.show(imgA)
         }
 
         BackdropImage {
             id: imgB
 
-            horizontalAlignment: root.soft ? Image.AlignHCenter : Image.AlignRight
             onReady: if (root.front === 0 || opacity === 0) root.show(imgB)
         }
     }
@@ -150,17 +148,23 @@ Item {
         color: Qt.alpha(root.tint, 0.5)
     }
 
+    // Fills the screen, zoomed only as much as that needs, from the picture's middle (Steam's
+    // wide game art too, so it shows the same scene as its landscape card).
     component BackdropImage: Image {
         signal ready
 
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
-        horizontalAlignment: Image.AlignRight
+        horizontalAlignment: Image.AlignHCenter
+        verticalAlignment: Image.AlignVCenter
         asynchronous: true
         cache: true
         smooth: true
         opacity: 0
+        // Decoded to cover the screen (both sides: a wide picture decoded only 1920 across
+        // came out too short and was blown up, blurry).
         sourceSize.width: Math.round(1920 * root.pixelScale)
+        sourceSize.height: Math.round(1080 * root.pixelScale)
         onStatusChanged: {
             if (status === Image.Ready && source.toString() === root.toUrl(root.source))
                 ready();

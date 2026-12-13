@@ -529,7 +529,8 @@ def cmd_lookup():
     else:
         scan.match_show(c, key) if key else scan.match_show_free(c, "")
     found = c.get("tmdb") or (c.get("src") or {}).get("details") in ("anilist", "tvmaze", "jikan")
-    if not found or c.get("confidence") == "unsure":
+    # The closest match beats nothing (it can be changed in Edit → Change match).
+    if not found:
         out({"ok": False, "error": {"code": "not_found", "title": "No match for “%s” online." % title,
                                     "message": "It keeps the details from where it came from."}})
         return
@@ -544,9 +545,7 @@ def cmd_lookup():
             "name": s.get("name") or "",
             "poster": scan.download(s.get("posterUrl"), f"{stem}-s{s['number']}-poster.jpg") if s.get("posterUrl") else "",
             "episodes": {str(e["number"]): {"title": e["title"] if (e.get("src") or {}).get("title") not in (None, "files") else "",
-                                            "description": e.get("description") or "",
-                                            # Online stills, for episodes not downloaded (a downloaded one gets a frame).
-                                            "thumb": scan.TMDB_IMG + "w300" + e["stillPath"] if e.get("stillPath") else e.get("thumbUrl") or ""}
+                                            "description": e.get("description") or ""}
                          for e in s["episodes"]}}
     out({"ok": True, "data": res})
 

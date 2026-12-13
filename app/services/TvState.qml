@@ -24,6 +24,10 @@ Singleton {
     // A tab's search is open over it, nothing typed yet (the tab's top row makes way).
     property bool searching: false
     property bool leaving: false
+    // Hidden while TV mode's own downloads finish (the desktop works as usual); it
+    // closes itself when they're done, or comes back when TV mode is opened again.
+    property bool background: false
+    readonly property bool downloading: Downloads.own.some(o => o.state !== "failed")
     // A game or app TV mode launched is running: the TV UI is hidden until it exits.
     property bool steppedAside: false
     // TV mode's window is up (false while a game or plain mpv has the screen): endless
@@ -78,6 +82,8 @@ Singleton {
     }
 
     signal exitRequested
+    // Leaving with downloads going: ask first (ui/LeavePage.qml).
+    signal askLeave
 
     function pushPage(page: var): void {
         root.pages = root.pages.concat([page]);
@@ -94,12 +100,34 @@ Singleton {
         root.tab = (i + root.tabs.length) % root.tabs.length;
     }
 
-    function exit(): void {
-        if (!root.leaving) {
-            root.leaving = true;
-            root.exitRequested();
+    // "asking" (downloads going: the choice is on screen), "background" (hidden, still
+    // downloading: left that way) or "leaving". force: stop the downloads and go.
+    function exit(force: bool): string {
+        if (root.leaving)
+            return "leaving";
+        if (!force && root.background)
+            return "background";
+        if (!force && root.downloading) {
+            root.askLeave();
+            return "asking";
         }
+        if (root.downloading)
+            SourcePlugins.cancel("");
+        root.leaving = true;
+        root.exitRequested();
+        return "leaving";
     }
+
+    function toBackground(): void {
+        if (Player.running)
+            Player.send("quit");
+        if (Music.playing)
+            Music.pause();
+        root.background = true;
+    }
+
+    // All done while hidden: closes for good.
+    onDownloadingChanged: if (!root.downloading && root.background) root.exit(true)
 
     // The user's real name, for "Welcome back, <name>".
     Process {

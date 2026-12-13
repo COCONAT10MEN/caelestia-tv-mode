@@ -33,6 +33,14 @@ ShellRoot {
             Quickshell.execDetached(["python3", "-I", shell.screenHelper, "claim", shell.target.name]);
     }
 
+    // A desktop notification (not in the test harness: TV_DRY_RUN).
+    function notify(title: string, body: string): void {
+        if (!Quickshell.env("TV_DRY_RUN"))
+            Quickshell.execDetached(["notify-send", "-a", "TV mode", "-i", "folder-download", title].concat(body ? [body] : []));
+        else
+            console.warn("[tv] notify (dry run): " + title);
+    }
+
     function quit(): void {
         Stats.flush();
         Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
@@ -49,8 +57,12 @@ ShellRoot {
             TvState.readMode();
             shell.claimScreen();
         } else if (sawTarget && TvConfig.data.exitOnDisconnect) {
-            // The TV was turned off or unplugged: back to the desktop.
-            shell.quit();
+            // The TV was turned off or unplugged: back to the desktop (downloads carry on
+            // hidden; there's no screen to ask on).
+            if (TvState.downloading)
+                TvState.toBackground();
+            else
+                shell.quit();
         }
     }
 
@@ -69,6 +81,29 @@ ShellRoot {
 
         function onExitRequested(): void {
             quitTimer.start();
+        }
+
+        // In the background the desktop gets its screen and sound back; opening TV mode
+        // again takes them again.
+        function onBackgroundChanged(): void {
+            if (TvState.background) {
+                Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
+                Quickshell.execDetached(["python3", "-I", shell.screenHelper, "release"]);
+                shell.notify(qsTr("TV mode is downloading in the background"), qsTr("It closes by itself when the downloads are done. Open TV mode to see them."));
+            } else {
+                shell.claimScreen();
+                Launcher.sendAudio();
+            }
+        }
+    }
+
+    // Done while hidden: said on the desktop, since TV mode's own note can't be seen.
+    Connections {
+        target: Downloads
+
+        function onFinished(text: string, icon: string): void {
+            if (TvState.background)
+                shell.notify(text, "");
         }
     }
 
@@ -93,10 +128,17 @@ ShellRoot {
                 shell.wanted = screen;
             TvState.steppedAside = false;
             TvState.leaving = false;
+            TvState.background = false;
         }
 
-        function exit(): void {
-            TvState.exit();
+        // "asking", "background" or "leaving" (bin/tv-mode waits unless it's leaving).
+        function exit(): string {
+            return TvState.exit(false);
+        }
+
+        // Hidden, finishing its downloads.
+        function hidden(): bool {
+            return TvState.background;
         }
 
         // Send a navigation action, as the controller would: up down left right accept
@@ -124,7 +166,7 @@ ShellRoot {
         // A game or Steam window TV mode opened goes on top of it (TV mode drops below
         // windows meanwhile, still on screen and frozen: onScreen is false, so nothing
         // animates or redraws). Plain mpv (the fallback player) still hides it.
-        visible: shell.target !== null && !(TvState.steppedAside && Player.external)
+        visible: shell.target !== null && !(TvState.steppedAside && Player.external) && !(TvState.background && TvState.presence === 0)
         readonly property bool live: visible && !TvState.steppedAside
         onLiveChanged: TvState.onScreen = live
         Component.onCompleted: TvState.onScreen = live

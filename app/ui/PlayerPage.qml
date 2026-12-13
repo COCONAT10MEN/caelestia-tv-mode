@@ -68,6 +68,9 @@ TvPage {
         return PlayerPrefs.all();
     }
     readonly property real introSkip: Number(prefs.introSkip ?? 0)
+    // Intro skip, per show: "off", "auto" (Skip intro where the source or the video's
+    // chapters say the intro is) or "custom" (a Skip button for your own length).
+    readonly property string introMode: prefs.introMode ?? (introSkip > 0 ? "custom" : "auto")
     readonly property real subScale: Number(prefs.subScale ?? allPrefs.subScale ?? 1)
     readonly property real subDelay: Number(prefs.subDelay ?? 0)
     readonly property real audioDelay: Number(prefs.audioDelay ?? 0)
@@ -381,8 +384,8 @@ TvPage {
         }
         return -1;
     }
-    // Only with this show's intro skip on (Settings in the player): Off means no Skip intro.
-    readonly property bool showSkip: introSkip > 0 && introEnd > 0 && loaded
+    // Only with this show's intro skip synced with the source (Settings in the player).
+    readonly property bool showSkip: introMode === "auto" && introEnd > 0 && loaded
     readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
     // The floating button over the picture: Skip intro or Up next.
     readonly property string floater: showSkip ? "skip" : showUpNext ? "upnext" : ""
@@ -408,13 +411,12 @@ TvPage {
             side.push({ id: "episodes", icon: "video_library", caption: qsTr("Episodes"), enabled: true });
         if (root.chapters.length > 1)
             side.push({ id: "chapters", icon: "bookmarks", caption: qsTr("Chapters"), enabled: true });
-        side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
         side.push({ id: "audio", icon: "graphic_eq", caption: root.currentAudio ? root.trackName(root.currentAudio) : qsTr("Audio"), enabled: root.audioTracks.length > 1 });
         if (root.streamQualities.length)
             side.push({ id: "res", icon: "high_quality", caption: root.resLabel || qsTr("Auto"), enabled: true });
         side.push({ id: "volume", icon: root.muted || root.volume === 0 ? "volume_off" : "volume_up", caption: root.muted ? qsTr("Muted") : root.volume + "%", enabled: true });
         side.push({ id: "speed", icon: "speed", caption: root.speed === 1 ? qsTr("Speed") : String(root.speed) + "×", enabled: root.loaded });
-        side.push({ id: "hide", icon: "visibility_off", caption: qsTr("Hide"), hint: "view", key: "H", enabled: true });
+        side.push({ id: "subs", icon: "subtitles", caption: root.currentSub ? root.trackName(root.currentSub) : qsTr("Subtitles off"), enabled: true });
         side.push({ id: "settings", icon: "tune", caption: qsTr("Settings"), enabled: true });
         const half = Math.ceil(side.length / 2);
         const out = side.slice(0, half).map(c => Object.assign({ group: "left" }, c));
@@ -423,7 +425,7 @@ TvPage {
         out.push({ id: "back10", group: "center", icon: "replay_10", enabled: root.loaded });
         out.push({ id: "play", group: "center", icon: root.paused ? "play_arrow" : "pause", big: true, enabled: root.loaded, hint: "accept" });
         out.push({ id: "fwd10", group: "center", icon: "forward_10", enabled: root.loaded });
-        if (root.introSkip > 0)
+        if (root.introMode === "custom" && root.introSkip > 0)
             out.push({ id: "skipN", group: "center", icon: "fast_forward", label: qsTr("Skip %1").arg(Music.time(root.introSkip)), enabled: root.loaded, after: true });
         if (root.series)
             out.push({ id: "next", group: "center", icon: "skip_next", label: root.nextItem ? root.epLabel(root.nextItem) : "", enabled: root.nextItem !== null, after: true, hint: "nextTab" });
@@ -541,7 +543,7 @@ TvPage {
             ];
         case "settings":
             return [
-                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introSkip > 0 ? root.fmtDur(root.introSkip) : qsTr("Off"), detail: qsTr("Off: no skip buttons. On: a Skip button that jumps this far ahead, plus Skip intro where the video says its intro is"), adjust: true },
+                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introMode === "off" ? qsTr("Off") : root.introMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.introSkip)), detail: root.introMode === "off" ? qsTr("No skip buttons") : root.introMode === "auto" ? qsTr("Skip intro shows where the source or the video marks the intro") : qsTr("A Skip button in the bar jumps this far. Right / left changes it, or measure it below"), adjust: true },
                 { key: "measure", label: root.measureFrom >= 0 ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
             ].concat(root.streamQualities.length ? [{ key: "res", label: qsTr("Resolution"), value: root.resLabel || qsTr("Auto"), detail: qsTr("What the source offers"), adjust: true }] : []).concat([
                 { key: "subScale", label: qsTr("Subtitle size"), value: Math.round(root.subScale * 100) + "%", adjust: true },
@@ -585,8 +587,16 @@ TvPage {
             break;
         }
         case "intro": {
-            const v = Math.max(0, Math.min(600, root.introSkip + d * 5));
-            PlayerPrefs.setShow(root.showId, { introSkip: v });
+            // Off <-> Synced <-> your own length, in 5 s steps.
+            const m = root.introMode;
+            if (m === "custom") {
+                const v = Math.min(600, root.introSkip + d * 5);
+                PlayerPrefs.setShow(root.showId, v > 0 ? { introSkip: v } : { introMode: "auto" });
+            } else if (d > 0) {
+                PlayerPrefs.setShow(root.showId, m === "off" ? { introMode: "auto" } : { introMode: "custom", introSkip: Math.max(5, root.introSkip) });
+            } else if (m === "auto") {
+                PlayerPrefs.setShow(root.showId, { introMode: "off" });
+            }
             break;
         }
         case "subScale": {
@@ -718,7 +728,7 @@ TvPage {
                 } else {
                     const len = Math.max(5, Math.round(root.pos - root.measureFrom));
                     root.measureFrom = -1;
-                    PlayerPrefs.setShow(root.showId, { introSkip: len });
+                    PlayerPrefs.setShow(root.showId, { introMode: "custom", introSkip: len });
                     root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
                 }
             } else {
@@ -839,7 +849,7 @@ TvPage {
         if (root.measureFrom >= 0 && a === "accept") {
             const len = Math.max(5, Math.round(root.pos - root.measureFrom));
             root.measureFrom = -1;
-            PlayerPrefs.setShow(root.showId, { introSkip: len });
+            PlayerPrefs.setShow(root.showId, { introMode: "custom", introSkip: len });
             root.osd(qsTr("Intro skip set to %1").arg(root.fmtDur(len)));
             return true;
         }
@@ -850,9 +860,12 @@ TvPage {
         }
         switch (a) {
         case "search":
-            // R3: Skip intro in one press, wherever the focus is.
+            // R3 / S: skip the intro in one press, wherever the focus is: the Skip intro
+            // pop-up when it's up, or your own length.
             if (root.floater === "skip")
                 root.press("skip");
+            else if (root.introMode === "custom" && root.introSkip > 0)
+                root.press("skipN");
             return true;
         case "x":
             root.openMenu("subs");
