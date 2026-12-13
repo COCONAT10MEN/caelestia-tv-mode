@@ -416,34 +416,53 @@ def lax_hls():
     return _LAX
 
 
+def laxes():
+    """The HLS options first, then none: ffmpeg refuses options a plain video file can't take
+    ("Option not found"), and a link without an extension may be either."""
+    return [lax_hls(), []] if lax_hls() else [[]]
+
+
+def refused(err):
+    return "Option not found" in (err or "")
+
+
 def remux(url, dest, headers, report):
     """HLS / DASH and the like: ffmpeg copies the streams into one file."""
     hdr = ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())] if headers else []
     total = 0.0
     if shutil.which("ffprobe"):
-        try:
-            r = subprocess.run(["ffprobe", "-v", "error"] + hdr + lax_hls() + ["-show_entries", "format=duration", "-of", "csv=p=0", url],
-                               capture_output=True, text=True, timeout=40)
-            total = float(r.stdout.strip() or 0)
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
-    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"] + hdr + lax_hls() +
-                            ["-i", url, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mp4", dest],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    size = 0
-    for line in proc.stdout:
-        try:
-            if line.startswith("total_size="):
-                size = int(line.split("=")[1])
-            elif line.startswith("out_time_us=") and total:
-                # The whole size isn't known ahead: guessed from how far in it is.
-                f = min(1.0, int(line.split("=")[1]) / 1e6 / total)
-                report(f, size, int(size / f) if f > 0.02 else 0)
-        except ValueError:
-            pass
-    proc.wait()
-    if proc.returncode != 0:
-        raise OSError((proc.stderr.read().strip().splitlines() or ["ffmpeg failed"])[-1])
+        for lax in laxes():
+            try:
+                r = subprocess.run(["ffprobe", "-v", "error"] + hdr + lax + ["-show_entries", "format=duration", "-of", "csv=p=0", url],
+                                   capture_output=True, text=True, timeout=40)
+                if refused(r.stderr):
+                    continue
+                total = float(r.stdout.strip().splitlines()[0] if r.stdout.strip() else 0)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                pass
+            break
+    for lax in laxes():
+        proc = subprocess.Popen(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"] + hdr + lax +
+                                ["-i", url, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mp4", dest],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        size = 0
+        for line in proc.stdout:
+            try:
+                if line.startswith("total_size="):
+                    size = int(line.split("=")[1])
+                elif line.startswith("out_time_us=") and total:
+                    # The whole size isn't known ahead: guessed from how far in it is.
+                    f = min(1.0, int(line.split("=")[1]) / 1e6 / total)
+                    report(f, size, int(size / f) if f > 0.02 else 0)
+            except ValueError:
+                pass
+        proc.wait()
+        if proc.returncode == 0:
+            return
+        err = proc.stderr.read().strip()
+        if not refused(err):
+            break
+    raise OSError((err.splitlines() or ["ffmpeg failed"])[-1])
 
 
 def probe(url, headers):
@@ -452,8 +471,11 @@ def probe(url, headers):
         url = urllib.parse.unquote(url[7:])
     hdr = ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())] if headers and not url.startswith("/") else []
     try:
-        r = subprocess.run(["ffprobe", "-v", "error"] + hdr + lax_hls() + ["-show_entries", "format=duration,size,bit_rate,format_name:program_tags=variant_bitrate", "-of", "json", url],
-                           capture_output=True, text=True, timeout=40)
+        for lax in laxes():
+            r = subprocess.run(["ffprobe", "-v", "error"] + hdr + lax + ["-show_entries", "format=duration,size,bit_rate,format_name:program_tags=variant_bitrate", "-of", "json", url],
+                               capture_output=True, text=True, timeout=40)
+            if not refused(r.stderr):
+                break
         j = json.loads(r.stdout or "{}")
         f = j.get("format") or {}
         length = float(f.get("duration") or 0)

@@ -206,34 +206,14 @@ TvPage {
         // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
         root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
         if (!root.item.source && root.item.plugin) {
-            // From an online source: it says where to play it from, now.
-            const it = root.item;
-            SourcePlugins.stream(it.plugin, it.remoteKind, it.remote, (s, err) => {
-                if (root.leaving || root.item !== it)
-                    return;
-                if (!s) {
-                    root.error = err.title;
-                    root.errorDetail = err.message;
-                    root.buffering = false;
-                    return;
-                }
-                for (const k of Object.keys(s.headers))
-                    root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
-                root.streamSubs = s.subtitles;
-                root.streamIntro = s.intro ?? null;
-                root.streamOutro = s.outro ?? null;
-                root.streamUrl = s.url;
-                root.streamQualities = s.qualities ?? [];
-                const q = root.streamQualities.find(x => x.label === root.resLabel);
-                root.mpv.command(["loadfile", String(q ? q.url : s.url)]);
-            }, it.id);
+            root.streamFrom(root.item, root.item.plugin);
         } else {
             root.mpv.command(["loadfile", String(root.item.source)]);
             // Downloaded from an online source: it still says where the intro and credits are.
             const it = root.item;
             if (it.timesFrom && it.remote)
                 SourcePlugins.stream(it.timesFrom, it.remoteKind, it.remote, s => {
-                    if (!s || root.leaving || root.item !== it)
+                    if (!s || !root || root.leaving || root.item !== it)
                         return;
                     root.streamIntro = s.intro ?? null;
                     root.streamOutro = s.outro ?? null;
@@ -241,6 +221,30 @@ TvPage {
         }
         Player.started(root.item.id);
         root.poke();
+    }
+
+    // The source says where to play it from, now (also when a download's file is gone).
+    property string fellBack: ""
+    function streamFrom(it: var, plugin: string): void {
+        SourcePlugins.stream(plugin, it.remoteKind, it.remote, (s, err) => {
+            if (!root || root.leaving || root.item !== it)
+                return;
+            if (!s) {
+                root.error = err.title;
+                root.errorDetail = err.message;
+                root.buffering = false;
+                return;
+            }
+            for (const k of Object.keys(s.headers))
+                root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
+            root.streamSubs = s.subtitles;
+            root.streamIntro = s.intro ?? null;
+            root.streamOutro = s.outro ?? null;
+            root.streamUrl = s.url;
+            root.streamQualities = s.qualities ?? [];
+            const q = root.streamQualities.find(x => x.label === root.resLabel);
+            root.mpv.command(["loadfile", String(q ? q.url : s.url)]);
+        }, it.id);
     }
 
     function report(): void {
@@ -461,7 +465,7 @@ TvPage {
     readonly property bool showOutro: outroMode !== "off" && outroEnd > 0 && loaded
     readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
     // The floating button over the picture: Skip intro (left), Skip credits or Up next (right).
-    readonly property string floater: showSkip ? "skip" : showOutro ? "outro" : showUpNext ? "upnext" : ""
+    readonly property string floater: showSkip ? "skip" : showOutro && nextItem ? "upnext" : showOutro ? "outro" : showUpNext ? "upnext" : ""
 
     // ------------------------------------------------------------------ controls
 
@@ -571,7 +575,7 @@ TvPage {
         case "outro":
             // Credits to the end: on to the next one (or the end).
             if (root.outroEnd > 0) {
-                if (root.outroEnd >= root.duration - 3 && root.nextItem)
+                if (root.nextItem)
                     root.press("next");
                 else
                     root.mpv.command(["seek", String(Math.min(root.outroEnd, root.duration - 1)), "absolute+exact"]);
@@ -975,9 +979,9 @@ TvPage {
         }
         switch (a) {
         case "search":
-            // R3 / S: skip the intro in one press, wherever the focus is: the Skip intro
-            // pop-up when it's up, or your own length.
-            if (root.floater === "skip" || root.floater === "outro")
+            // R3 / S: the pop-up (Skip intro, Skip credits, Up next) in one press, wherever
+            // the focus is; or your own intro length.
+            if (root.floater !== "")
                 root.press(root.floater);
             else if (root.introMode === "custom" && root.introSkip > 0)
                 root.press("skipN");
@@ -1098,7 +1102,7 @@ TvPage {
             root.nav("view");
             return true;
         case Qt.Key_S:
-            root.press(root.floater === "skip" || root.floater === "outro" ? root.floater : "skipN");
+            root.press(root.floater !== "" ? root.floater : "skipN");
             root.poke();
             return true;
         case Qt.Key_M:
@@ -1189,6 +1193,13 @@ TvPage {
 
         function onEndFile(reason: string): void {
             if (reason === "error") {
+                // A download whose file was moved or deleted: stream it from its source.
+                const it = root.item;
+                if (it?.timesFrom && it.remote && root.fellBack !== it.id) {
+                    root.fellBack = it.id;
+                    root.streamFrom(it, it.timesFrom);
+                    return;
+                }
                 root.error = qsTr("This can't be played right now.");
                 root.buffering = false;
                 root.loaded = false;
@@ -2060,7 +2071,7 @@ TvPage {
 
         FocusRing {
             anchors.fill: parent
-            radius: height / 2
+            radius: floatBtn.radius
             gap: 2
             shown: floatBtn.on
         }
@@ -2083,7 +2094,7 @@ TvPage {
 
             TText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: floatBtn.kind === "outro" ? (root.outroEnd >= root.duration - 3 && root.nextItem ? qsTr("Skip credits · next episode") : qsTr("Skip credits")) : qsTr("Skip intro")
+                text: floatBtn.kind === "outro" ? qsTr("Skip credits") : qsTr("Skip intro")
                 color: "#0b0d16"
                 font.pixelSize: 21
                 font.weight: 600
@@ -2162,9 +2173,11 @@ TvPage {
                 Row {
                     spacing: 8
 
+                    // Its own shortcut, like Skip intro's: R3 / RS, or S.
                     ButtonGlyph {
                         anchors.verticalCenter: parent.verticalCenter
-                        button: "accept"
+                        button: "search"
+                        keyText: "S"
                         size: 24
                     }
 

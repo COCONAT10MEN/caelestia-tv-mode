@@ -75,10 +75,12 @@ moves to the next choice, and the episodes are asked for again with it. Each tit
 its own choice, and it's used for playing and downloading too.
 
 **Skip intro / Skip credits:** when the plugin says where an episode's opening or closing
-credits are, the player offers **Skip intro** (left) or **Skip credits** (right) there, and
+credits are, the player offers **Skip intro** (left) or, in the credits, the **Up next** card
+with the next episode (**Skip credits** on the last one) on the right, and
 lights up the matching button in its bar, like it does for videos with chapters. Each has
 its own row in the player's Settings, per show: **Intro skip** and **Credits skip**, on
-**Synced** by default. **Off** shows no skip button, and **Your own** uses times you set
+**Synced** by default. The pop-ups have their own button: R3 on a controller, S on a
+keyboard. **Off** shows no skip button, and **Your own** uses times you set
 with left/right or measure (**Measure the intro** / **Measure the credits**: press A when
 it starts, then again when it ends). Your own credits are kept as time before the end, so
 they fit every episode of the show.
@@ -261,8 +263,8 @@ A stream:
 
 A stream may also say where the opening is, in seconds, so the player offers **Skip
 intro**: `"intro": { "start": 62, "end": 151 }`, and where the closing credits are, for
-**Skip credits**: `"outro": { "start": 1302, "end": 1380 }` (credits that run to the end
-skip on to the next episode). Times taken on a different cut of the episode (a site like
+**Skip credits**: `"outro": { "start": 1302, "end": 1380 }` (with a next episode,
+its Up next card shows there and plays it). Times taken on a different cut of the episode (a site like
 AniSkip measures its own copy) can say that copy's length, `"length": 1440`: the player
 moves the credits so they sit as far from the end of the video it's playing. Downloaded
 episodes ask for the stream too, only for these times, and a show remembers the last times
