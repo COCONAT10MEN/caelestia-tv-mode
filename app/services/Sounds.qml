@@ -24,7 +24,9 @@ Singleton {
     // level), and never boosted: the effects play through the same output, so past 100%
     // they're turned down by just as much (the output's volume is cubic: 200% is 8x).
     readonly property real level: 0.35 * root.unboost
-    readonly property bool volumeKnown: Volume.vol.volume !== undefined
+    // Known for the output the effects come out of: the one TV mode moved its sound to
+    // (Launcher.sink; "" = the PC's default, left as it is).
+    readonly property bool volumeKnown: Volume.vol.volume !== undefined && (TvConfig.data.audioOutput === "default" || Launcher.sinkKnown && (Launcher.sink === "" || Volume.vol.name === Launcher.sink))
     readonly property real unboost: Volume.level > 100 ? Math.pow(100 / Volume.level, 3) : 1
     // Asked for before the output's volume was read (the boot chime): played once it is.
     property var held: []
@@ -204,16 +206,18 @@ Singleton {
             root.sound(n);
     }
 
-    // Never more than half a second late: played at the base level if it can't be read.
+    // Not known in 3 s (the window helper never said where the sound went): those are
+    // dropped rather than played at whatever the output is boosted to, and later ones play
+    // at the level that was read.
     Timer {
         id: heldTimer
 
         property bool fired: false
 
-        interval: 500
+        interval: 3000
         onTriggered: {
             fired = true;
-            root.playHeld();
+            root.held = [];
         }
     }
 

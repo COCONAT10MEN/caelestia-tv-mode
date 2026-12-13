@@ -196,6 +196,8 @@ Singleton {
     // environment: Steam (or any launcher) started from here keeps running after TV
     // mode, and everything it starts later would inherit it.
     property string sink: ""
+    // windows.py has said where the sound goes (sink may still be "": no such output).
+    property bool sinkKnown: false
     readonly property string token: String(Date.now())
 
     // What a launch gets: none of TV mode's own settings (scaling, Qt, the plugin), and
@@ -301,6 +303,7 @@ Singleton {
                 switch (m.e) {
                 case "sink":
                     root.sink = m.name ?? "";
+                    root.sinkKnown = true;
                     break;
                 case "ready":
                     root.send({ cmd: "output", name: TvState.screenName });

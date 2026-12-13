@@ -98,6 +98,24 @@ Singleton {
     }
 
     onModeChanged: root.set("")
+
+    // Read again once the TV is known and TV mode's sound has moved to it (at start it can
+    // only see the PC's default output, at its own volume).
+    Connections {
+        target: TvState
+
+        function onScreenModelChanged(): void {
+            root.set("");
+        }
+    }
+
+    Connections {
+        target: Launcher
+
+        function onSinkChanged(): void {
+            root.set("");
+        }
+    }
     Component.onCompleted: root.set("")
 
     Process {
