@@ -44,11 +44,11 @@ A plugin can also give its tab **rows** of its own ("Trending", "New episodes" .
 laid out like Home: **up/down** moves between rows, **left/right** along one. Its whole
 list is the last row, *Everything*. Set a filter and the tab goes back to the plain list.
 
-**Downloading:** on a show, **Download** asks for the whole show, a season, or the
-episodes you pick. In the episode list, **Y** (or **Ctrl+A**) ticks them all, so you can
-tick everything and untick the ones you already have. When the plugin offers more than
-one resolution, it then asks which one, with your last pick marked; movies go straight to
-that question.
+**Downloading:** on a show, **Download** opens one screen with everything on it: the
+resolution (your last pick marked), what to get (the whole show, from the episode you're
+up to, or a season), and every episode with its size. Tick what you want; **Y** ticks
+everything in view, **Ctrl+A** everything. The bottom says how many episodes, how big the
+batch is and how much room your disk has. On a movie it's just the resolution and its size.
 
 **Its settings:** a plugin can have settings of its own (an order, a quality, a server).
 They're under it in Settings → Source plugins; **left/right** changes one, and its tab
@@ -86,7 +86,7 @@ changes them). Once an episode is downloaded,
 it plays from the file, even offline. Downloading adds the show to your library first,
 since that's where the files belong.
 
-**Remove from library** (on the show, or in Edit) takes it out of your library. It's
+**Remove from library** (in Edit) takes it out of your library. It's
 still in the plugin's tab, and downloaded files stay on disk.
 
 **Where the details come from.** When you add a show or movie, TV mode looks it up on
@@ -413,12 +413,124 @@ python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py call my
 ```
 
 To update a plugin you've added, add its folder again: the new files replace the old
-ones, and anything your program saved in its folder stays. Put it in a git repository
-with `source.json` at the root and people can add it by its link and update it from
-Settings; the helper does the same:
+ones, and anything your program saved in its folder stays. To share it, put it on GitHub
+(next section).
+
+### Putting it on GitHub
+
+A plugin on GitHub can be added by pasting its link in Settings → Source plugins → **Add a
+plugin from a link**, and gets an **Update** row there. For that the repository has to
+look like this:
+
+```
+my-plugin/                 the repository's root
+  source.json              required, at the root (not in a subfolder)
+  source.py                the program source.json runs
+  icon.svg                 or icon.png, square, 64 px or bigger (optional)
+  README.md
+  LICENSE
+  .gitignore
+  screenshots/             optional, for the README
+    tab.png
+```
+
+What TV mode does with the link, and what that means for the repository:
+
+- **It copies the default branch** (`main`), as it is right now: no releases, tags or
+  zips needed. Whatever is on `main` is what people get, so keep work in progress on
+  another branch.
+- **It copies the whole repository** into the plugin's folder (all but `.git`). Keep it
+  small: screenshots are fine, videos and test data are better left out or linked.
+- **One plugin per repository**, with `source.json` at the root. A repository holding
+  several plugins in subfolders can't be added by link.
+- **Make the repository public.** TV mode doesn't sign in to GitHub, so a private one
+  only works for someone whose git is already signed in.
+- **Never change `id`.** Update refuses a link whose `id` changed ("The link now has a
+  different plugin").
+- **Raise `version` with every change you push.** Update compares it: "updated: 1.2 → 1.3" when it
+  went up, "is up to date" when it didn't, even if the files changed.
+- **No secrets in the repository.** A login or API key the user types goes in
+  `TV_SOURCE_CACHE` (`~/.cache/caelestia-tv-mode/sources/<id>/own/`, kept through updates); say in the README where to put it. Files your
+  program writes into its own folder stay too, but `TV_SOURCE_CACHE` is the place.
+- **Dependencies:** TV mode installs nothing for you. The Python standard library always
+  works; anything else (a pip package, `yt-dlp` ...) goes in the README's Requirements,
+  and the plugin should fail with a clear `failed` error that names what's missing.
+
+**.gitignore:**
+
+```
+__pycache__/
+*.pyc
+```
+
+**LICENSE:** any license you like. MIT is the simplest if you want people to share and
+change it.
+
+**README.md:** copy this and fill it in:
+
+````markdown
+# My Plugin
+
+A source plugin for [Caelestia TV Mode](https://github.com/COCONAT10MEN/caelestia-tv-mode)
+that brings My Service into Watch.
+
+✅ Tested with TV mode 3.2.0
+
+![My Plugin's tab in Watch](screenshots/tab.png)
+
+## Install
+
+1. Open TV mode → Settings → **Source plugins** → **Add a plugin from a link**.
+2. Paste `https://github.com/you/my-plugin` and confirm.
+3. Its tab appears in Watch.
+
+Or from a terminal:
 
 ```bash
-python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py install https://github.com/you/my-plugin.git
+python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py install https://github.com/you/my-plugin
+```
+
+## Update
+
+Settings → **Source plugins** → My Plugin → **Update**.
+
+## Remove
+
+Settings → **Source plugins**, pick My Plugin and press **A** twice. Shows and movies you
+added from it stay in your library, and downloads stay on disk.
+
+## Requirements
+
+- TV mode 3.2.0 or newer
+- Python 3 (nothing else)
+
+## What it can do
+
+- Movies and TV shows, search, rows on its tab
+- Filters: Order, Genre
+- Settings: Quality (1080p / 720p)
+- Per-show option: Language (Subbed / Dubbed)
+- Skip intro and Skip credits, downloads in 1080p and 720p
+
+## Logging in (only if it needs one)
+
+Put your token in `~/.cache/caelestia-tv-mode/sources/my-plugin/own/token.txt`, then
+open the tab again.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+````
+
+Before you share the link, check it works from a clean start: remove the plugin in
+Settings, add it again from the link, open its tab, play something and press Update.
+The same from a terminal:
+
+```bash
+python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py install https://github.com/you/my-plugin
+```
+
+```bash
 python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py update my-plugin
 ```
 
