@@ -90,7 +90,8 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
   TMDB has for it, or use your own picture.
 - **Downloads, like Steam's.** Your menu → Downloads: what's downloading now with its
   size, speed and time left, what's up next (move one up or remove it), the games Steam is
-  installing or updating, and what finished, with where it went. A note pops up when one
+  installing or updating (pause, resume, reorder or remove them too), one at a time, and
+  what finished, with where it went. A note pops up when one
   is done.
 - **Sound effects and vibration.** Caelestia's own clicks as you move, pick and go back,
   plus a few more in the same style: a start-up chime with the logo, one for picking a

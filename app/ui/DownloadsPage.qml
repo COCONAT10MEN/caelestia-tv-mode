@@ -10,7 +10,9 @@ import qs.components
 // before, with where it went. All of it by controller:
 //   downloading: X stops it (press twice)
 //   up next:     A makes it next, X removes it (a failed one: A tries again)
-//   Steam:       A opens Steam's Downloads (TV mode can't pause Steam's)
+//   Steam:       A pauses / resumes it or makes it next, X removes it (press twice while
+//                it downloads). Not linked yet: A restarts Steam once to link it (press
+//                twice). Control off in Settings: A opens Steam's own Downloads.
 //   completed:   A removes it from the list, X clears the list (press twice)
 TvPage {
     id: root
@@ -19,7 +21,7 @@ TvPage {
     readonly property bool isDownloads: true
     property real shown: 0
     property int index: 0
-    // A row whose X needs a second press ("stop:<key>", "clear").
+    // A press that needs a second one ("stop:<key>", "clear", "remove:<appid>", "restart").
     property string confirm: ""
 
     // Section headers and rows, in one list: [{ kind: head|empty|item, section, it }]
@@ -78,8 +80,13 @@ TvPage {
         const h = [];
         if (root.current?.section === "done")
             h.push({ button: "accept", label: qsTr("Remove") }, { button: "x", label: root.confirm === "clear" ? qsTr("Press again to clear") : qsTr("Clear list") });
-        else if (it?.type === "steam")
+        else if (it?.type === "steam" && !TvConfig.data.steamControl)
             h.push({ button: "accept", label: qsTr("Open in Steam") });
+        else if (it?.type === "steam" && !Downloads.steamLinked)
+            h.push({ button: "accept", label: root.confirm === "restart" ? qsTr("Press again to restart Steam") : qsTr("Restart Steam to control it") });
+        else if (it?.type === "steam")
+            h.push({ button: "accept", label: it.state === "downloading" ? qsTr("Pause") : it.state === "paused" ? qsTr("Resume") : qsTr("Download next") },
+                   { button: "x", label: root.confirm === "remove:" + it.appid ? qsTr("Press again to remove") : qsTr("Remove") });
         else if (it?.state === "downloading")
             h.push({ button: "x", label: root.confirm === "stop:" + it.key ? qsTr("Press again to stop") : qsTr("Stop") });
         else if (it?.state === "queued")
@@ -145,7 +152,7 @@ TvPage {
         else
             parts.push(qsTr("Starting…"));
         if (it.state === "paused")
-            return parts.concat([qsTr("Paused in Steam")]).join(" · ");
+            return parts.concat([qsTr("Paused")]).join(" · ");
         if (it.speed > 0)
             parts.push(qsTr("%1/s").arg(Downloads.size(it.speed)));
         const left = Downloads.left(it.done, it.total, it.speed);
@@ -171,11 +178,49 @@ TvPage {
         if (root.current.section === "done")
             Downloads.forget(it.at);
         else if (it.type === "steam")
-            Launcher.openSteam({ id: "steam:" + it.appid, appid: it.appid }, "downloads");
+            root.steamAct(it);
         else if (it.state === "queued")
             SourcePlugins.moveToTop(it.key);
         else if (it.state === "failed")
             SourcePlugins.retry(it.key);
+    }
+
+    // A on a Steam game: pause / resume / make it next, through Steam itself.
+    function steamAct(it: var): void {
+        if (!TvConfig.data.steamControl) {
+            Launcher.openSteam({ id: "steam:" + it.appid, appid: it.appid }, "downloads");
+        } else if (!Downloads.steamLinked) {
+            if (root.confirm !== "restart") {
+                root.confirm = "restart";
+                return;
+            }
+            root.confirm = "";
+            Downloads.steamCtl(["enable"], () => Downloads.steamCtl(["restart"], null));
+        } else if (it.state === "downloading") {
+            Downloads.steamPause = "you";
+            Downloads.steamCtl(["pause"], j => root.steamDone(j, it));
+        } else {
+            if (Downloads.steamPause === "you")
+                Downloads.steamPause = "";
+            // "first" also lets Steam go: while TV mode's own download runs, hold it again,
+            // so it's next rather than at the same time.
+            Downloads.steamCtl(["first", String(it.appid)], j => {
+                root.steamDone(j, it);
+                if (Downloads.steamPause === "tv")
+                    Downloads.steamCtl(["pause"], null);
+                else
+                    Downloads.balance();
+            });
+        }
+    }
+
+    // Steam's answer: read the queue again, or open Steam's own page if Steam has
+    // changed how its downloads work.
+    function steamDone(j: var, it: var): void {
+        if (j.ok)
+            Downloads.refresh();
+        else if (j.error && j.error !== "notConnected")
+            Launcher.openSteam({ id: "steam:" + it.appid, appid: it.appid }, "downloads");
     }
 
     function remove(): void {
@@ -187,6 +232,17 @@ TvPage {
             } else {
                 root.confirm = "clear";
             }
+            return;
+        }
+        if (it?.type === "steam") {
+            if (!TvConfig.data.steamControl || !Downloads.steamLinked)
+                return;
+            if (it.state === "downloading" && root.confirm !== "remove:" + it.appid) {
+                root.confirm = "remove:" + it.appid;
+                return;
+            }
+            root.confirm = "";
+            Downloads.steamCtl(["remove", String(it.appid)], j => root.steamDone(j, it));
             return;
         }
         if (it?.type !== "own")
@@ -281,6 +337,8 @@ TvPage {
                     const parts = [];
                     if (root.speed > 0)
                         parts.push(qsTr("Downloading at %1/s").arg(Downloads.size(root.speed)));
+                    else if (Downloads.active[0]?.state === "paused")
+                        parts.push(qsTr("Paused"));
                     else if (Downloads.active.length)
                         parts.push(qsTr("Downloading"));
                     else
@@ -518,7 +576,7 @@ TvPage {
 
                             TText {
                                 visible: row.hero
-                                text: qsTr("DOWNLOADING NOW")
+                                text: row.it?.state === "paused" ? qsTr("PAUSED") : qsTr("DOWNLOADING NOW")
                                 font.pixelSize: 15
                                 font.weight: 700
                                 font.letterSpacing: 1.6

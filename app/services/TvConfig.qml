@@ -96,6 +96,9 @@ Singleton {
             property bool sounds: true
             // The controller buzzes as you move, pick and hold Home (services/Sounds.qml).
             property bool rumble: true
+            // Steam's downloads can be paused, reordered and removed from TV mode
+            // (helpers/steam_ctl.py: a flag file in Steam's folder, read when Steam starts).
+            property bool steamControl: true
             // Also start when a controller turns on, and the controller's logo button
             // (Xbox / PS) opens TV mode (main.qml watches while TV mode is closed).
             property bool padStart: false

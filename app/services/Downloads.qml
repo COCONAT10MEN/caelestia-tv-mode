@@ -50,12 +50,95 @@ Singleton {
         });
     }
 
-    // The one download shown as going (TV mode's own first, else Steam's), and everything
-    // else, up next: TV mode's queue, Steam's other games, then any that failed.
-    readonly property var all: root.own.filter(o => o.state !== "failed").concat(root.steam.map(s => Object.assign({ type: "steam" }, s)).sort((a, b) => (a.state === "downloading" ? 0 : 1) - (b.state === "downloading" ? 0 : 1))).concat(root.own.filter(o => o.state === "failed"))
-    readonly property var active: root.all.length && root.all[0].state === "downloading" ? [root.all[0]] : []
+    // Steam's queue, controlled through Steam itself (helpers/steam_ctl.py). Linked once
+    // Steam has started with control turned on.
+    property bool steamLinked: false
+    // Steam is paused: "tv" while TV mode's own download goes first (one at a time),
+    // "you" when paused from the Downloads page; "" when it's free to go.
+    property string steamPause: ""
+    readonly property bool ownMoving: root.own.some(o => o.state === "downloading")
+
+    // shortcut: Steam's manifests don't say when its downloads are suspended, so a pause
+    // is shown from steamPause; a pause made in Steam itself shows once Steam marks it.
+    readonly property var steamRows: root.steam.map(s => Object.assign({ type: "steam" }, s, s.state === "downloading" && root.steamPause ? { state: root.steamPause === "tv" ? "queued" : "paused", speed: 0 } : {})).sort((a, b) => root.rank(a) - root.rank(b))
+
+    function rank(s: var): int {
+        return s.state === "downloading" ? 0 : s.state === "paused" ? 1 : 2;
+    }
+
+    // The one download shown as going (TV mode's own first, else Steam's, paused or not),
+    // and everything else, up next: TV mode's queue, Steam's other games, then any that
+    // failed.
+    readonly property var all: root.own.filter(o => o.state !== "failed").concat(root.steamRows).concat(root.own.filter(o => o.state === "failed"))
+    readonly property var active: root.all.length && (root.all[0].state === "downloading" || root.all[0].type === "steam" && root.all[0].state === "paused" && root.steamPause === "you") ? [root.all[0]] : []
     readonly property var waiting: root.all.slice(root.active.length)
-    readonly property bool moving: root.own.some(o => o.state === "downloading") || root.steam.some(s => s.state === "downloading")
+    readonly property bool moving: root.all.some(o => o.state === "downloading")
+
+    // Runs helpers/steam_ctl.py ARGS; done({ok, error} or status).
+    function steamCtl(args: var, done: var): void {
+        if (!root.pluginDir)
+            return;
+        const p = ctl.createObject(root, { command: ["python3", "-I", root.pluginDir + "/helpers/steam_ctl.py"].concat(args) });
+        p.finished.connect(j => {
+            if (j?.error === "notConnected")
+                root.steamLinked = false;
+            if (done)
+                done(j ?? {});
+        });
+        p.running = true;
+    }
+
+    // One at a time: Steam waits while TV mode's own download runs, and goes on after.
+    function balance(): void {
+        if (!TvConfig.data.steamControl)
+            return;
+        if (root.ownMoving && root.steamPause === "" && root.steam.some(s => s.state === "downloading")) {
+            root.steamPause = "tv";
+            root.steamCtl(["pause"], j => {
+                if (!j.ok && root.steamPause === "tv")
+                    root.steamPause = "";
+            });
+        } else if (!root.ownMoving && root.steamPause === "tv") {
+            root.steamPause = "";
+            root.steamCtl(["resume"], null);
+        }
+    }
+
+    onOwnMovingChanged: root.balance()
+
+    Connections {
+        target: TvConfig.data
+
+        function onSteamControlChanged(): void {
+            root.steamCtl([TvConfig.data.steamControl ? "enable" : "disable"], null);
+        }
+    }
+
+    Component.onCompleted: {
+        if (TvConfig.data.steamControl)
+            root.steamCtl(["enable"], null);
+    }
+
+    Component {
+        id: ctl
+
+        Process {
+            id: p
+
+            signal finished(var j)
+
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    let j = null;
+                    try {
+                        j = JSON.parse(text.trim().split("\n").pop());
+                    } catch (e) {}
+                    p.finished(j);
+                    p.destroy();
+                }
+            }
+        }
+    }
 
     readonly property int count: root.steam.length + root.own.length
     // Something is actually moving (not paused or waiting): the PC shouldn't go to sleep.
@@ -109,6 +192,8 @@ Singleton {
         const was = root.steam.map(s => s.appid).join(",");
         proc.command = ["python3", "-I", root.pluginDir + "/helpers/library.py", "downloads"].concat(was ? ["--was", was] : []);
         proc.running = true;
+        if (TvConfig.data.steamControl && (root.watching || root.steamPause))
+            root.steamCtl(["status"], j => root.steamLinked = !!j.connected);
     }
 
     // "4 min left" from bytes to go and the speed ("" when it can't tell).
@@ -159,9 +244,10 @@ Singleton {
                         speed = Math.round(((s.done - before.done) / ((now - before.t) / 1000)) * 0.6 + (before.speed ?? 0) * 0.4);
                     last[s.appid] = { done: s.done, t: now, speed: speed };
                     const g = Library.games.find(x => x.appid === s.appid);
-                    return Object.assign({}, s, { speed: speed, cover: g?.cover ?? "" });
+                    return Object.assign({}, s, { speed: speed, cover: g?.cover ?? "", backdrop: g?.hero || "" });
                 });
                 root.last = last;
+                root.balance();
             }
         }
     }

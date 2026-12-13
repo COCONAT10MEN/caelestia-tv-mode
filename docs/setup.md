@@ -86,11 +86,21 @@ Steam's. On top, what's downloading now: its picture fills the card, with its si
 far and in all, speed and time left (**X** stops it, press twice). Under it, **Up next**:
 the rest of the queue in the order it'll go (one at a time), plus the games Steam is
 installing or updating. **A** makes one next, **X** removes it, and **A** on a failed one tries
-again; **A** on a Steam game opens Steam's own Downloads page. Then **Completed** (the
+again. Then **Completed** (the
 last 100, kept between sessions), with each one's size and where it was saved: **A**
 removes one, **X** clears the list (press twice). A note pops up in the corner when a
 download or a game update is done. While something is downloading, an icon with the
 count sits by the clock; clicking it opens the page.
+
+**Steam's downloads** are controlled from here too: **A** pauses or resumes the game
+downloading, or makes a waiting one next; **X** takes it out of Steam's queue (press twice
+while it downloads). Only one thing downloads at a time: while an episode or movie
+downloads, Steam waits in Up next and carries on after. To do this, TV mode drops an empty
+`.cef-enable-remote-debugging` file in Steam's folder, the same switch Decky Loader uses,
+and Steam reads it when it starts: the first time, **A** on a Steam game offers to restart
+Steam (press twice). While Steam runs, that lets programs on this PC (never other
+computers) talk to Steam. Don't want that? Turn off **Settings → Games → Control Steam's
+downloads**: the file goes away, and **A** on a Steam game opens Steam's own Downloads page.
 
 To download, press **Download** on a show or movie from a plugin: the menu opens right
 out of the button, for the whole show, a season, or the episodes you tick.

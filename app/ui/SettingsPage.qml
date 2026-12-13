@@ -123,6 +123,7 @@ TvPage {
         r.push({ kind: "choice", id: "gamesLayout", label: qsTr("Layout"), value: layoutName(cfg.gamesLayout), sub: layoutSub(cfg.gamesLayout) });
         r.push({ kind: "choice", id: "gamesCovers", label: qsTr("Covers"), value: coverName(cfg.gamesCovers), sub: coverSub(cfg.gamesCovers) });
         toggle("steam", qsTr("Steam"));
+        toggle("steamControl", qsTr("Control Steam's downloads"), qsTr("Pause, reorder and remove them in Downloads. Lets programs on this PC talk to Steam while it runs; takes effect when Steam restarts"));
         toggle("atlauncher", qsTr("ATLauncher"), qsTr("Minecraft instances"));
         toggle("fetchArtwork", qsTr("Download missing artwork"), qsTr("Covers Steam hasn't cached yet"));
         for (const f of root.cfg.libraryFolders)
