@@ -350,7 +350,8 @@ TvPage {
                 font.pixelSize: 22
                 lineHeight: 1.45
                 wrapMode: Text.Wrap
-                maximumLineCount: 6
+                // Gives up lines when the buttons take a second line.
+                maximumLineCount: Math.max(2, 6 - Math.ceil(Math.max(0, actionFlow.height - 22 * 2.9 - 1) / 32))
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.86)
             }
 
@@ -359,7 +360,11 @@ TvPage {
                 height: 14
             }
 
-            Row {
+            // One line; a second when they don't all fit (the column starts past the cover).
+            Flow {
+                id: actionFlow
+
+                width: 1920 - 96 - (96 + 300 + 64)
                 spacing: 16
 
                 Repeater {

@@ -253,16 +253,15 @@ Item {
             }
             return true;
         }
-        // LT / RT: along the whole top row (All, TV shows ... a plugin's tab, Search, New),
-        // from anywhere on the tab. A kind is picked as it's reached; A uses the rest.
+        // LT / RT: through the tabs (All, TV shows ... a plugin's tab), from anywhere on
+        // the tab. Search and New have their own buttons.
         if (a === "prevPage" || a === "nextPage") {
-            const t = root.topRow;
-            const i = Math.max(0, t.indexOf(root.index < 0 ? root.topFocus : root.filter));
+            const t = root.tabs.map(f => f.id);
+            const i = Math.max(0, t.indexOf(root.filter));
             root.inTop = true;
             root.index = -1;
             root.topFocus = t[(i + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
-            if (root.tabs.some(f => f.id === root.topFocus))
-                root.filter = root.topFocus;
+            root.filter = root.topFocus;
             return true;
         }
         if (a === "x") {
@@ -487,15 +486,29 @@ Item {
             }
         }
 
+        SubTabGlyph {
+            button: "nextPage"
+        }
     }
 
-    // Right side of the top row: things to check, and New.
+    // Right side of the top row: things to check, and New. When it doesn't fit beside the
+    // tabs, it goes down a line, and what's under it makes room.
+    readonly property bool wrapped: tabRow.x + tabRow.width + 24 + actions.width > 1920 - 96
+    property real wrapDrop: root.wrapped ? 66 : 0
+
+    Behavior on wrapDrop {
+        Anim {
+            type: Anim.DefaultSpatial
+        }
+    }
+
     Row {
         id: actions
 
-        // At the covers' right edge, or after the tabs when there are many sources.
-        x: Math.min(1920 - 96 - width, Math.max(root.coversX + root.coversW - width, tabRow.x + tabRow.width + 24))
-        y: root.home ? 116 : 166
+        // At the covers' right edge, or after the tabs when there are many sources; on the
+        // next line, right-aligned, when there's no room beside them.
+        x: root.wrapped ? Math.min(1920 - 96, root.coversX + root.coversW) - width : Math.max(root.coversX + root.coversW - width, tabRow.x + tabRow.width + 24)
+        y: (root.home ? 116 : 166) + root.wrapDrop
 
         // A search open over the tab: its bar takes this row's place.
         opacity: TvState.searching ? 0 : 1
@@ -509,11 +522,6 @@ Item {
         }
         spacing: 12
         layoutDirection: Qt.RightToLeft
-
-        // RT at the row's far end (this row runs right to left).
-        SubTabGlyph {
-            button: "nextPage"
-        }
 
         // New, or on a source's tab: Filter (tonal, with how many are set).
         Rectangle {
@@ -730,7 +738,7 @@ Item {
 
         visible: !root.rowsMode
         x: root.coversX - pad
-        y: root.home ? 1080 - Math.max(96, TvState.bottomInset) - rowHeight - topMargin : 244
+        y: root.home ? 1080 - Math.max(96, TvState.bottomInset) - rowHeight - topMargin : 244 + root.wrapDrop
         width: root.home ? 1920 - x : root.coversW + 2 * pad + 28
         height: root.home ? rowHeight + topMargin : 1080 - y - Math.max(96, TvState.bottomInset)
         cards: root.cards

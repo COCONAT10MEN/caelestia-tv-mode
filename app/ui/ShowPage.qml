@@ -378,12 +378,17 @@ TvPage {
             font.pixelSize: 22
             lineHeight: 1.45
             wrapMode: Text.Wrap
-            maximumLineCount: 3
+            // Gives up lines when the buttons take a second line, so the seasons stay put.
+            maximumLineCount: Math.max(1, 3 - Math.ceil(Math.max(0, actionFlow.height - actionFlow.topPadding - 21 * 2.9 - 1) / 32))
             elide: Text.ElideRight
             color: Qt.alpha(Colours.palette.m3onSurface, 0.86)
         }
 
-        Row {
+        // One line; a second when they don't all fit.
+        Flow {
+            id: actionFlow
+
+            width: 1920 - 2 * 96
             spacing: 14
             topPadding: 6
 

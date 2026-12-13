@@ -15,8 +15,8 @@ TvPage {
     property real shown: 0
     property real endW: 480
     property real endH: 300
-    // The height it would take with everything in view: it opens upwards when that
-    // doesn't fit below the button and there's more room above.
+    // The height it would take with everything in view: Fit picks the way it opens from
+    // that (below, its usual place; above when only there all of it fits, or more of it).
     property real wantH: endH
     default property alias content: body.data
 
@@ -24,16 +24,12 @@ TvPage {
     readonly property Item btn: root.morphFrom && root.mark ? (Morph.marks[root.mark] ?? null) : null
     readonly property color face: root.btn?.fill ?? Qt.alpha(Colours.palette.m3onSurface, 0.14)
     readonly property color ink: root.btn?.primary ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-    // Centred on the button, kept on screen.
-    readonly property real endX: Math.max(48, Math.min(1920 - 48 - root.endW, root.src.x + root.src.width / 2 - root.endW / 2))
     readonly property real curve: shape.curve
-    readonly property real below: 1080 - 40 - (root.src.y + root.src.height + shape.curve)
-    readonly property real above: root.src.y - shape.curve - 40
     // (Decided as it opens: it never flips while open.)
     property bool up: false
-    // The room it has, and its panel's top.
-    readonly property real room: root.up ? root.above : root.below
-    readonly property real panelTop: root.up ? root.src.y - shape.curve - root.endH : root.src.y + root.src.height + shape.curve
+    // The most height its panel has, and where the panel is once open.
+    readonly property real room: Fit.room(root.up, root.src, shape.curve)
+    readonly property point end: Fit.at(root.up, root.src, root.endW, root.endH, shape.curve)
 
     scrim: "none"
     backLabel: ""
@@ -42,7 +38,7 @@ TvPage {
     hints: []
 
     Component.onCompleted: {
-        root.up = root.wantH > root.below && root.above > root.below;
+        root.up = Fit.up(root.src, root.wantH, shape.curve);
         if (root.btn)
             root.btn.bare = true;
         root.shown = 1;
@@ -91,7 +87,7 @@ TvPage {
         btn: shape.btn
         up: root.up
         t: root.shown
-        endX: root.endX
+        endX: root.end.x
         endW: root.endW
         endH: root.endH
         curve: shape.curve
@@ -105,7 +101,7 @@ TvPage {
         fill: root.face
         up: root.up
         t: root.shown
-        endX: root.endX
+        endX: root.end.x
         endW: root.endW
         endH: root.endH
 
@@ -143,8 +139,8 @@ TvPage {
         Item {
             id: body
 
-            x: root.endX - clipper.x
-            y: root.panelTop - clipper.y
+            x: root.end.x - clipper.x
+            y: root.end.y - clipper.y
             width: root.endW
             height: root.endH
             opacity: Math.max(0, Math.min(1, (root.shown - 0.55) / 0.45))

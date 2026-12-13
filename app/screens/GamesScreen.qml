@@ -89,6 +89,8 @@ Item {
     onRowsChanged: if (rowIndex >= rows.length) rowIndex = Math.max(0, rows.length - 1)
 
     readonly property string sourceText: root.source === "" ? qsTr("Source") : Library.sourceLabel(root.source)
+    // The first ones are tabs (LT / RT go through them); the rest are buttons.
+    readonly property int tabCount: 3
     readonly property var chips: [
         { id: "all", type: "chip", label: qsTr("All") + "  " + Library.games.length, selected: root.filter === "all" },
         { id: "installed", type: "chip", icon: "download_done", label: qsTr("Installed"), selected: root.filter === "installed" },
@@ -123,14 +125,12 @@ Item {
     }
 
     function nav(a: string): bool {
-        // LT / RT: along the whole row of chips (All, Installed, Favorites, Source, Search
-        // ...), from anywhere on the tab. A kind is picked as it's reached; A uses the rest.
+        // LT / RT: through the tabs (All, Installed, Favorites), from anywhere on the tab.
+        // Source and Search come after them, with their own buttons.
         if (a === "prevPage" || a === "nextPage") {
-            const n = root.chips.length;
-            const from = root.rowIndex < 0 ? root.chipIndex : root.chips.findIndex(c => c.id === root.filter);
-            const i = (Math.max(0, from) + (a === "nextPage" ? 1 : -1) + n) % n;
-            if (["all", "installed", "favorites"].includes(root.chips[i].id))
-                root.headerAction(root.chips[i].id);
+            const n = root.tabCount;
+            const i = (Math.max(0, root.chips.findIndex(c => c.id === root.filter)) + (a === "nextPage" ? 1 : -1) + n) % n;
+            root.headerAction(root.chips[i].id);
             root.rowIndex = -1;
             root.chipIndex = i;
             return true;
@@ -247,12 +247,17 @@ Item {
         }
 
         Repeater {
-            model: root.chips
+            model: root.chips.slice(0, root.tabCount)
             delegate: chipDelegate
         }
 
         SubTabGlyph {
             button: "nextPage"
+        }
+
+        Repeater {
+            model: root.chips.slice(root.tabCount)
+            delegate: chipDelegate
         }
 
         Component {

@@ -283,16 +283,15 @@ Item {
             Music.shuffleAll(Music.tracks);
             return true;
         }
-        // LT / RT: along the whole top row (Songs ... Artists, Search, Shuffle all, Now
-        // playing), from anywhere on the tab. A kind is picked as it's reached; A uses the rest.
+        // LT / RT: through the tabs (Songs ... Artists), from anywhere on the tab. Search,
+        // Shuffle all and Now playing have their own buttons.
         if (a === "prevPage" || a === "nextPage") {
-            const t = root.topRow;
-            const i = Math.max(0, t.indexOf(root.index < 0 ? root.topFocus : root.filter));
+            const t = root.filters.map(f => f.id);
+            const i = Math.max(0, t.indexOf(root.filter));
             root.inTop = true;
             root.index = -1;
             root.topFocus = t[(i + (a === "nextPage" ? 1 : -1) + t.length) % t.length];
-            if (root.filters.some(f => f.id === root.topFocus))
-                root.filter = root.topFocus;
+            root.filter = root.topFocus;
             return true;
         }
         if (a === "details") {
@@ -451,6 +450,11 @@ Item {
             }
         }
 
+        // RT right after the tabs: Search, Shuffle all and Now playing have their own buttons.
+        SubTabGlyph {
+            button: "nextPage"
+        }
+
         Repeater {
             model: [
                 { id: "search", icon: "search", label: qsTr("Search"), shown: Music.tracks.length > 0 },
@@ -531,10 +535,6 @@ Item {
                     }
                 }
             }
-        }
-
-        SubTabGlyph {
-            button: "nextPage"
         }
     }
 
