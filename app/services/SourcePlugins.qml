@@ -677,7 +677,8 @@ Singleton {
     Timer {
         interval: 20000
         repeat: true
-        running: Media.loaded && root.looking.length === 0
+        // (Not under a game or a video.)
+        running: Media.loaded && root.looking.length === 0 && TvState.onScreen && !Player.running
         onTriggered: {
             const m = Media.items.find(x => x.source === "plugin" && x.info !== "lookup" && !x.infoChosen && Date.now() - (x.lookupTried ?? 0) > 86400000);
             if (m)

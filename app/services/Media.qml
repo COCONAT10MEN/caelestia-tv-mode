@@ -584,11 +584,11 @@ Singleton {
     }
 
     // (Checks every 8 s: a one-shot timer bound to the list didn't start again once the
-    // list changed.)
+    // list changed. Not under a game or a video: ffmpeg would compete with them.)
     Timer {
         interval: 8000
         repeat: true
-        running: root.loaded
+        running: root.loaded && TvState.onScreen && !Player.running
         onTriggered: {
             if (framer.running || !root.onlineStills.length)
                 return;
