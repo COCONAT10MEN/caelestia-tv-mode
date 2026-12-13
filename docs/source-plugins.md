@@ -56,8 +56,13 @@ loads again with the new choice.
 
 **On a show:**
 - **Play** works straight away; nothing needs to be added or downloaded first.
-- **Add to library** puts the show with your others.
-- **Download** asks what you want: the whole show, a season, or the episodes you tick.
+- **Add to library** puts the show with your others, and gets it the same details a
+  folder you add does: it's matched on TMDB (or AniList, Jikan and TVmaze without a key
+  or when TMDB misses), for the real episode names, descriptions, season banners and
+  episode pictures. A downloaded episode's picture is a frame from the episode itself.
+  Shows added before are matched in the background too. Rather keep the site's own
+  details? **Edit** → details from the source, and it stays that way.
+- **Download** grows out of its button: the whole show, a season, or the episodes you tick.
 - On an episode, **Y** downloads it, and **≡** downloads its whole season.
 - Each episode says **STREAM**, **DOWNLOADED**, or how far its download has got.
 - **Stop downloads** stops whatever is waiting or going for that show.

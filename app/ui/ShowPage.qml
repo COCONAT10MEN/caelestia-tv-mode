@@ -690,10 +690,17 @@ TvPage {
                 }
 
                 function place(): void {
-                    if (currentIndex <= 0)
+                    if (currentIndex <= 0) {
                         contentX = originX - leftMargin; // (positionViewAtBeginning() ignores the margin)
-                    else
+                    } else if (root.posterCol) {
+                        // Whole episodes from the poster's edge, the focused one last: a
+                        // part-hidden one next to the poster would leave a gap.
+                        const per = root.thumbW + 28;
+                        const fit = Math.max(1, Math.floor((width - leftMargin - 96 + 28) / per));
+                        contentX = originX - leftMargin + Math.max(0, currentIndex - fit + 1) * per;
+                    } else {
                         positionViewAtIndex(currentIndex, ListView.Contain);
+                    }
                 }
 
                 Component.onCompleted: {

@@ -544,7 +544,10 @@ def cmd_lookup():
             "name": s.get("name") or "",
             "poster": scan.download(s.get("posterUrl"), f"{stem}-s{s['number']}-poster.jpg") if s.get("posterUrl") else "",
             "episodes": {str(e["number"]): {"title": e["title"] if (e.get("src") or {}).get("title") not in (None, "files") else "",
-                                            "description": e.get("description") or ""} for e in s["episodes"]}}
+                                            "description": e.get("description") or "",
+                                            # Online stills, for episodes not downloaded (a downloaded one gets a frame).
+                                            "thumb": scan.TMDB_IMG + "w300" + e["stillPath"] if e.get("stillPath") else e.get("thumbUrl") or ""}
+                         for e in s["episodes"]}}
     out({"ok": True, "data": res})
 
 

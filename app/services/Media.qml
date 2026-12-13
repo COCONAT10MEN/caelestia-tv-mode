@@ -578,15 +578,20 @@ Singleton {
         for (const m of root.items)
             for (const s of m.seasons ?? [])
                 for (const e of s.episodes ?? [])
-                    if (e.path && e.thumb && !Sources.isFrame(e.thumb) && (e.src?.thumb ?? "") !== "you" && !e.noFrame)
+                    if (e.path && !(e.thumb && Sources.isFrame(e.thumb)) && (e.src?.thumb ?? "") !== "you" && !e.noFrame)
                         out.push({ key: m.id + "|" + e.id, path: e.path });
         return out;
     }
 
+    // (Checks every 8 s: a one-shot timer bound to the list didn't start again once the
+    // list changed.)
     Timer {
         interval: 8000
-        running: root.loaded && root.onlineStills.length > 0 && !framer.running
+        repeat: true
+        running: root.loaded
         onTriggered: {
+            if (framer.running || !root.onlineStills.length)
+                return;
             framer.jobs = root.onlineStills.slice(0, 40);
             framer.running = true;
         }

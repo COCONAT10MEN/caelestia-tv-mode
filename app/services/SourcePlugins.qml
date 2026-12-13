@@ -392,7 +392,7 @@ Singleton {
                             if (!o)
                                 return e;
                             // Kept from before: the file, and online names if chosen.
-                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path ? o.thumb : e.thumb }, own ? { title: o.title, description: o.description || e.description } : {});
+                            return Object.assign({}, e, { path: o.path, subs: o.subs, thumb: o.path || own ? o.thumb || e.thumb : e.thumb, src: o.src }, own ? { title: o.title, description: o.description || e.description } : {});
                         })
                     });
                 });
@@ -410,6 +410,9 @@ Singleton {
                 fields.seasons.sort((a, b) => a.number - b.number);
             }
             Media.update(id, fields);
+            // New episodes on a looked-up show get their names and pictures too.
+            if (own && Media.episodes({ seasons: fields.seasons ?? [] }).some(e => !old[e.id]))
+                root.setInfo(id, "lookup", true);
         });
     }
 
@@ -423,7 +426,7 @@ Singleton {
         if (!quiet)
             root.lastError = "";
         if (mode === "source") {
-            Media.update(id, { info: "source", tmdb: 0 });
+            Media.update(id, { info: "source", tmdb: 0, infoChosen: !quiet });
             root.sync(id);
             return;
         }
@@ -436,19 +439,23 @@ Singleton {
             if (!cur)
                 return;
             if (!j?.ok) {
-                if (quiet)
+                if (quiet) {
+                    // Tried again a day later (offline, or nothing matched yet).
+                    Media.update(id, { lookupTried: Date.now() });
                     return;
+                }
                 root.lastError = j?.error ? (j.error.title + (j.error.message ? " " + j.error.message : "")) : qsTr("Nothing came back. Try again.");
                 return;
             }
             const d = j.data;
-            const fields = { info: "lookup", title: d.title || cur.title, year: d.year || cur.year, description: d.description || cur.description, genres: d.genres?.length ? d.genres : cur.genres, cover: d.cover || cur.cover, backdrop: d.backdrop || cur.backdrop, tmdb: d.tmdb || 0 };
+            const fields = { info: "lookup", infoChosen: !quiet, title: d.title || cur.title, year: d.year || cur.year, description: d.description || cur.description, genres: d.genres?.length ? d.genres : cur.genres, cover: d.cover || cur.cover, backdrop: d.backdrop || cur.backdrop, tmdb: d.tmdb || 0 };
             if (cur.kind === "show")
                 fields.seasons = cur.seasons.map(s => {
                     const f = d.seasons?.[String(s.number)] ?? {};
                     return Object.assign({}, s, { name: f.name || s.name, poster: f.poster || s.poster, episodes: s.episodes.map(e => {
                                 const fe = f.episodes?.[String(e.number)] ?? {};
-                                return Object.assign({}, e, { title: fe.title || e.title, description: fe.description || e.description });
+                                // A downloaded one keeps its frame; the rest show the still.
+                                return Object.assign({}, e, { title: fe.title || e.title, description: fe.description || e.description, thumb: e.path ? e.thumb : fe.thumb || e.thumb });
                             }) });
                 });
             Media.update(id, fields);
@@ -656,6 +663,20 @@ Singleton {
 
     // A failure says so for a while, then goes.
     onLastErrorChanged: if (root.lastError) clearError.restart()
+
+    // Shows and movies you added from a source that never got matched online (added
+    // before this, or offline then): looked up quietly, one at a time, unless you chose
+    // the source's own details.
+    Timer {
+        interval: 20000
+        repeat: true
+        running: Media.loaded && root.looking.length === 0
+        onTriggered: {
+            const m = Media.items.find(x => x.source === "plugin" && x.info !== "lookup" && !x.infoChosen && Date.now() - (x.lookupTried ?? 0) > 86400000);
+            if (m)
+                root.setInfo(m.id, "lookup", true);
+        }
+    }
 
     Timer {
         id: clearError

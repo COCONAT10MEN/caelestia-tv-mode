@@ -89,6 +89,8 @@ TvPage {
     hints: []
 
     Component.onCompleted: {
+        if (root.btn)
+            root.btn.opacity = 0;
         root.shown = 1;
         // Ask the source once what it offers, from the movie or the first episode to get.
         const first = root.movie ? root.show : root.notYet(root.all)[0];
@@ -202,7 +204,8 @@ TvPage {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.55 * root.shown)
+        color: "black"
+        opacity: 0.3 * root.shown
 
         MouseArea {
             anchors.fill: parent
@@ -210,50 +213,83 @@ TvPage {
         }
     }
 
-    // Grows down out of the Download button (as Play grows sideways into the accounts):
-    // the button's own box at 0, the menu under it at 1, shifted up if there's no room.
+    // The Download button itself grows into the menu, as Play grows into the accounts:
+    // same pill, same colour, "Download" where it was, and the part it grows holds the
+    // choices. Down and to the right; up or to the left when there's no room.
     readonly property var src: root.morphFrom ?? { x: 960 - 110, y: 300, width: 220, height: 64, radius: 32 }
-    readonly property real endW: 880
-    readonly property real endH: body.implicitHeight + 80
-    readonly property real endX: Math.max(48, Math.min(root.src.x, 1920 - 48 - root.endW))
-    readonly property real endY: Math.max(40, Math.min(root.src.y, 1080 - 40 - root.endH))
+    readonly property Item btn: root.morphFrom ? (Morph.marks["download"] ?? null) : null
+    readonly property real endW: Math.max(root.src.width, 880)
+    readonly property real endH: root.src.height + body.implicitHeight + 34
+    readonly property bool leftward: root.src.x + root.endW > 1920 - 48
+    readonly property bool upward: root.src.y + root.endH > 1080 - 40
+    readonly property color face: root.btn?.primary ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.14)
+    readonly property color panel: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
 
     function lerp(a: real, b: real, t: real): real {
         return a + (b - a) * t;
     }
 
-    Rectangle {
-        x: root.lerp(root.src.x, root.endX, root.shown)
-        y: root.lerp(root.src.y, root.endY, root.shown)
-        width: root.lerp(root.src.width, root.endW, root.shown)
-        height: root.lerp(root.src.height, root.endH, root.shown)
-        radius: root.lerp(root.src.radius ?? 32, 36, root.shown)
-        color: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
-        clip: true
+    // The pill stands in for the button while it's open (hidden in onCompleted above).
+    Component.onDestruction: if (root.btn) root.btn.opacity = 1
 
-        Behavior on height {
-            enabled: root.shown === 1
-            NumberAnimation {
-                duration: 260
-                easing.type: Easing.OutCubic
-            }
-        }
+    Rectangle {
+        id: frame
+
+        readonly property real w: root.lerp(root.src.width, root.endW, root.shown)
+        readonly property real h: root.lerp(root.src.height, root.endH, root.shown)
+
+        x: root.leftward ? root.src.x + root.src.width - w : root.src.x
+        y: root.upward ? root.src.y + root.src.height - h : root.src.y
+        width: w
+        height: h
+        radius: root.src.height / 2
+        // The button's see-through grey at first, solid within the first quarter so the
+        // buttons it grows over don't show through.
+        readonly property real solid: Math.min(1, root.shown * 4)
+        color: Qt.rgba(root.lerp(root.face.r, root.panel.r, solid), root.lerp(root.face.g, root.panel.g, solid), root.lerp(root.face.b, root.panel.b, solid), root.lerp(root.face.a, 1, solid))
+        clip: true
 
         MouseArea {
             anchors.fill: parent
         }
 
+        // The button's own label, where it was.
+        Row {
+            x: root.leftward ? frame.width - root.src.width + 19 : 19
+            y: root.upward ? frame.height - root.src.height : 0
+            height: root.src.height
+            spacing: 14
+
+            Symbol {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: text !== ""
+                text: root.btn?.icon ?? "download"
+                size: 21 * 1.3
+                fill: 1
+                color: root.btn?.primary ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+            }
+
+            TText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.btn?.text ?? qsTr("Download")
+                font.pixelSize: 21
+                font.weight: 500
+                color: root.btn?.primary ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+            }
+        }
+
         Column {
             id: body
 
-            x: 40
-            y: 40
-            width: root.endW - 80
-            spacing: 22
-            opacity: Math.max(0, root.shown * 2 - 1)
+            x: root.leftward ? frame.width - root.endW + 28 : 28
+            y: root.upward ? frame.height - root.endH + 8 : root.src.height + 6
+            width: root.endW - 56
+            spacing: 18
 
             TText {
                 width: parent.width
+                visible: root.step !== "what"
+                opacity: Math.max(0, root.shown * 2 - 1)
                 elide: Text.ElideRight
                 text: root.step === "res" ? qsTr("Which resolution?") : root.step === "season" ? qsTr("Which season?") : root.step === "episodes" ? (root.pickedCount ? qsTr("%1 picked").arg(root.pickedCount) : qsTr("Which episodes?")) : qsTr("Download %1").arg(root.show?.title ?? "")
                 font.pixelSize: 30
@@ -299,7 +335,8 @@ TvPage {
                     height: 76
                     radius: 22
                     color: on ? Qt.alpha(Colours.palette.m3primary, 0.16) : "transparent"
-                    opacity: modelData.off ? 0.5 : 1
+                    // One after the other, as the pill grows past them.
+                    opacity: (modelData.off ? 0.5 : 1) * Math.max(0, Math.min(1, (root.shown - 0.25 - index * 0.12) / 0.4))
 
                     FocusRing {
                         anchors.fill: parent
@@ -352,6 +389,7 @@ TvPage {
 
             Hints {
                 anchors.right: parent.right
+                opacity: Math.max(0, root.shown * 2 - 1)
                 showHome: false
                 hints: (root.step === "episodes" ? [{ button: "accept", label: qsTr("Tick") }, { button: "details", label: root.allPicked ? qsTr("Untick all") : qsTr("Tick all") }].concat(root.pickedCount ? [{ button: "x", label: qsTr("Download %1").arg(root.pickedCount) }] : []) : [{ button: "accept", label: qsTr("Choose") }]).concat([{ button: "back", label: root.step === "what" || root.movie ? qsTr("Cancel") : qsTr("Back") }])
             }
