@@ -20,8 +20,14 @@ Singleton {
     readonly property bool on: allowed && !TvState.booting
     readonly property bool rumbleOn: TvConfig.data.rumble && Input.usingPad && Input.pads > 0 && TvState.onScreen && !TvState.steppedAside
 
-    // All effects, under the media's own volume (they were louder than a video at a normal level).
-    readonly property real level: 0.35
+    // All effects, under the media's own volume (they were louder than a video at a normal
+    // level), and never boosted: the effects play through the same output, so past 100%
+    // they're turned down by just as much (the output's volume is cubic: 200% is 8x).
+    readonly property real level: 0.35 * root.unboost
+    readonly property bool volumeKnown: Volume.vol.volume !== undefined
+    readonly property real unboost: Volume.level > 100 ? Math.pow(100 / Volume.level, 3) : 1
+    // Asked for before the output's volume was read (the boot chime): played once it is.
+    property var held: []
 
     property string last: ""
     property int played: 0
@@ -73,6 +79,15 @@ Singleton {
         root.buzz(name);
         if (!(name === "boot" || name === "shutdown" ? root.allowed : root.on))
             return;
+        if (!root.volumeKnown && !heldTimer.fired) {
+            root.held = root.held.concat([name]);
+            heldTimer.start();
+            return;
+        }
+        root.sound(name);
+    }
+
+    function sound(name: string): void {
         root.last = name;
         root.played++;
         if (name === "profile")
@@ -177,6 +192,28 @@ Singleton {
             const k = Math.min(1, (Date.now() - from) / 800);
             if (k < 1 && !root.dry)
                 Input.rumble(Math.round(4000 + k * 22000), Math.round(2000 + k * 12000), 120);
+        }
+    }
+
+    onVolumeKnownChanged: if (root.volumeKnown) root.playHeld()
+
+    function playHeld(): void {
+        const h = root.held;
+        root.held = [];
+        for (const n of h)
+            root.sound(n);
+    }
+
+    // Never more than half a second late: played at the base level if it can't be read.
+    Timer {
+        id: heldTimer
+
+        property bool fired: false
+
+        interval: 500
+        onTriggered: {
+            fired = true;
+            root.playHeld();
         }
     }
 
