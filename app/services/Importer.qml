@@ -383,6 +383,8 @@ Singleton {
         onLine: j => {
             if (j.e === "progress" && j.total)
                 root.autoText = j.text;
+            else if (j.e === "moved")
+                Media.relocate(j.moves);
             else if (j.e === "result")
                 autoProc.found = autoProc.found.concat(j.items ?? []);
         }

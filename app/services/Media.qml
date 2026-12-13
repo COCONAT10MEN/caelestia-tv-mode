@@ -300,6 +300,42 @@ Singleton {
         p.running = true;
     }
 
+    // Files moved with their folder ([[old, new]] from a scan): the entries take the new
+    // place, keeping their ids (and watch history); a copy already added from the new place
+    // goes. Show folders and subtitles under a moved folder follow it.
+    function relocate(moves: var): void {
+        const to = new Map(moves);
+        const fresh = new Set(moves.map(m => m[1]));
+        // Each file's own folder moved with it (and what's inside, like subtitles).
+        const dirs = moves.map(([a, b]) => [a.slice(0, a.lastIndexOf("/") + 1), b.slice(0, b.lastIndexOf("/") + 1)]);
+        const move = p => {
+            if (typeof p !== "string")
+                return p;
+            if (to.has(p))
+                return to.get(p);
+            const d = dirs.find(([a]) => (p + "/").startsWith(a));
+            if (d)
+                return (d[1] + p.slice(d[0].length)).replace(/\/$/, "") || p;
+            // A folder above a moved file (a show's, over its season folders).
+            const up = moves.find(([a, b]) => a.startsWith(p + "/") && b.endsWith(a.slice(p.length)));
+            return up ? up[1].slice(0, up[1].length - (up[0].length - p.length)) : p;
+        };
+        const fix = e => Object.assign({}, e, { path: move(e.path) }, e.subs ? { subs: e.subs.map(x => typeof x === "string" ? move(x) : Object.assign({}, x, { path: move(x.path) })) } : {});
+        root.items = root.items.filter(m => !(m.path && fresh.has(m.path))).map(m => {
+            const n = fix(m);
+            if (m.root)
+                n.root = move(m.root);
+            if (m.seasons?.length) {
+                n.seasons = m.seasons.map(se => Object.assign({}, se, { episodes: se.episodes.filter(e => !(e.path && fresh.has(e.path))).map(fix) })).filter(se => se.episodes.length);
+                // Every episode was a copy of one elsewhere: the show was one too.
+                if (!n.seasons.length)
+                    return null;
+            }
+            return n;
+        }).filter(m => m);
+        save.restart();
+    }
+
     // New episodes into an existing show: same season numbers join, files and links
     // already there are skipped.
     function merge(showId: string, entry: var): void {

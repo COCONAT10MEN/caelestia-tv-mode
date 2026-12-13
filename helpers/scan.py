@@ -1345,6 +1345,19 @@ def finish_candidate(c):
 
 # ===================================================================== commands
 
+def moved(known, vids):
+    """[[old, new]]: library files that are gone and turn up here under the same folder and
+    file name (a folder moved or renamed above them). Only when that's the one match."""
+    tail = lambda p: os.sep.join(p.split(os.sep)[-2:])
+    gone, here = {}, {}
+    for p in known:
+        if p.startswith("/") and not os.path.exists(p):
+            gone.setdefault(tail(p), []).append(p)
+    for v in vids:
+        here.setdefault(tail(v), []).append(v)
+    return [[g[0], here[t][0]] for t, g in gone.items() if len(g) == 1 and len(here.get(t, [])) == 1]
+
+
 def cmd_scan(req):
     key = (req.get("key") or "").strip()
     kind = req.get("kind") or "auto"
@@ -1353,6 +1366,10 @@ def cmd_scan(req):
     ignore = set(req.get("ignore") or [])
     progress("Looking through the folder…")
     vids, subs = walk(paths, req.get("exclude") or [], int(req.get("settle") or 0))
+    moves = moved(known, vids)
+    if moves:
+        out({"e": "moved", "moves": moves})
+        known |= {new for _, new in moves}
     vids = [v for v in vids if v not in known and v not in ignore]
     if not vids:
         out({"e": "result", "items": [], "empty": True})
