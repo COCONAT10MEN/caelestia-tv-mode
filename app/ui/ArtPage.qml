@@ -11,6 +11,8 @@ TvPage {
     id: root
 
     readonly property bool overlay: true
+    // A big panel: the screen under it (header, bar) fades rather than being cut by its edges.
+    readonly property bool coversScreen: true
     property real shown: 0
 
     // "cover" | "backdrop", and the show or movie ({ kind, title, year, tmdb, cover, backdrop }).

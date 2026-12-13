@@ -12,6 +12,8 @@ Item {
     // The button tips, beside the clock (when the bar is at the bottom).
     property var hints: []
     property bool tipsShown: false
+    // Over a full page: only the right side (battery, downloads, bell, clock).
+    property bool statusOnly: false
 
     // The desktop's notifications (the bell beside the clock).
     signal openNotifications
@@ -22,6 +24,7 @@ Item {
     Row {
         id: brand
 
+        visible: !root.statusOnly
         x: 96
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14

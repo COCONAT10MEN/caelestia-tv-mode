@@ -12,6 +12,8 @@ TvPage {
 
     // A pop-up over what's on screen, grown out of the row (or button) it was opened from.
     readonly property bool overlay: true
+    // A big panel: the screen under it (header, bar) fades rather than being cut by its edges.
+    readonly property bool coversScreen: true
     property real shown: 0
 
     // Jump to a section on open ("profile" from the avatar in the top bar).

@@ -11,6 +11,8 @@ TvPage {
     id: root
 
     readonly property bool overlay: true
+    // A big panel: the screen under it (header, bar) fades rather than being cut by its edges.
+    readonly property bool coversScreen: true
     property real shown: 0
     // 0: the years, 1: the recap button (when there is one).
     property int focusRow: 0
@@ -284,7 +286,7 @@ TvPage {
                                 { icon: "live_tv", value: Stats.duration(root.sum.watchSecs), label: root.sum.episodes || root.sum.moviesSeen ? qsTr("watching · %1 episodes, %2 movies").arg(root.sum.episodes).arg(root.sum.moviesSeen) : qsTr("watching") },
                                 { icon: "music_note", value: Stats.duration(root.sum.musicSecs), label: root.sum.songPlays ? qsTr("listening · %1").arg(root.plays(root.sum.songPlays)) : qsTr("listening") },
                                 { icon: "sports_esports", value: Stats.duration(root.sum.gameSecs), label: root.sum.launches ? qsTr("playing · %1 launches").arg(root.sum.launches) : qsTr("playing") },
-                                { icon: "tv", value: Stats.duration(root.sum.openSecs), label: root.sum.activeDays ? qsTr("in TV mode · %1 days").arg(root.sum.activeDays) : qsTr("in TV mode") }
+                                { icon: "tv", value: Stats.duration(root.sum.openSecs), label: root.sum.activeDays ? (root.sum.activeDays === 1 ? qsTr("in TV mode · 1 day") : qsTr("in TV mode · %1 days").arg(root.sum.activeDays)) : qsTr("in TV mode") }
                             ]
 
                             Rectangle {
@@ -311,6 +313,9 @@ TvPage {
                                     text: parent.modelData.value
                                     font.pixelSize: 40
                                     font.weight: 700
+                                    // Long values ("under a minute") shrink to fit rather than being cut.
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 26
                                     elide: Text.ElideRight
                                 }
 

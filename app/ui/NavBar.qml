@@ -420,10 +420,11 @@ Item {
                             color: c.chosen ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurfaceVariant, 0.28)
                             scale: c.focused ? 1.04 : 1
 
+                            // An even fade: a fast-start curve did nearly all of it at once and read as a jump.
                             Behavior on color {
                                 ColorAnimation {
-                                    duration: 260
-                                    easing.type: Easing.OutCubic
+                                    duration: 450
+                                    easing.type: Easing.InOutQuad
                                 }
                             }
 

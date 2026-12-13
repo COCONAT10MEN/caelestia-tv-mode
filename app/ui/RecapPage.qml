@@ -41,7 +41,7 @@ TvPage {
         if (game && game.s > 0)
             out.push({ kicker: qsTr("YOUR TOP GAME"), big: game.t, line: Stats.duration(game.s), cover: root.art(Library.find(game.id)?.cover ?? ""), art: root.art(Library.find(game.id)?.hero ?? "") });
         if (s.busiest)
-            out.push({ kicker: qsTr("YOUR BIGGEST DAY"), big: Qt.formatDate(new Date(s.busiest.day + "T12:00:00"), "MMMM d"), line: qsTr("%1 in one day · you came back on %2 days").arg(Stats.duration(s.busiest.s)).arg(s.activeDays), cover: "", art: "" });
+            out.push({ kicker: qsTr("YOUR BIGGEST DAY"), big: Qt.formatDate(new Date(s.busiest.day + "T12:00:00"), "MMMM d"), line: (s.activeDays === 1 ? qsTr("%1 in one day").arg(Stats.duration(s.busiest.s)) : qsTr("%1 in one day · you came back on %2 days").arg(Stats.duration(s.busiest.s)).arg(s.activeDays)), cover: "", art: "" });
         out.push({ kicker: qsTr("THAT WAS %1").arg(root.year), big: "", line: "", cover: "", art: out[0].art, wrap: true });
         return out;
     }

@@ -18,6 +18,8 @@ TvPage {
     id: root
 
     readonly property bool overlay: true
+    // A big panel: the screen under it (header, bar) fades rather than being cut by its edges.
+    readonly property bool coversScreen: true
     readonly property bool isDownloads: true
     property real shown: 0
     property int index: 0

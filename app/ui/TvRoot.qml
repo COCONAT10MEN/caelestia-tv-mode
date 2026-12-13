@@ -600,7 +600,7 @@ FocusScope {
             id: tabsLayer
 
             anchors.fill: parent
-            opacity: root.pageCovers ? 0 : 1
+            opacity: root.pageCovers || (root.topPage?.coversScreen ?? false) ? 0 : 1
             visible: opacity > 0
 
             Behavior on opacity {
@@ -767,6 +767,22 @@ FocusScope {
             visible: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !root.topPage.leaving
             // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
             hints: root.plainHints(root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? []))
+        }
+
+        // The clock, downloads and the bell stay up over full pages (the tabs' own copy fades with them).
+        TopCorners {
+            width: parent.width
+            statusOnly: true
+            opacity: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !(root.topPage.forced ?? false) && !(root.topPage.noCorner ?? false) && !root.topPage.leaving ? 1 : 0
+            visible: opacity > 0
+            onOpenNotifications: root.openNotifications()
+            onOpenDownloads: root.openDownloads()
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 250
+                }
+            }
         }
     }
 

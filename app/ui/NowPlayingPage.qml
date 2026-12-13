@@ -19,6 +19,8 @@ TvPage {
     property string tab: "queue"
     // "deck" | "side"
     property string zone: "deck"
+    // TvRoot: no clock and downloads top right (the cover reaches up there).
+    readonly property bool noCorner: true
     // In the side: -1 the tab chips, else the line / row.
     property int sideIndex: 0
     property bool follow: true

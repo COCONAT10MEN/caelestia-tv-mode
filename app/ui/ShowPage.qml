@@ -109,7 +109,7 @@ TvPage {
         }
         return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }, { id: "remove", label: confirmRemove ? qsTr("Press again to remove") : qsTr("Remove show"), icon: "delete" }];
     }
-    // Under the buttons: what's going on with the source (loading, failures, downloads).
+    // Under the buttons: what's going on with the source (loading, failures).
     readonly property string status: {
         if (!root.remote)
             return "";
@@ -123,9 +123,7 @@ TvPage {
         const failed = d.filter(x => x.error);
         if (failed.length)
             return (failed.length === 1 ? qsTr("A download failed: %1") : qsTr("%2 downloads failed: %1").arg(failed.length)).arg(failed[0].error.title + (failed[0].error.message ? " " + failed[0].error.message : ""));
-        const going = d.filter(x => !x.waiting);
-        if (d.length)
-            return d.length === 1 ? qsTr("Downloading 1 episode") : qsTr("Downloading %1 episodes · %2 waiting").arg(d.length).arg(d.length - going.length);
+        // Downloads going show by the clock (top right), not here.
         return "";
     }
 
@@ -323,6 +321,30 @@ TvPage {
                 text: root.show ? Media.mixedLabel(root.show) : ""
                 fontSize: 15
             }
+
+            // Beside the badges: below the buttons it ran into the season tabs.
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 6
+                visible: root.status !== ""
+                spacing: 12
+
+                LoadingDots {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.fetching
+                    scale: 0.6
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    // shortcut: one line, a long error is cut off; the Downloads page has the full text of download failures.
+                    width: 760
+                    elide: Text.ElideRight
+                    text: root.status
+                    font.pixelSize: 19
+                    color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
+                }
+            }
         }
 
         TText {
@@ -382,28 +404,6 @@ TvPage {
                         root.run(modelData.id);
                     }
                 }
-            }
-        }
-
-        Row {
-            visible: root.status !== ""
-            spacing: 12
-
-            LoadingDots {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.fetching || (Object.keys(root.downloads).length > 0 && !root.fetchError)
-                scale: 0.6
-            }
-
-            TText {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 840
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
-                text: root.status
-                font.pixelSize: 19
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.78)
             }
         }
     }
