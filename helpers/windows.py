@@ -330,19 +330,25 @@ def steam_helper(pid, cls, caption):
 
 def matches(pid, cls, loose=True):
     arm = state["arm"]
-    if not arm or time.monotonic() > state["armed_until"]:
-        return False
     lcls = (cls or "").lower()
-    if lcls in IGNORED:
+    if not arm or lcls in IGNORED:
+        return False
+    # Surely this launch's, however late it comes (a launcher left open for a while, then
+    # the game): it carries TV mode's own mark, or the Steam game's id.
+    env = environ_of(pid)
+    token = state["audio"].get("token")
+    if token and env.get(b"TV_MODE_LAUNCH") == token.encode():
+        return True
+    ids = {str(arm[k]).encode() for k in ("steamAppId", "steamGameId") if arm.get(k)}
+    if ids & {env.get(b"SteamAppId"), env.get(b"SteamGameId")}:
+        return True
+    if time.monotonic() > state["armed_until"]:
         return False
     if arm.get("steamShortcut"):
         return steam_child(pid)
     app = arm.get("steamAppId")
     if app:
         if lcls == f"steam_app_{app}":
-            return True
-        env = environ_of(pid)
-        if env.get(b"SteamAppId") == str(app).encode() or env.get(b"SteamGameId") == str(app).encode():
             return True
         # Steam's own windows ("Steam", the update/launch dialogs) are not the game; any
         # other window Steam started for a game is.
@@ -526,7 +532,11 @@ def on_stdin(*_):
         i = _buf.index(b"\n")
         line = bytes(_buf[:i])
         del _buf[: i + 1]
-        handle(line)
+        # One that fails (no sound server, say) mustn't end the listening.
+        try:
+            handle(line)
+        except Exception as e:
+            emit({"e": "error", "msg": f"{type(e).__name__}: {e}"})
     return True
 
 

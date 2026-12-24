@@ -89,6 +89,16 @@ the intro** / **Measure the credits**: press A when it starts, then again when i
 own credits are kept as time before the end, so they fit every episode. **Edit → Skips** on
 a show looks for every episode at once.
 
+### While you play
+
+TV mode stays full screen the whole time. It shows *Starting …* until the game's window is
+there, then *You're playing …*, and the game opens on top of it. When you close the game,
+that screen goes away and you're back where you were.
+
+- **Home / Guide** over a game brings that screen up. **A** (or Home again) goes back to the
+  game, **B** opens TV mode with the game still running, and Home there gets you back.
+- Something else open on the TV's screen can show for an instant as a game closes.
+
 ### Volume
 
 There's one volume everywhere: your menu, the video player and the music player all

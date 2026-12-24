@@ -471,7 +471,7 @@ change it.
 A source plugin for [Caelestia TV Mode](https://github.com/COCONAT10MEN/caelestia-tv-mode)
 that brings My Service into Watch.
 
-✅ Tested with TV mode 3.4.0
+✅ Tested with TV mode 3.4.1
 
 ![My Plugin's tab in Watch](screenshots/tab.png)
 
@@ -498,7 +498,7 @@ added from it stay in your library, and downloads stay on disk.
 
 ## Requirements
 
-- TV mode 3.4.0 or newer
+- TV mode 3.4.1 or newer
 - Python 3 (nothing else)
 
 ## What it can do

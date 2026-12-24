@@ -12,11 +12,11 @@ Singleton {
         const src = Library.sourceLabel(g.source);
         let fallback = "";
         if (g.source === "steam")
-            fallback = qsTr("Launches through Steam. TV mode steps aside while you play and comes back when the game closes.");
+            fallback = qsTr("Launches through Steam. TV mode waits behind it and is back when the game closes.");
         else if (g.source === "atlauncher")
             fallback = qsTr("Launches this instance straight from ATLauncher.");
         else if (g.source === "shortcut")
-            fallback = qsTr("Runs your launch command. TV mode steps aside while you play.");
+            fallback = qsTr("Runs your launch command. TV mode waits behind it and is back when it closes.");
         return {
             id: g.id,
             type: "game",

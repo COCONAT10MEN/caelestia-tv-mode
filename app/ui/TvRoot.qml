@@ -106,9 +106,13 @@ FocusScope {
             return;
         }
         if (TvState.steppedAside) {
-            // Over a running game only Home does anything: bring TV mode back.
-            if (a === "homeTap")
-                TvState.steppedAside = false;
+            // Over a running game only Home does anything: "You're playing ...".
+            if (a === "homeTap") {
+                if (Launcher.playing)
+                    Launcher.show();
+                else
+                    TvState.steppedAside = false;
+            }
             return;
         }
         if (TvState.booting) {
@@ -122,6 +126,21 @@ FocusScope {
             return;
         }
         Sounds.forAction(a);
+        if (Launcher.playing) {
+            if (Launcher.closing)
+                Launcher.finish();
+            else if (Launcher.arriving)
+                return;
+            else if (a === "accept" || a === "homeTap")
+                Launcher.play();
+            else if (a === "back")
+                Launcher.browse();
+            return;
+        }
+        if (a === "homeTap" && Launcher.current && !Player.running) {
+            Launcher.show();
+            return;
+        }
         if (a === "homeTap") {
             // The start-up profile picker can't be skipped: it explains instead.
             if (root.topPage?.forced ?? false) {
@@ -758,7 +777,7 @@ FocusScope {
         NotifToast {
             x: parent.width - width - 96
             y: 118
-            allowed: root.present && !Player.running && !TvState.steppedAside && !Launcher.starting && !TvState.booting && !(root.topPage?.forced ?? false)
+            allowed: root.present && !Player.running && !TvState.steppedAside && !Launcher.covering && !TvState.booting && !(root.topPage?.forced ?? false)
             onOpen: root.openNotifications()
         }
 
@@ -791,17 +810,24 @@ FocusScope {
     }
 
     // "Starting ..." while a game or app opens: the game's picture grows out of the
-    // Play button (or its tile, or the Steam account picked) into a big card.
+    // Play button (or its tile, or the Steam account picked) into a big card. Once the
+    // game is up it says "You're playing ...", and stays behind it until the game closes.
     Item {
         id: launchLayer
 
         anchors.fill: parent
-        opacity: Launcher.starting ? 1 : 0
+        opacity: shown ? 1 : 0
         visible: opacity > 0
 
+        readonly property bool shown: Launcher.covering
         property var from: null
-        property real k: Launcher.starting ? 1 : 0
-        readonly property string art: Launcher.current ? (Launcher.current.hero || Launcher.current.header || Launcher.current.cover || "") : ""
+        property real k: shown ? 1 : 0
+        // Both kept while it goes away.
+        property var item: null
+        property bool playing: false
+        // Over a running game: what you can do.
+        readonly property bool asking: Launcher.playing && !TvState.steppedAside && !Launcher.closing && !Launcher.arriving
+        readonly property string art: item ? (item.hero || item.header || item.cover || "") : ""
 
         function lerp(a: real, b: real, t: real): real {
             return a + (b - a) * t;
@@ -810,17 +836,29 @@ FocusScope {
         Connections {
             target: Launcher
 
+            function onCurrentChanged(): void {
+                if (Launcher.current)
+                    launchLayer.item = Launcher.current;
+            }
+            function onCoveringChanged(): void {
+                if (Launcher.covering)
+                    launchLayer.from = Morph.source(launchLayer);
+            }
             function onStartingChanged(): void {
                 if (Launcher.starting)
-                    launchLayer.from = Morph.source(launchLayer);
+                    launchLayer.playing = false;
+            }
+            function onPlayingChanged(): void {
+                if (Launcher.playing)
+                    launchLayer.playing = true;
             }
         }
 
         Behavior on k {
             NumberAnimation {
-                duration: Launcher.starting ? 620 : 300
+                duration: launchLayer.shown ? 620 : 420
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Launcher.starting ? [0.05, 0.7, 0.1, 1, 1, 1] : [0.3, 0, 0.8, 0.15, 1, 1]
+                easing.bezierCurve: launchLayer.shown ? [0.05, 0.7, 0.1, 1, 1, 1] : [0.4, 0, 0.2, 1, 1, 1]
             }
         }
 
@@ -830,10 +868,10 @@ FocusScope {
             }
         }
 
-        // Nothing behind it reacts to the mouse; right click cancels, like B.
+        // Nothing behind it reacts to the mouse; right click is B.
         MouseArea {
             anchors.fill: parent
-            enabled: Launcher.starting
+            enabled: launchLayer.shown
             hoverEnabled: true
             acceptedButtons: Qt.AllButtons
             onClicked: mouse => {
@@ -845,7 +883,7 @@ FocusScope {
 
         Rectangle {
             anchors.fill: parent
-            color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.82)
+            color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.93)
         }
 
         ClippingRectangle {
@@ -885,23 +923,64 @@ FocusScope {
             spacing: 26 * root.s
             opacity: Math.max(0, (launchLayer.k - 0.4) / 0.6)
 
-            LoadingDots {
+            Item {
                 anchors.horizontalCenter: parent.horizontalCenter
-                scale: root.s
+                width: 60 * root.s
+                height: 18 * root.s
+
+                LoadingDots {
+                    anchors.centerIn: parent
+                    visible: !launchLayer.playing
+                    scale: root.s
+                }
+
+                Symbol {
+                    anchors.centerIn: parent
+                    visible: launchLayer.playing
+                    text: Launcher.game ? "sports_esports" : "open_in_new"
+                    fill: 1
+                    size: 44 * root.s
+                    color: Colours.palette.m3primary
+                }
             }
 
             TText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Starting %1").arg(Launcher.current?.title ?? "")
+                width: Math.min(implicitWidth, launchLayer.width - 192 * root.s)
+                elide: Text.ElideRight
+                text: (!launchLayer.playing ? qsTr("Starting %1") : Launcher.game ? qsTr("You're playing %1") : qsTr("%1 is open")).arg(launchLayer.item?.title ?? "")
                 font.pixelSize: 40 * root.s
                 font.weight: 600
             }
 
             TText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Launcher.status || qsTr("TV mode steps aside while you play. Press %1 to cancel.").arg(Input.glyph("back"))
+                text: !launchLayer.playing ? (Launcher.status || qsTr("Press %1 to cancel").arg(Input.glyph("back"))) : qsTr("TV mode is back as soon as you close it")
                 font.pixelSize: 22 * root.s
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
+            }
+
+            Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: playHints.width * root.s
+                height: playHints.height * root.s
+                opacity: launchLayer.asking ? 1 : 0
+                visible: opacity > 0
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 200
+                    }
+                }
+
+                Hints {
+                    id: playHints
+
+                    scale: root.s
+                    transformOrigin: Item.TopLeft
+                    showHome: false
+                    hints: [{ button: "accept", label: Launcher.game ? qsTr("Back to the game") : qsTr("Back to it") }, { button: "back", label: qsTr("TV mode") }]
+                }
             }
         }
     }
@@ -1043,7 +1122,7 @@ FocusScope {
         anchors.fill: parent
         z: 300
         s: root.s
-        allowed: !TvState.booting && !TvState.steppedAside && !Player.running && !Launcher.starting
+        allowed: !TvState.booting && !TvState.steppedAside && !Player.running && !Launcher.covering
     }
 
     // ------------------------------------------------------------------ components

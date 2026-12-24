@@ -200,7 +200,7 @@ TvPage {
         } else if (id === "update" && root.game)
             Launcher.openSteam(root.game, (root.c?.update?.state ?? "required") === "required" ? "game" : "downloads");
         else if (id === "store" && root.game)
-            Launcher.launch(Object.assign({}, root.game, { id: root.game.id + ":store", launch: ["xdg-open", "steam://store/" + root.game.appid] }), { loose: true });
+            Launcher.launch(Object.assign({}, root.game, { id: root.game.id + ":store", title: "Steam", launch: ["xdg-open", "steam://store/" + root.game.appid] }), { loose: true });
     }
 
     function nav(a: string): bool {

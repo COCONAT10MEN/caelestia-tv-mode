@@ -4,10 +4,10 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Starts games from TV mode. TV mode shows "Starting ..." and steps aside as
-// soon as the new window appears (helpers/windows.py moves it to the TV), then comes
-// back by itself when the last of its windows closes. A Home tap brings TV mode back
-// over a running game; "Resume" steps aside again.
+// Starts games from TV mode. TV mode shows "Starting ..." until the new window appears
+// (helpers/windows.py moves it to the TV), then "You're playing ..." and stays full screen
+// under it. When the last of its windows closes, that screen is what's there, and it goes
+// away to where you were. A Home tap brings it up over a running game.
 Singleton {
     id: root
 
@@ -16,6 +16,17 @@ Singleton {
     // What is running right now (null when nothing is).
     property var current: null
     property bool starting: false
+    // The "You're playing ..." screen is up: under the game, or over it after a Home tap.
+    property bool playing: false
+    readonly property bool covering: starting || playing
+    // The game's windows are gone: that screen is about to go away.
+    readonly property bool closing: comeBack.running
+    // Its window just opened: TV mode drops under it once there is something to see.
+    readonly property bool arriving: settle.running
+    // A game, not a page of Steam or a launcher of its own.
+    property bool game: true
+    // Kept for a launcher that closes well before its game shows up.
+    property var last: null
     property int windows: 0
     property string error: ""
 
@@ -32,8 +43,13 @@ Singleton {
         opts = opts ?? {};
         Stats.launched(item);
         root.error = "";
+        comeBack.stop();
+        settle.stop();
         root.current = item;
+        root.last = item;
+        root.game = !opts.loose && item.source !== "steam-client";
         root.starting = true;
+        root.playing = false;
         root.windows = 0;
         if (!opts.noHistory)
             History.played(item.id);
@@ -159,19 +175,41 @@ Singleton {
         }, { cls: "steam", maximize: true, existing: true, noHistory: true });
     }
 
-    // Steps aside again for the game that is still running.
-    function resume(): void {
-        if (root.current && root.windows > 0)
-            TvState.steppedAside = true;
+    function play(): void {
+        root.playing = true;
+        root.starting = false;
+        root.status = "";
+        TvState.steppedAside = true;
+    }
+
+    // "You're playing ...", over the game that is still running.
+    function show(): void {
+        root.playing = true;
+        TvState.steppedAside = false;
+    }
+
+    // From there: into TV mode, with the game left running behind it. One whose windows
+    // were never seen can't be told from one that's closed, so it's let go.
+    function browse(): void {
+        root.playing = false;
+        if (root.windows === 0)
+            root.finish();
+    }
+
+    function finish(): void {
+        comeBack.stop();
+        settle.stop();
+        root.playing = false;
+        root.starting = false;
+        root.current = null;
+        TvState.steppedAside = false;
     }
 
     function cancel(): void {
         root.status = "";
         send({ cmd: "disarm" });
-        root.starting = false;
-        root.current = null;
         root.windows = 0;
-        TvState.steppedAside = false;
+        root.finish();
     }
 
     function send(obj: var): void {
@@ -227,34 +265,33 @@ Singleton {
     }
 
     // A launch that opens no window of its own (or one that isn't recognised) still
-    // steps aside, so TV mode never sits on top of it: after a few seconds, or for Steam
-    // (which can take a while to start a game) after 25. Home brings TV mode back.
+    // steps aside in the end, so TV mode never sits on top of it. Home brings TV mode back.
     Timer {
         id: stepAside
 
-        interval: root.current?.source === "steam" ? 25000 : 6000
+        interval: root.current?.source === "steam" ? 45000 : 20000
         onTriggered: {
-            if (root.starting && root.windows === 0) {
-                root.starting = false;
-                root.status = "";
-                TvState.steppedAside = true;
-            }
+            if (root.starting && root.windows === 0)
+                root.play();
         }
     }
 
+    // The game's first frames (and the desktop's opening animation) happen behind
+    // "You're playing ...", so the desktop never shows through.
+    Timer {
+        id: settle
+
+        interval: 250
+        onTriggered: root.play()
+    }
+
     // Wait a moment after the last window closes: games often swap a launcher window
-    // for the game window.
+    // for the game window ("You're playing ..." stays up meanwhile, not the desktop).
     Timer {
         id: comeBack
 
-        interval: 2500
-        onTriggered: {
-            if (root.windows === 0) {
-                root.current = null;
-                root.starting = false;
-                TvState.steppedAside = false;
-            }
-        }
+        interval: 1500
+        onTriggered: if (root.windows === 0) root.finish()
     }
 
     Process {
@@ -269,20 +306,6 @@ Singleton {
 
         interval: 10000
         onTriggered: if (root.helpers > 0) TvState.steppedAside = true
-    }
-
-    // Steam's window closed and the game isn't up yet: "Starting …" again, unless the
-    // game's window arrives in a moment (it usually follows right away).
-    Timer {
-        id: helperBack
-
-        interval: 1500
-        onTriggered: {
-            if (root.helpers === 0 && root.windows === 0 && root.starting) {
-                root.status = "";
-                TvState.steppedAside = false;
-            }
-        }
     }
 
     Process {
@@ -311,16 +334,19 @@ Singleton {
                     break;
                 case "placed":
                     root.windows = m.tracked;
-                    root.starting = false;
                     comeBack.stop();
-                    TvState.steppedAside = true;
+                    root.current = root.current ?? root.last;
+                    root.playing = true;
+                    root.starting = false;
+                    root.status = "";
+                    if (!TvState.steppedAside)
+                        settle.restart();
                     break;
                 case "helper":
                     // Steam needs you (an account, an update): show it. Its sign-in window
                     // only if it's still there after a while (a password or Steam Guard):
                     // signing in to an account it remembers is just "Launching …" here.
                     root.helpers = m.helpers;
-                    helperBack.stop();
                     if (/sign|log ?in|connecting/i.test(m.caption ?? "")) {
                         signInWait.restart();
                     } else {
@@ -332,22 +358,27 @@ Singleton {
                     root.helpers = m.helpers;
                     if (m.helpers === 0)
                         signInWait.stop();
-                    if (m.helpers === 0 && root.windows === 0)
-                        helperBack.restart();
+                    // The game isn't up yet: "Starting …" again, not the desktop.
+                    if (m.helpers === 0 && root.windows === 0 && root.starting) {
+                        root.status = "";
+                        TvState.steppedAside = false;
+                    }
                     break;
                 case "closed":
                     root.windows = m.tracked;
-                    if (m.tracked === 0)
+                    if (m.tracked === 0) {
+                        settle.stop();
+                        // At once, so the desktop never shows between the game and TV mode.
+                        TvState.steppedAside = false;
                         comeBack.restart();
+                    }
                     break;
                 case "timeout":
                     // Still waiting with nothing seen: back, with why. Already stepped
                     // aside (the game may be up, just not recognised): stay out of the way.
                     if (root.windows === 0 && root.starting) {
                         root.error = qsTr("%1 didn't open a window").arg(root.current?.title ?? "");
-                        root.current = null;
-                        root.starting = false;
-                        TvState.steppedAside = false;
+                        root.finish();
                     }
                     break;
                 case "error":
