@@ -231,7 +231,7 @@ PageBase {
         }
 
         SectionHeader {
-            text: qsTr("Your TV")
+            title: qsTr("Your TV")
         }
 
         SelectRow {
@@ -301,7 +301,7 @@ PageBase {
             onResetClicked: KeybindsModel.resetKey("tvMode")
         }
 
-        InfoRow {
+        SettingsRow {
             Layout.fillWidth: true
             last: true
             icon: "keyboard_command_key"
@@ -311,7 +311,7 @@ PageBase {
         }
 
         SectionHeader {
-            text: qsTr("Look")
+            title: qsTr("Look")
         }
 
         ToggleRow {
@@ -341,7 +341,7 @@ PageBase {
         }
 
         SectionHeader {
-            text: qsTr("Games")
+            title: qsTr("Games")
         }
 
         ToggleRow {
@@ -401,7 +401,7 @@ PageBase {
         }
 
         SectionHeader {
-            text: qsTr("Watch")
+            title: qsTr("Watch")
         }
 
         RowButton {
@@ -441,7 +441,7 @@ PageBase {
             }
         }
 
-        InfoRow {
+        SettingsRow {
             Layout.fillWidth: true
             icon: "fact_check"
             wrapSubtext: true
@@ -467,23 +467,24 @@ PageBase {
         }
 
         // TMDB's terms ask for their logo and this notice wherever their data is used.
-        InfoRow {
+        SettingsRow {
             Layout.fillWidth: true
             last: true
             wrapSubtext: true
             label: qsTr("Movie and show details from TMDB")
             subtext: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-            leadingComponent: Image {
+
+            Image {
                 source: "file://" + root.pluginDir + "/app/assets/tmdb.svg"
-                width: 120
-                height: Math.round(120 * 35.52 / 273.42)
+                Layout.preferredWidth: 120
+                Layout.preferredHeight: Math.round(120 * 35.52 / 273.42)
                 sourceSize.width: 240
                 fillMode: Image.PreserveAspectFit
             }
         }
 
         SectionHeader {
-            text: qsTr("Music")
+            title: qsTr("Music")
         }
 
         RowButton {

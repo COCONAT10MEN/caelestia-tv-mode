@@ -60,7 +60,6 @@ OPS = [
         '                key: "tvMode"\n'
         '                label: qsTr("TV Mode")\n'
         '                icon: "tv"\n'
-        '                section: qsTr("Display")\n'
         '                description: qsTr("A full-screen, controller-first home for your TV: games, movies, shows and apps")\n'
         '                keywords: ["tv", "tv mode", "big picture", "console", "controller", "gamepad", "couch", "hdmi", "living room", "steam", "movies"]\n'
         "                component: Component { TvModePage {} }\n"
