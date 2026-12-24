@@ -31,18 +31,156 @@ Singleton {
 
     signal added(var entry)
 
-    readonly property var movies: items.filter(m => m.kind === "movie")
-    readonly property var shows: items.filter(m => m.kind === "show")
+    readonly property var movies: library.filter(m => m.kind === "movie")
+    readonly property var shows: library.filter(m => m.kind === "show")
 
+    // An entry as it's stored (or a season that stands on its own, by its "~s" id).
     function find(id: string): var {
-        return root.items.find(m => m.id === id) ?? null;
+        return root.items.find(m => m.id === id) ?? (root.apartOf(id) ? root.pieces.find(p => p.id === id) ?? null : null);
+    }
+
+    // ------------------------------------------------------------------ combined and separate shows
+
+    // What you see in Watch: `items`, with the shows you combined as one and the seasons
+    // you separated as shows of their own. Only the view changes: every entry stays whole
+    // in `items` (its files or its source, its updates and episode ids), so nothing is
+    // lost either way. On an entry:
+    //   into: the id of the show it's combined with (which gives the name and pictures)
+    //   apart: { "<season>": the separated season's own details, and its `into` }
+    //   gone: seasons removed from the library while others of the entry stay
+    // A season of a combined or separated show says whose it is: part (the entry's id)
+    // and own (its number there).
+    readonly property var library: root.items.some(m => m.into || m.apart || m.gone) ? root.combined(root.pieces) : root.items
+
+    readonly property var pieces: {
+        const out = [];
+        for (const m of root.items) {
+            if (m.kind !== "show" || !(m.into || m.apart || m.gone || root.items.some(x => x.into === m.id || Object.values(x.apart ?? {}).some(a => a.into === m.id)))) {
+                out.push(m);
+                continue;
+            }
+            const all = (m.seasons ?? []).filter(s => !(m.gone ?? []).includes(s.number)).map(s => Object.assign({}, s, { part: m.id, own: s.number }));
+            const rest = all.filter(s => !m.apart?.[s.number]);
+            if (rest.length)
+                out.push(Object.assign({}, m, { seasons: rest }));
+            for (const s of all.filter(s => m.apart?.[s.number])) {
+                const name = (s.name ?? "").trim() || qsTr("Season %1").arg(s.number);
+                out.push(Object.assign({}, m, { title: root.normTitle(name).includes(root.normTitle(m.title)) ? name : m.title + " " + name, cover: s.poster || m.cover, suggest: null, mine: null, artSet: null, orig: null, into: "", runtime: 0 }, m.apart[s.number], { id: m.id + "~s" + s.number, seasons: [s] }));
+            }
+        }
+        return out;
+    }
+
+    // "<entry>~s2" is that entry's season 2 on its own: { id, season }.
+    function apartOf(id: string): var {
+        const x = /^(.+)~s(\d+)$/.exec(id);
+        return x && root.items.some(m => m.id === x[1]) ? { id: x[1], season: x[2] } : null;
+    }
+
+    function combined(list: var): var {
+        const byId = {};
+        for (const p of list)
+            byId[p.id] = p;
+        const groups = new Map();
+        for (const p of list) {
+            let top = p;
+            for (let i = 0; i < 9 && byId[top.into ?? ""]; i++)
+                top = byId[top.into];
+            groups.set(top.id, (groups.get(top.id) ?? []).concat(p === top ? [] : [p]));
+        }
+        return list.filter(p => groups.has(p.id) && !byId[p.into ?? ""]).map(p => groups.get(p.id).length ? root.joined(p, groups.get(p.id)) : p);
+    }
+
+    // Seasons of the same show (on TMDB) keep their numbers; another show's follow on.
+    function joined(top: var, others: var): var {
+        const rows = [], used = new Set();
+        for (const p of [top].concat(others))
+            for (const s of p.seasons) {
+                const same = p === top || s.part === top.seasons[0]?.part || p.tmdb && p.tmdb === top.tmdb;
+                const n = same ? s.tmdbSeason || s.own : -1;
+                const free = n >= 0 && !used.has(n);
+                if (free)
+                    used.add(n);
+                rows.push(Object.assign({}, s, { number: free ? n : -1 }, p === top ? {} : { name: s.name || (p.seasons.length === 1 ? p.title : p.title + " " + s.own), poster: s.poster || p.cover }));
+            }
+        let next = Math.max(0, ...used);
+        for (const s of rows)
+            if (s.number < 0)
+                s.number = ++next;
+        rows.sort((a, b) => a.number - b.number);
+        return Object.assign({}, top, { seasons: rows, suggest: null, parts: [top].concat(others) });
+    }
+
+    // The show (or movie) an id belongs to in Watch: a combined one for any of its parts.
+    function view(id: string): var {
+        return root.library.find(m => m.id === id) ?? root.library.find(m => (m.parts ?? []).some(p => p.id === id)) ?? null;
+    }
+
+    // The entries a show's episodes come from: itself, unless it's combined or separated.
+    function sources(m: var): var {
+        const ids = new Set((m?.seasons ?? []).map(s => s.part).filter(x => x));
+        return ids.size ? [...ids].map(id => root.find(id)).filter(x => x) : m ? [m] : [];
+    }
+
+    // Two shows become one. The earlier one (by season of the same show, else by year)
+    // gives its name and pictures.
+    function combine(a: string, b: string): string {
+        const x = root.view(a), y = root.view(b);
+        if (!x || !y || x.id === y.id)
+            return x?.id ?? "";
+        const first = m => m.suggest?.season || m.seasons[0]?.tmdbSeason || (m.seasons[0]?.own ?? m.seasons[0]?.number ?? 0);
+        const same = x.tmdb && x.tmdb === y.tmdb && first(x) !== first(y);
+        const yFirst = same ? first(y) < first(x) : (y.year || 9999) !== (x.year || 9999) ? (y.year || 9999) < (x.year || 9999) : root.normTitle(x.title).startsWith(root.normTitle(y.title));
+        const all = (yFirst ? [y, x] : [x, y]).reduce((l, m) => l.concat(m.parts ?? [m]), []).map(p => p.id);
+        // A season back with the show it was separated from is simply part of it again.
+        const back = all.map(id => root.apartOf(id)).filter(p => p && all.includes(p.id));
+        for (const p of back) {
+            const apart = Object.assign({}, root.find(p.id).apart);
+            delete apart[p.season];
+            root.update(p.id, { apart: Object.keys(apart).length ? apart : undefined });
+        }
+        const ids = all.filter(id => !back.some(p => p.id + "~s" + p.season === id));
+        ids.forEach((id, i) => root.update(id, { into: i ? ids[0] : "" }));
+        return ids[0];
+    }
+
+    // What can be separated from a show: the ones combined into it, and its own seasons
+    // if it has several. [{ id | season, title, sub, poster }]
+    function separable(m: var): var {
+        const count = p => [p.year ? String(p.year) : "", p.seasons.length === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(p.seasons.length)].filter(x => x).join(" · ");
+        const joined = (m?.parts ?? []).slice(1).map(p => ({ id: p.id, title: p.title, sub: count(p), poster: p.cover, overview: p.description ?? "" }));
+        const own = m?.parts?.[0].seasons ?? m?.seasons ?? [];
+        return joined.concat(own.length < 2 ? [] : own.map(s => ({ season: s.own ?? s.number, title: qsTr("Season %1").arg(s.own ?? s.number), sub: [s.name ?? "", qsTr("%1 eps").arg(s.episodes.length)].filter(x => x).join(" · "), poster: s.poster || m.cover, overview: "" })));
+    }
+
+    function separate(id: string, what: var): void {
+        const m = root.view(id);
+        if (!m)
+            return;
+        if (what.id) {
+            root.update(what.id, { into: "" });
+            return;
+        }
+        const raw = root.find(m.seasons[0].part ? (m.parts?.[0] ?? m).seasons[0].part : m.id);
+        root.update(raw.id, { apart: Object.assign({}, raw.apart ?? {}, { [what.season]: { into: "" } }) });
+    }
+
+    // Leaves the library: the whole show, or only its own seasons when others of the
+    // same entry stand on their own.
+    function drop(p: var): void {
+        const own = p.seasons?.[0]?.part ?? p.id, raw = root.items.find(m => m.id === own);
+        const gone = [...new Set((raw?.gone ?? []).concat((p.seasons ?? []).map(s => s.own ?? s.number)))];
+        if (!raw || raw.kind !== "show" || !p.seasons?.[0]?.part || raw.seasons.every(s => gone.includes(s.number)))
+            root.items = root.items.filter(m => m.id !== own);
+        else
+            root.update(own, { gone: gone });
     }
 
     function episodes(show: var): var {
         const out = [];
         for (const s of show?.seasons ?? [])
             for (const e of s.episodes)
-                out.push(Object.assign({ season: s.number }, e));
+                out.push(Object.assign({ season: s.number }, s.part ? { part: s.part, own: s.own } : {}, e));
         return out;
     }
 
@@ -119,6 +257,9 @@ Singleton {
 
     function mixedLabel(show: var): string {
         const eps = root.episodes(show);
+        const from = root.sources(show);
+        if (from.some(p => p.source !== show.source || p.plugin !== show.plugin))
+            return [...new Set(from.map(p => p.source === "plugin" ? SourcePlugins.name(p.plugin) : p.source === "link" ? qsTr("Stream links") : qsTr("Local files")))].join(" + ");
         if (show?.source === "plugin") {
             const saved = eps.filter(e => e.path).length;
             return SourcePlugins.name(show.plugin) + (saved === 0 ? "" : saved === eps.length ? qsTr(" · downloaded") : qsTr(" · %1 downloaded").arg(saved));
@@ -223,7 +364,7 @@ Singleton {
     readonly property var continueItems: {
         const _ = History.items;
         const out = [];
-        for (const m of root.items) {
+        for (const m of root.library) {
             if (m.kind === "movie") {
                 const p = History.progress(m.id);
                 if (p > 0.02 && p < 0.95)
@@ -249,7 +390,9 @@ Singleton {
                         source: root.sourceOf(m),
                         // From an online source and not downloaded: asked for when played.
                         plugin: m.path ? "" : (m.plugin ?? ""),
-                        timesFrom: m.path ? (m.plugin ?? "") : "",
+                        // Its file is gone: played from its source instead.
+                        backup: m.path ? (m.plugin ?? "") : "",
+                        ask: Skips.ask(m, null),
                         remoteKind: "movie",
                         remote: m.remote ?? "",
                         subs: m.subs ?? [],
@@ -266,6 +409,7 @@ Singleton {
         return {
             items: eps.map((e, k) => {
                 const h = History.get(e.id);
+                const plugin = (e.part ? root.find(e.part) : m)?.plugin ?? "";
                 return {
                     id: e.id,
                     title: e.title,
@@ -275,9 +419,10 @@ Singleton {
                     number: e.number,
                     show: m.title,
                     source: root.sourceOf(e),
-                    plugin: e.path ? "" : (m.plugin ?? ""),
-                    // Downloaded: the source is still asked where the intro and credits are.
-                    timesFrom: e.path ? (m.plugin ?? "") : "",
+                    plugin: e.path ? "" : plugin,
+                    // Its file is gone: played from its source instead.
+                    backup: e.path ? plugin : "",
+                    ask: Skips.ask(m, e),
                     remoteKind: "episode",
                     remote: e.remote ?? "",
                     subs: e.subs ?? [],
@@ -395,6 +540,9 @@ Singleton {
         for (const s of next.seasons)
             s.episodes.sort((a, b) => a.number - b.number);
         next.seasons = next.seasons.filter(s => s.episodes.length);
+        // (Added again: no longer removed.)
+        if (next.gone)
+            next.gone = next.gone.filter(n => !(entry.seasons ?? []).some(s => s.number === n));
         // Fill in what the show was missing (an older entry made without TMDB).
         for (const k of ["cover", "backdrop", "description", "tmdb", "year"])
             if (!next[k] && entry[k])
@@ -458,11 +606,13 @@ Singleton {
     }
 
     function remove(id: string): void {
-        const m = root.find(id);
+        const m = root.view(id);
+        if (!m)
+            return;
         // Files in a Movies / TV shows folder would come straight back: remember them.
-        if (m)
-            root.ignore([m.path].concat(root.episodes(m).map(e => e.path)).filter(p => p && root.inAutoFolder(p)));
-        root.items = root.items.filter(m => m.id !== id);
+        root.ignore([m.path].concat(root.episodes(m).map(e => e.path)).filter(p => p && root.inAutoFolder(p)));
+        for (const p of m.parts ?? [m])
+            root.drop(p);
         save.restart();
     }
 
@@ -492,8 +642,72 @@ Singleton {
 
     // Edits from the Edit page: { title, year, description, cover, backdrop, ... }.
     function update(id: string, fields: var): void {
+        const own = root.items.some(m => m.id === id) ? null : root.apartOf(id);
+        if (own) {
+            const m = root.items.find(x => x.id === own.id);
+            root.update(m.id, { apart: Object.assign({}, m.apart, { [own.season]: Object.assign({}, m.apart?.[own.season], fields) }) });
+            return;
+        }
         root.items = root.items.map(m => m.id === id ? Object.assign({}, m, fields) : m);
         save.restart();
+    }
+
+    // Details from a source or a new match: what you changed yourself stays ("mine", and
+    // "artSet" for pictures), and "orig" keeps what it would be, for undoing your edit.
+    readonly property var own: ["title", "year", "description", "genres", "cover", "backdrop"]
+    function refresh(id: string, fields: var): void {
+        const m = root.find(id);
+        if (m)
+            root.update(id, root.keepYours(m, fields));
+    }
+    function isMine(m: var, k: string): bool {
+        return !!(m?.mine?.[k] ?? m?.artSet?.[k]);
+    }
+    function keepYours(m: var, fields: var): var {
+        const next = Object.assign({}, fields), orig = Object.assign({}, m.orig ?? {});
+        for (const k of root.own)
+            if (k in next && root.isMine(m, k)) {
+                orig[k] = next[k];
+                next[k] = m[k];
+                if (m.src?.[k] || next.src)
+                    next.src = Object.assign({}, next.src ?? m.src, { [k]: m.src?.[k] ?? "you", ["orig_" + k]: next.src?.[k] ?? "" });
+            }
+        next.orig = orig;
+        return next;
+    }
+
+    // Your own edit of a detail (from: where a picked picture is from), or back to the
+    // source's (value null).
+    function edit(id: string, k: string, value: var, from: string): void {
+        const m = root.find(id);
+        if (!m)
+            return;
+        const back = value === null;
+        const orig = Object.assign({}, m.orig ?? {});
+        if (!back && !root.isMine(m, k))
+            orig[k] = m[k] ?? null;
+        const src = Object.assign({}, m.src ?? {});
+        if (back) {
+            src[k] = src["orig_" + k] ?? "";
+            delete src["orig_" + k];
+        } else {
+            if (!root.isMine(m, k))
+                src["orig_" + k] = src[k] ?? "";
+            src[k] = from || "you";
+        }
+        const now = back ? orig[k] ?? (k === "year" ? 0 : k === "genres" ? [] : "") : value;
+        if (back)
+            delete orig[k];
+        root.update(id, { [k]: now, orig: orig, src: src, mine: Object.assign({}, m.mine ?? {}, { [k]: !back }), artSet: Object.assign({}, m.artSet ?? {}, k === "cover" || k === "backdrop" ? { [k]: !back } : {}) });
+    }
+
+    // A season's own name or poster, from you.
+    function editSeason(id: string, number: int, fields: var): void {
+        const s0 = root.view(id)?.seasons.find(s => s.number === number);
+        const m = root.find(s0?.part ?? id);
+        number = s0?.own ?? number;
+        if (m)
+            root.update(m.id, { seasons: m.seasons.map(s => s.number === number ? Object.assign({}, s, fields) : s) });
     }
 
     // Replaces an entry with a rebuilt one (a new TMDB match), keeping its id and the
@@ -502,7 +716,7 @@ Singleton {
         const old = root.find(id);
         if (!old)
             return;
-        const next = JSON.parse(JSON.stringify(entry));
+        const next = Object.assign(JSON.parse(JSON.stringify(entry)), root.keepYours(old, JSON.parse(JSON.stringify(entry))), { mine: old.mine, artSet: old.artSet, into: old.into, apart: old.apart, gone: old.gone });
         next.id = old.id;
         next.added = old.added ?? next.added;
         if (next.kind === "show") {
@@ -518,10 +732,21 @@ Singleton {
     }
 
     // Moves / renumbers / renames one episode. fields: { season, number, title }.
+    // shortcut: an episode can't move into a season that comes from another combined show;
+    // it would need a new id there, and its history moved along.
     function editEpisode(showId: string, episodeId: string, fields: var): void {
-        const show = root.find(showId);
+        const v = root.view(showId), at = v?.seasons.find(s => s.episodes.some(e => e.id === episodeId));
+        const show = root.find(at?.part ?? showId);
         if (!show)
             return;
+        if (at?.part) {
+            showId = show.id;
+            const to = v.seasons.find(s => s.number === fields.season);
+            if (to && to.part !== at.part)
+                return;
+            if (fields.season !== undefined)
+                fields = Object.assign({}, fields, { season: to?.own ?? fields.season });
+        }
         const next = JSON.parse(JSON.stringify(show));
         let ep = null;
         for (const s of next.seasons) {
@@ -535,6 +760,8 @@ Singleton {
         }
         if (!ep)
             return;
+        if (fields.number !== undefined || fields.season !== undefined)
+            Skips.forget(showId);
         if (fields.number !== undefined)
             ep.number = Math.max(0, fields.number);
         if (fields.title !== undefined)
@@ -554,7 +781,7 @@ Singleton {
     }
 
     function removeEpisode(showId: string, episodeId: string): void {
-        const show = root.find(showId);
+        const show = root.find(root.view(showId)?.seasons.find(s => s.episodes.some(e => e.id === episodeId))?.part ?? showId);
         if (!show)
             return;
         const next = JSON.parse(JSON.stringify(show));
@@ -565,11 +792,7 @@ Singleton {
             s.episodes = s.episodes.filter(e => e.id !== episodeId);
         }
         next.seasons = next.seasons.filter(s => s.episodes.length);
-        if (!next.seasons.length) {
-            root.remove(showId);
-            return;
-        }
-        root.items = root.items.map(m => m.id === showId ? next : m);
+        root.items = next.seasons.length ? root.items.map(m => m.id === show.id ? next : m) : root.items.filter(m => m.id !== show.id);
         save.restart();
     }
 

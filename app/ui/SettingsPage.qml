@@ -149,6 +149,7 @@ TvPage {
         toggle("episodeNames", qsTr("Episode names"));
         r.push({ kind: "choice", id: "libraryUpdates", label: qsTr("Online changes"), sub: qsTr("New details for stored shows and movies"), value: (cfg.libraryUpdates ?? "ask") === "off" ? qsTr("Off") : qsTr("Let me review them") });
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
+        toggle("skipListen", qsTr("Find intros by listening"), qsTr("When no database knows an episode, compares its sound with the next one's (online episodes: downloads part of both)"));
         r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
         r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
 
@@ -569,108 +570,16 @@ TvPage {
             }
 
             // A tab per section, with LB / RB on either side.
-            Row {
-                id: tabStrip
-
+            PageTabs {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 128
-                spacing: 14
-
-                ButtonGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    button: "prevTab"
-                    size: 28
-                    opacity: TvConfig.data.showHints ? 1 : 0
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -8
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.setTab(root.tabIndex - 1)
-                    }
-                }
-
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-
-                    Repeater {
-                        model: root.tabs
-
-                        Rectangle {
-                            id: tabPill
-
-                            required property var modelData
-                            required property int index
-                            readonly property bool current: root.tabIndex === index
-
-                            // (Snug: ten tabs fit between the Tab buttons.)
-                            width: tabRow.implicitWidth + 26
-                            height: 56
-                            radius: 28
-                            color: current ? Colours.palette.m3primary : tabArea.containsMouse ? Qt.alpha(Colours.palette.m3onSurface, 0.08) : "transparent"
-
-                            Behavior on color {
-                                CAnim {}
-                            }
-
-                            FocusRing {
-                                anchors.fill: parent
-                                radius: 32
-                                shown: tabPill.current && root.tabsFocused && root.editing === ""
-                            }
-
-                            Row {
-                                id: tabRow
-
-                                anchors.centerIn: parent
-                                spacing: 8
-
-                                Symbol {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: tabPill.modelData.icon
-                                    size: 24
-                                    fill: tabPill.current ? 1 : 0
-                                    color: tabPill.current ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                                    opacity: tabPill.current ? 1 : 0.75
-                                }
-
-                                TText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: tabPill.modelData.label
-                                    font.pixelSize: 17
-                                    font.weight: tabPill.current ? 600 : 500
-                                    color: tabPill.current ? Colours.palette.m3onPrimary : Qt.alpha(Colours.palette.m3onSurface, 0.75)
-                                }
-                            }
-
-                            MouseArea {
-                                id: tabArea
-
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.tabsFocused = false;
-                                    root.setTab(tabPill.index);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                ButtonGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    button: "nextTab"
-                    size: 28
-                    opacity: TvConfig.data.showHints ? 1 : 0
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -8
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.setTab(root.tabIndex + 1)
-                    }
+                tabs: root.tabs
+                current: root.tabIndex
+                focused: root.tabsFocused && root.editing === ""
+                onStep: d => root.setTab(root.tabIndex + d)
+                onPicked: i => {
+                    root.tabsFocused = false;
+                    root.setTab(i);
                 }
             }
 

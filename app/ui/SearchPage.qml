@@ -110,7 +110,7 @@ TvPage {
         if (q === "")
             return [];
         if (root.plugin)
-            return (root.online?.items ?? []).map(e => Object.assign({}, Media.card(Media.find(e.id) ?? e), { group: e.kind }));
+            return (root.online?.items ?? []).map(e => Object.assign({}, Media.card(Media.view(e.id) ?? e), { group: e.kind }));
         const _ = History.items;
         const out = [];
         // 0 the whole title, 1 its start, 2 the start of a word in it, 3 anywhere in it
@@ -135,7 +135,7 @@ TvPage {
             for (const g of Library.games)
                 add(score(g.title), Object.assign(Shared.gameCard(g), { group: "game" }), 0);
         if (root.scope === "watch") {
-            for (const m of Media.items) {
+            for (const m of Media.library) {
                 const card = Media.card(m);
                 add(score(m.title), Object.assign({}, card, { group: m.kind === "show" ? "show" : "movie" }), 0.1);
                 for (const s of m.seasons ?? []) {

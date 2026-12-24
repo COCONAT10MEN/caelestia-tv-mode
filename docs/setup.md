@@ -188,23 +188,55 @@ time you open it.
 - **Music:** your files' own tags and covers first, then Deezer, iTunes, LRCLIB (lyrics)
   and Wikipedia (artist info) for what's missing. No key, and you can turn it off.
 
-**Picking a poster yourself:** a show's or movie's page → **Edit** → **Cover** or
-**Backdrop** shows every poster or backdrop TMDB has for it (any language), what it has
-now, and **Your own picture**. On a plugin's show the one you pick stays when the plugin
-updates its details. A season without a poster of its own shows the show's picture,
-blurred, with the season's number.
+### Editing a show or movie
 
-### Matches and where things came from
+A show's or movie's page → **Edit** → **Edit details**. What you change shows in the preview
+on the left. Every field says where it came from (TMDB, AniList, TVmaze, the plugin, the
+video), or has a lock and **You** once you've changed it: what you change stays when details
+are brought up to date, and **X** takes your change back.
+
+- **Details:** title, year, description and genres.
+- **Artwork:** the cover, the backdrop and a poster for each season. Each opens every
+  picture TMDB, AniList and TVmaze have, with where it's from, its size and its language, and
+  buttons above to see only one source, language or season (**LT/RT**). **Your own picture** is first.
+- **Match:** what it was matched with, and how to fix it.
+- **Episodes:** season names, and each episode's title and description.
+- **Skips:** the intros and credits found so far
+  ([how that works](controls.md#skip-intro-and-skip-credits)).
+
+A season without a poster of its own shows the show's picture, blurred, with the season's
+number.
+
+### When it got the wrong one
+
+**Edit → Fix match**: write the name and pick the right one from what TMDB, AniList and TVmaze
+have, each with how well it fits. If you have one season of a show that has several, it then
+asks which season it is.
+
+Some sites and folders list each season as a show of its own, like *Beyblade Burst
+Evolution*, which is season 2 of *Beyblade Burst*. TV mode recognises those and uses that
+season's names, pictures and skip times. For one that's already in your library with the
+wrong season it only suggests it: the page says so, and **Edit** has the button to take it.
+
+### Combining and separating shows
+
+**Edit → Combine or separate** on a show's page:
+
+- **Combine with another show:** the two become one in Watch, a season after another, like
+  *Beyblade Burst* and *Beyblade Burst Evolution*. Seasons of the same show keep their real
+  numbers; another show's follow on. The earlier one gives the name and pictures, which you
+  can change. You can combine more than two, and local files with online shows.
+- **Separate:** a show you combined, or one season of any show, gets its own place in Watch.
+
+Only how they're shown changes. Files stay where they are, online shows keep getting their
+new episodes, where you stopped is kept, and you can go back at any time. An episode can't be
+moved from one combined show's season into another's.
+
+### Match percentages
 
 When you add videos, each show or movie gets a match percentage: how sure TV mode is that
-it found the right one. **Change match** lists everything TMDB, AniList and TVmaze found
-for that name, each with its own percentage, so you can pick the right one even when TV
-mode wasn't sure. It works without a TMDB key too.
-
-While you're adding or editing something, it tells you where each piece came from: the
-title, description, cover and backdrop say "from TMDB" (or AniList, TVmaze, the video,
-you), and shows list where their season and episode details came from. You won't see any
-of this while just browsing your library.
+it found the right one. **Change match** lists everything it found for that name, so you can
+pick the right one even when TV mode wasn't sure. It works without a TMDB key too.
 
 ### Profiles, PINs and moving your settings
 

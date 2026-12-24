@@ -5,6 +5,7 @@ and turns what the user confirmed into Watch library entries.
     scan.py scan      request on stdin -> progress lines, then {"e": "result", "items": [...]}
     scan.py search    {"kind", "query", "year", "key"} -> {"results": [...]}
     scan.py match     {"item", "tmdb", "key"} -> {"item": ...}   (re-match one candidate)
+    scan.py parts     {"tmdb", "key"} -> {"title", "parts": [{"number", "name", "year", "episodes", "poster"}]}
     scan.py finalize  {"items": [...], "key"} -> progress lines, then {"e": "done", "entries": [...]}
     scan.py seasons   {"shows": [{"id", "tmdb", "numbers"}], "key"} -> {"shows": {id: {n: {"name", "poster"}}}}
 
@@ -796,6 +797,133 @@ def fallback_show(names, year, anime=None):
     return tvmaze_info(s) if s else {}
 
 
+# ============================================================ one season under its own name
+# "Beyblade Burst Evolution" is season 2 of Beyblade Burst on TMDB. A title like that is
+# matched to the show and to the season it really is: a season then carries "tmdbSeason"
+# (and "tmdbOffset", when it starts partway into TMDB's season), and everything that asks
+# TMDB for it goes through tmdb_place().
+
+ANIME_MAP = os.environ.get("TV_ANIME_MAP", "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json")
+
+
+def anime_map():
+    """Which TMDB show and season each anime is (Fribb's anime-lists), kept for a month."""
+    if anime_map.data is None:
+        dest = os.path.join(CACHE, "anime-list.json")
+        if not os.path.exists(dest) or time.time() - os.path.getmtime(dest) > 30 * 86400:
+            old = dest + ".old"
+            if os.path.exists(dest):
+                os.replace(dest, old)
+            if not download(ANIME_MAP, os.path.join("..", "anime-list.json")) and os.path.exists(old):
+                os.replace(old, dest)
+        try:
+            with open(dest, encoding="utf-8") as f:
+                anime_map.data = [x for x in json.load(f) if isinstance(x, dict)]
+        except (OSError, ValueError):
+            anime_map.data = []
+    return anime_map.data
+
+
+anime_map.data = None
+
+
+def on_tmdb(x, kind="tv"):
+    """The TMDB ids an anime-lists entry has."""
+    t = x.get("themoviedb_id")
+    t = t.get(kind) if isinstance(t, dict) else None
+    return t if isinstance(t, list) else [t] if t else []
+
+
+def anime_place(anilist):
+    """(tmdb show, season, episodes before it) of an AniList anime, or None."""
+    for x in anime_map():
+        if x.get("anilist_id") == anilist and on_tmdb(x):
+            n = (x.get("season") or {}).get("tmdb")
+            return (on_tmdb(x)[0], n, (x.get("episode_offset") or {}).get("tmdb") or 0) if n else None
+    return None
+
+
+def anime_of(tid, season, episode=1):
+    """The anime (anime-lists entry) that has this episode of a TMDB season, or None."""
+    here = [x for x in anime_map() if tid in on_tmdb(x) and (x.get("season") or {}).get("tmdb") == season
+            and ((x.get("episode_offset") or {}).get("tmdb") or 0) < episode]
+    return max(here, key=lambda x: (x.get("episode_offset") or {}).get("tmdb") or 0, default=None)
+
+
+def tmdb_place(s, number=0):
+    """(season, episode) on TMDB for an episode of one of our seasons."""
+    return int(s.get("tmdbSeason") or s["number"]), number + int(s.get("tmdbOffset") or 0)
+
+
+def season_in(title, info):
+    """The season of a TMDB show a title is about: its number ("Dr. Stone Season 3") or its
+    name ("Beyblade Burst Evolution"). 0 when it's just the show."""
+    show = [n for n in (info.get("name"), info.get("original_name")) if n]
+    if not title or any(norm(title) == norm(n) for n in show):
+        return 0
+    seasons = [x for x in info.get("seasons") or [] if x.get("season_number")]
+    number, _, rest, _ = folder_info(title)
+    if number and any(x["season_number"] == number for x in seasons) and any(similarity(rest, n) >= 0.9 for n in show):
+        return number
+    best, top = 0, 0.9
+    for x in seasons:
+        name = season_name(x.get("name") or "", x["season_number"])
+        r = max([similarity(title, name)] + [similarity(title, f"{n} {name}") for n in show]) if name else 0
+        # (A season called just like the show is the show.)
+        if r > top and not any(norm(name) == norm(n) for n in show):
+            best, top = x["season_number"], r
+    return best
+
+
+def lists(info, season):
+    """TMDB doesn't split every show where the makers did (Solo Leveling 2 is in season 1)."""
+    return any(x.get("season_number") == season for x in (info or {}).get("seasons") or [])
+
+
+def alone(c):
+    """Only a "season 1": its number says nothing about which season it really is."""
+    return c["kind"] == "show" and [s["number"] for s in c.get("seasons") or []] == [1]
+
+
+def find_place(c, tid=0, sure=0.93):
+    """(tmdb show, season, offset) when a title on its own is an anime that TMDB keeps as a
+    later season of another show, else None."""
+    m = anilist_search([c["guess"]["title"]], c["guess"]["year"]) if alone(c) else None
+    t = (m or {}).get("title") or {}
+    if not m or max(similarity(c["guess"]["title"], n) for n in [t.get("english"), t.get("romaji")] + (m.get("synonyms") or []) if n) < sure:
+        return None
+    at = anime_place(m["id"])
+    return at if at and (at[1] > 1 or at[2]) and (not tid or at[0] == tid) else None
+
+
+def place(c, info, season, offset=0):
+    """c is one season of the show it matched: that season's own name, year, story and
+    poster. Files take its real number; a source's list keeps its own ("keepNumbers")."""
+    s = c["seasons"][0]
+    x = next((x for x in info.get("seasons") or [] if x.get("season_number") == season), None)
+    if not x:
+        return
+    if not c.get("keepNumbers"):
+        s["number"] = season
+        for ep in s["episodes"]:
+            ep["number"] += offset
+        return  # (it joins the show, as that season)
+    s["tmdbSeason"], s["tmdbOffset"] = season, offset
+    show = info.get("name") or c["title"]
+    guess = c["guess"]["title"]
+    name = season_name(x.get("name") or "", season)
+    # (Its own title, unless that says another season.)
+    own = guess if norm(guess) != norm(show) and season_in(guess, info) in (0, season) else ""
+    c["title"] = own or (name if norm(show) in norm(name) else f"{show} {name}" if name else f"{show} Season {season}")
+    year = (x.get("air_date") or "")[:4]
+    c["year"] = int(year) if year.isdigit() else c.get("year", 0)
+    c["description"] = x.get("overview") or c.get("description") or ""
+    if x.get("poster_path"):
+        c["posterPath"] = x["poster_path"]
+        c["cover"] = img(x["poster_path"], "w342", f"tv-{info['id']}-s{season}-w342.jpg")
+    c["placed"] = season
+
+
 # ============================================================ every option, graded
 # "Change match" and the review list offer what every source found, each with how
 # well it fits (0-100): the name, the year, and for a movie its length. The best guess
@@ -1143,11 +1271,11 @@ def fill_episodes(c, key):
     tid = c.get("tmdb")
     data = {}
     if tid and key:
+        nums = [tmdb_place(s)[0] for s in c["seasons"]]
         with cf.ThreadPoolExecutor(4) as ex:
-            data = dict(zip([s["number"] for s in c["seasons"]],
-                            ex.map(lambda n: season_details(tid, n, key), [s["number"] for s in c["seasons"]])))
+            data = dict(zip(nums, ex.map(lambda n: season_details(tid, n, key), nums)))
     for s in c["seasons"]:
-        eps = data.get(s["number"], {})
+        eps = data.get(tmdb_place(s)[0], {})
         ss = s.setdefault("src", {})
         if eps.get("_name"):
             s["name"] = eps["_name"]
@@ -1157,7 +1285,7 @@ def fill_episodes(c, key):
             ss["poster"] = "tmdb"
         for ep in s["episodes"]:
             es = ep.setdefault("src", {"title": "files"})
-            e = eps.get(ep["number"])
+            e = eps.get(tmdb_place(s, ep["number"])[1])
             if e:
                 ep["tmdbTitle"] = e.get("name") or ""
                 ep["description"] = e.get("overview") or ""
@@ -1173,8 +1301,8 @@ def fill_episodes(c, key):
                     es["thumb"] = "tmdb"
     # What TMDB didn't have (a season it merged into another, no poster, no names, no
     # pictures), or everything when there's no TMDB: from the free fallbacks.
-    have = {s["number"]: [ep["number"] for ep in s["episodes"]] for s in c["seasons"]
-            if not s.get("posterUrl") or any(not ep.get("tmdbTitle") or generic_ep(ep["tmdbTitle"]) or not ep.get("stillPath") for ep in s["episodes"])}
+    have = {tmdb_place(s)[0]: [tmdb_place(s, ep["number"])[1] for ep in s["episodes"]] for s in c["seasons"]
+            if not s.get("posterUrl") or any(not ep.get("tmdbTitle") or generic_ep(ep["tmdbTitle"]) or (not ep.get("stillPath") and not c.get("keepNumbers")) for ep in s["episodes"])}
     if not have:
         return
     names, year, anime = tmdb_names(tid, key) if tid and key else ([], 0, None)
@@ -1184,7 +1312,7 @@ def fill_episodes(c, key):
         anime = c.get("anime")
     more = fallback_seasons(list(dict.fromkeys(n for n in names if n)), year, anime, have, c.get("ids"))
     for s in c["seasons"]:
-        f = more.get(s["number"])
+        f = more.get(tmdb_place(s)[0])
         if not f:
             continue
         ss = s.setdefault("src", {})
@@ -1195,7 +1323,7 @@ def fill_episodes(c, key):
             s["posterUrl"] = f["poster"]
             ss["poster"] = f["src"].get("poster", "")
         for ep in s["episodes"]:
-            n = ep["number"]
+            n = tmdb_place(s, ep["number"])[1]
             es = ep.setdefault("src", {"title": "files"})
             t = f["titles"].get(n)
             if t and (not ep.get("tmdbTitle") or generic_ep(ep["tmdbTitle"])):
@@ -1238,12 +1366,13 @@ def check_seasons(c):
     have = c.get("tmdbSeasons") or {}
     problems = []
     for s in c["seasons"]:
-        count = have.get(str(s["number"]))
-        top = max(e["number"] for e in s["episodes"])
+        n, before = tmdb_place(s)
+        count = have.get(str(n))
+        top = max(e["number"] for e in s["episodes"]) + before
         if count is None:
-            problems.append(f"TMDB doesn't list a Season {s['number']} for this show.")
+            problems.append(f"TMDB doesn't list a Season {n} for this show.")
         elif count and top > count:
-            problems.append(f"Season {s['number']} goes up to episode {top}, but TMDB lists {count}.")
+            problems.append(f"Season {n} goes up to episode {top}, but TMDB lists {count}.")
     return problems
 
 
@@ -1277,6 +1406,15 @@ def match_show(c, key):
         return match_show_free(c, "Add a TMDB key in Settings for the best covers, episode names and details.")
     res = search("show", c["guess"]["title"], c["guess"]["year"], key)
     c["alternatives"] = search_all("show", c["guess"]["title"], c["guess"]["year"], key, limit=12)
+    at = find_place(c, sure=0.7) if not res or res[0]["_sim"] <= 0.72 else None
+    info = tmdb(f"tv/{at[0]}", key) if at else None
+    if lists(info, at and at[1]):
+        apply_show(c, info, key)
+        place(c, info, at[1], at[2])
+        fill_episodes(c, key)
+        c["confidence"] = "likely"
+        c["notes"].insert(0, f"“{c['guess']['title']}” is season {at[1]} of “{info.get('name')}”. Check it's right.")
+        return c
     if not res:
         match_show_free(c, "")
         c["confidence"] = "unsure"
@@ -1304,7 +1442,22 @@ def match_show(c, key):
         if not problems:
             break
     r, info = best
+    # A title that's really a later season of a show (its name or number says so, or it's an
+    # anime TMDB files that way).
+    at = None
+    if alone(c) and norm(c["guess"]["title"]) not in (norm(info.get("name")), norm(info.get("original_name"))):
+        n = season_in(c["guess"]["title"], info)
+        at = (info["id"], n, 0) if n else find_place(c, info["id"] if r["_sim"] > 0.95 else 0)
+        if at and at[0] != info["id"]:
+            info = tmdb(f"tv/{at[0]}", key) or info
+        if at and at[0] == info["id"] and not lists(info, at[1]):
+            # AniList has it as its own show, with its own names and pictures.
+            return match_show_free(c, "")
     apply_show(c, info, key)
+    if at and at[0] == info["id"] and (at[1] > 1 or at[2]):
+        place(c, info, at[1], at[2])
+        best_problems = check_seasons(c)
+        c["notes"].insert(0, f"“{c['guess']['title']}” is season {at[1]} of “{info.get('name')}”.")
     c["accuracy"] = rate([c["guess"]["title"]], c["guess"]["year"], [result_title(r), r.get("original_name")], result_year(r))
     fill_episodes(c, key)
     # TMDB without a poster, backdrop or description for it: the free sources' own.
@@ -1425,17 +1578,25 @@ def cmd_search(req):
 
 
 def cmd_match(req):
-    """The user picked a TMDB entry for a candidate (or "none" to keep the file names)."""
-    key = (req.get("key") or "").strip()
-    c = req["item"]
     pick = req.get("pick") or ({"source": "tmdb", "id": req["tmdb"]} if req.get("tmdb") else None)
+    out({"item": repick(req["item"], pick, (req.get("key") or "").strip())})
+
+
+def repick(c, pick, key):
+    """The user picked a match for a candidate (None: keep the file names): {"source", "id",
+    "accuracy"}, with "season" when it's one season of that show."""
+    # An anime TMDB has too: TMDB's episode names and pictures, for the season it is.
+    if pick and pick.get("source") == "anilist" and key and alone(c):
+        at = anime_place(int(pick["id"]))
+        if at and lists(tmdb(f"tv/{at[0]}", key), at[1]):
+            pick = dict(pick, source="tmdb", id=at[0], season=at[1], offset=at[2])
     tid = pick["id"] if pick and pick.get("source") == "tmdb" else None
     for k in ("tmdb", "tmdbSeasons", "posterPath", "backdropPath", "tmdbRuntime", "coverUrl", "backdropUrl", "src", "anime", "ids", "accuracy"):
         c.pop(k, None)
     for s in c.get("seasons", []):
         s.pop("src", None)
-        s.pop("posterUrl", None)
-        s.pop("name", None)
+        for k in ("posterUrl", "name", "tmdbSeason", "tmdbOffset"):
+            s.pop(k, None)
         for ep in s["episodes"]:
             ep.pop("thumbUrl", None)
             ep["src"] = {"title": "files"}
@@ -1476,14 +1637,31 @@ def cmd_match(req):
         c["notes"] = [n for n in c["notes"] if n.startswith("Found in")] + ["You picked this match."]
     else:
         c["accuracy"] = pick.get("accuracy") or 0
-        apply_show(c, tmdb(f"tv/{tid}", key) or {"id": tid}, key)
+        info = tmdb(f"tv/{tid}", key) or {"id": tid}
+        apply_show(c, info, key)
+        if pick.get("season") and alone(c) and (int(pick["season"]) > 1 or pick.get("offset")):
+            place(c, info, int(pick["season"]), int(pick.get("offset") or 0))
         fill_episodes(c, key)
         problems = check_seasons(c)
         c["confidence"] = "likely" if problems else "sure"
         c["notes"] = problems[:2] + [n for n in c["notes"] if n.startswith(("Two files", "Season", "No season"))
                                      and "TMDB" not in n] + ["You picked this match."]
     c["notes"] = list(dict.fromkeys(c["notes"]))
-    out({"item": c})
+    return c
+
+
+def cmd_parts(req):
+    """A TMDB show's seasons, for saying which one something is."""
+    info = tmdb(f"tv/{int(req.get('tmdb') or 0)}", (req.get("key") or "").strip()) or {}
+    seasons = [x for x in info.get("seasons") or [] if x.get("season_number")]
+
+    def one(x):
+        n = x["season_number"]
+        return {"number": n, "name": season_name(x.get("name") or "", n), "episodes": x.get("episode_count") or 0,
+                "year": int((x.get("air_date") or "0")[:4] or 0), "overview": (x.get("overview") or "")[:400],
+                "poster": img(x.get("poster_path"), "w342", f"tv-{info['id']}-s{n}-w342.jpg")}
+    with cf.ThreadPoolExecutor(6) as ex:
+        out({"title": info.get("name") or "", "parts": list(ex.map(one, seasons))})
 
 
 def cmd_finalize(req):
@@ -1571,6 +1749,8 @@ def cmd_finalize(req):
                 o = own.get(s["number"], {})
                 if o.get("name"):
                     s["name"] = o["name"]
+                if o.get("tmdbSeason"):
+                    s["tmdbSeason"], s["tmdbOffset"] = o["tmdbSeason"], o.get("tmdbOffset") or 0
                 if o.get("posterUrl"):
                     s["poster"] = download(o["posterUrl"], f"{stem}-s{s['number']}-poster.jpg")
                 if o.get("src"):
@@ -1601,6 +1781,10 @@ def cmd_seasons(req):
         found = {}
         need = {}
         for n, nums in have.items():
+            # (One season under its own name isn't TMDB's season of that number: skipped,
+            # its names came with the match.)
+            if str(n) in (show.get("placed") or []):
+                continue
             d = season_details(tid, n, key) if tid and key else {}
             eps = {k: v for k, v in d.items() if isinstance(k, int)}
             g = blank(None)
@@ -1668,24 +1852,74 @@ def frames_cmd():
 
 
 def cmd_art(req):
-    """Every poster and backdrop TMDB has for a show or movie (found by its TMDB id, or
-    its title and year), for picking one: {"posters": [{"url", "thumb"}], "backdrops": [...]}."""
+    """Every poster and backdrop the sources have for a show or movie, for picking one:
+    {"posters": [{"url", "thumb", "src", "lang", "w", "h", "season"}], "backdrops": [...],
+     "failed": [sources that didn't answer]}. "season" is the TMDB season it's really about."""
     key = (req.get("key") or "").strip()
-    kind = "tv" if req.get("kind") == "show" else "movie"
-    tid = int(req.get("tmdb") or 0)
-    if not tid and req.get("title"):
-        params = {"query": req["title"], "include_adult": "false"}
-        if req.get("year"):
-            params["year" if kind == "movie" else "first_air_date_year"] = int(req["year"])
-        hits = ((tmdb(f"search/{kind}", key, **params) or {}).get("results") or [])
-        tid = hits[0]["id"] if hits else 0
-    got = (tmdb(f"{kind}/{tid}/images", key) or {}) if tid else {}
+    show = req.get("kind") == "show"
+    kind = "tv" if show else "movie"
+    title, year = req.get("title") or "", int(req.get("year") or 0)
+    tid, season = int(req.get("tmdb") or 0), int(req.get("season") or 0)
+    ids = req.get("ids") or {}
+    if not tid and title and key:
+        hit = next(iter(search("show" if show else "movie", title, year, key)), None)
+        # (Only a close name: another show's posters are worse than none.)
+        tid = hit["id"] if hit and hit["_sim"] > 0.85 else 0
 
-    def pics(lst, big, small):
-        return [{"url": TMDB_IMG + big + i["file_path"], "thumb": TMDB_IMG + small + i["file_path"]}
-                for i in (lst or [])[:40] if i.get("file_path")]
-    out({"tmdb": tid, "posters": pics(got.get("posters"), "w780", "w342"),
-         "backdrops": pics(got.get("backdrops"), "w1280", "w500")})
+    def pic(url, small, src, lang="", w=0, h_=0, season=0):
+        return {"url": url, "thumb": small, "src": src, "lang": lang or "", "w": w or 0, "h": h_ or 0, "season": season}
+
+    def tmdb_pics(lst, big, small, n=0):
+        return [pic(TMDB_IMG + big + i["file_path"], TMDB_IMG + small + i["file_path"], "tmdb", i.get("iso_639_1"),
+                    i.get("width"), i.get("height"), n) for i in (lst or [])[:60] if i.get("file_path")]
+
+    def from_tmdb():
+        if not tid or not key:
+            return [], []
+        own = (tmdb(f"tv/{tid}/season/{season}/images", key) or {}) if season and show else {}
+        got = tmdb(f"{kind}/{tid}/images", key)
+        if got is None:
+            raise OSError
+        return (tmdb_pics(own.get("posters"), "w780", "w342", season) + tmdb_pics(got.get("posters"), "w780", "w342"),
+                tmdb_pics(got.get("backdrops"), "original", "w500"))
+
+    def from_anilist():
+        x = anime_of(tid, season or 1) if tid and show else next((x for x in anime_map() if tid and tid in on_tmdb(x, "movie")), None)
+        i = ids.get("anilist") or (x or {}).get("anilist_id")
+        m = anilist_by_id(i) if i else None
+        if not m:
+            return [], []
+        c = m.get("coverImage") or {}
+        return ([pic(c["extraLarge"], c.get("large") or c["extraLarge"], "anilist")] if c.get("extraLarge") else [],
+                [pic(m["bannerImage"], m["bannerImage"], "anilist")] if m.get("bannerImage") else [])
+
+    def from_tvmaze():
+        if not show:
+            return [], []
+        names, y = (tmdb_names(tid, key)[:2] if tid and key else ([], 0))
+        m = {"id": ids["tvmaze"]} if ids.get("tvmaze") else tvmaze_show([n for n in names if n] or [title], y or year)
+        posters, backdrops = [], []
+        for i in (get_json(f"{TVMAZE}shows/{m['id']}/images") if m else None) or []:
+            r = i.get("resolutions") or {}
+            o, small = r.get("original") or {}, (r.get("medium") or r.get("original") or {}).get("url")
+            to = posters if i.get("type") == "poster" else backdrops if i.get("type") == "background" else None
+            if o.get("url") and to is not None:
+                to.append(pic(o["url"], small, "tvmaze", "", o.get("width"), o.get("height")))
+        return posters, backdrops
+
+    posters, backdrops, failed = [], [], []
+    with cf.ThreadPoolExecutor(3) as ex:
+        jobs = [(n, ex.submit(f)) for n, f in (("tmdb", from_tmdb), ("anilist", from_anilist), ("tvmaze", from_tvmaze))]
+        for n, j in jobs:
+            try:
+                p, b = j.result()
+                posters += p
+                backdrops += b
+            except (OSError, KeyError, TypeError, ValueError):
+                failed.append(n)
+    # The season's own first, then as the sources rank them.
+    out({"tmdb": tid, "posters": list({p["url"]: p for p in reversed(posters)}.values())[::-1],
+         "backdrops": list({p["url"]: p for p in backdrops}.values()), "failed": failed})
 
 
 def cmd_save(req):
@@ -1700,7 +1934,7 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "frames":
         return frames_cmd()
-    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons", "art", "save") else {}
+    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons", "parts", "art", "save") else {}
     if cmd == "scan":
         cmd_scan(req)
     elif cmd == "search":
@@ -1711,6 +1945,8 @@ def main():
         cmd_finalize(req)
     elif cmd == "seasons":
         cmd_seasons(req)
+    elif cmd == "parts":
+        cmd_parts(req)
     elif cmd == "art":
         cmd_art(req)
     elif cmd == "save":

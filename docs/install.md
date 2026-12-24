@@ -16,11 +16,12 @@ For movies and shows you also need:
   matches your Qt. Until then, or without them, videos still play in plain mpv.
 - `ffmpeg` and `ffmpegthumbnailer` for lengths and episode thumbnails.
 - `yt-dlp` for web videos (stream links you added before, and plugins that hand over a web page).
+- `chromaprint` and `python-numpy` (optional) for [finding intros and credits by listening](controls.md#skip-intro-and-skip-credits).
 
 On Arch and CachyOS:
 
 ```bash
-sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp
+sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp chromaprint python-numpy
 ```
 
 Grab the zip from the [latest release](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/latest), unzip it and double-click

@@ -11,19 +11,23 @@ TvPage {
     id: root
 
     property var card: null
-    readonly property var show: Media.find(card?.id ?? "") ?? root.fetched ?? card?.item ?? null
+    readonly property var show: Media.view(card?.id ?? "") ?? root.fetched ?? card?.item ?? null
     // From an online source (SourcePlugins): the full show as it sent it, while it isn't
     // in your library; how that went.
     property var fetched: null
     property bool fetching: false
     property var fetchError: null
     property real staleAt: 0
-    readonly property bool remote: root.show?.source === "plugin"
-    readonly property bool inLibrary: Media.find(root.show?.id ?? "") !== null
+    // Its entries: one, unless it's several shows combined.
+    readonly property var sources: Media.sources(root.show)
+    readonly property bool remote: root.sources.some(p => p.source === "plugin")
+    // The one whose options (a language, say) are its buttons.
+    readonly property var optioned: root.sources.find(p => p.options?.length) ?? root.show
+    readonly property bool inLibrary: Media.view(root.show?.id ?? "") !== null
     readonly property var downloads: {
         const out = {};
         for (const [k, v] of Object.entries(SourcePlugins.downloads))
-            if (v.show === root.show?.id)
+            if (root.sources.some(p => p.id === v.show))
                 out[k] = v;
         return out;
     }
@@ -73,6 +77,10 @@ TvPage {
     signal play(var playlist)
     signal addEpisodes(var show)
     signal edit(var show)
+    // Edit, at its Match tab.
+    signal fixMatch(var show)
+    // Edit, at combining and separating.
+    signal combine(var show)
     // The whole show, a season or picked episodes (DownloadPopup).
     signal openDownload(var show)
     // A menu out of one of the buttons (ButtonMenu): mark, { title, items, choose }.
@@ -102,11 +110,11 @@ TvPage {
         const play = { id: "resume", label: live?.cta ?? qsTr("Play"), primary: true };
         if (root.remote) {
             // Nothing left to download: no button for it.
-            const dl = Object.keys(root.downloads).length ? [{ id: "stop", label: qsTr("Stop downloads"), icon: "stop_circle" }] : Media.episodes(root.show).some(e => !e.path) ? [{ id: "download", label: qsTr("Download"), icon: "download" }] : [];
-            const opts = SourcePlugins.optionButtons(root.show.id, root.show.options);
+            const dl = Object.keys(root.downloads).length ? [{ id: "stop", label: qsTr("Stop downloads"), icon: "stop_circle" }] : Media.episodes(root.show).some(e => e.remote && !e.path) ? [{ id: "download", label: qsTr("Download"), icon: "download" }] : [];
+            const opts = SourcePlugins.optionButtons(root.optioned.id, root.optioned.options);
             if (!root.inLibrary)
                 return [play].concat(opts, [{ id: "addLib", label: qsTr("Add to library"), icon: "library_add" }], dl);
-            return [play].concat(opts, dl, [{ id: "edit", label: qsTr("Edit"), icon: "edit" }]);
+            return [play].concat(opts, dl, root.show.source === "plugin" ? [] : [{ id: "add", label: qsTr("Add episodes"), icon: "add" }], [{ id: "edit", label: qsTr("Edit"), icon: "edit" }]);
         }
         return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }];
     }
@@ -124,6 +132,8 @@ TvPage {
         const failed = d.filter(x => x.error);
         if (failed.length)
             return (failed.length === 1 ? qsTr("A download failed: %1") : qsTr("%2 downloads failed: %1").arg(failed.length)).arg(failed[0].error.title + (failed[0].error.message ? " " + failed[0].error.message : ""));
+        if (root.show?.suggest)
+            return qsTr("This looks like season %1, “%2”. Open Edit to use its names and pictures.").arg(root.show.suggest.season).arg(root.show.suggest.name || root.show.suggest.title);
         // Downloads going show by the clock (top right), not here.
         return "";
     }
@@ -142,8 +152,13 @@ TvPage {
         });
     }
 
+    function sync(): void {
+        for (const p of root.sources)
+            SourcePlugins.sync(p.id);
+    }
+
     function download(list: var): void {
-        const todo = (list ?? []).filter(e => !e.path);
+        const todo = (list ?? []).filter(e => e.remote && !e.path);
         if (todo.length)
             SourcePlugins.download(root.show, todo);
     }
@@ -158,7 +173,7 @@ TvPage {
     Component.onCompleted: {
         // From a source: in your library, brought up to date; otherwise fetched in full.
         if (root.remote && root.inLibrary)
-            SourcePlugins.sync(root.show.id);
+            root.sync();
         else if (root.remote)
             root.fetch();
         root.pickStart();
@@ -204,24 +219,38 @@ TvPage {
         } else if (id === "download") {
             root.openDownload(root.show);
         } else if (id === "stop") {
-            SourcePlugins.cancel(root.show.id);
+            for (const p of root.sources)
+                SourcePlugins.cancel(p.id);
         } else if (id.startsWith("opt:")) {
             // A language, a version ...: its episodes may differ, so they're asked for again.
-            root.openMenu("action:" + id, SourcePlugins.optionMenu(root.show.id, root.show.options, id, () => {
+            root.openMenu("action:" + id, SourcePlugins.optionMenu(root.optioned.id, root.optioned.options, id, () => {
+                // The same choice for the shows combined with it.
+                const o = id.slice(4), to = SourcePlugins.optionsFor(root.optioned.plugin, root.optioned.id)[o];
+                for (const p of root.sources)
+                    if (p.id !== root.optioned.id && p.options?.some(x => x.id === o && x.choices.some(c => c.id === to)))
+                        SourcePlugins.setOption(p.id, o, to);
                 if (root.inLibrary)
-                    SourcePlugins.sync(root.show.id);
+                    root.sync();
                 else
                     root.fetch();
             }));
         } else if (id === "edit") {
             root.openMenu("action:edit", {
-                items: [
-                    { id: "details", icon: "edit", label: qsTr("Edit details"), sub: qsTr("Name, pictures and episodes") },
+                items: (root.show.suggest ? [{ id: "suggest", icon: "lightbulb", label: qsTr("Use season %1's details").arg(root.show.suggest.season), sub: root.show.suggest.name || root.show.suggest.title }] : []).concat([
+                    { id: "details", icon: "edit", label: qsTr("Edit details"), sub: qsTr("Name, pictures, episodes and skips") },
+                    { id: "match", icon: "travel_explore", label: qsTr("Fix match"), sub: qsTr("Wrong show or season? Pick the right one") },
+                    { id: "combine", icon: "merge", label: qsTr("Combine or separate"), sub: qsTr("Two shows as one, or a season on its own") },
                     { id: "remove", icon: "delete", label: root.remote ? qsTr("Remove from library") : qsTr("Remove show"), confirm: qsTr("Press again to remove"), danger: true }
-                ],
+                ]),
                 choose: pick => {
                     if (pick === "details")
                         root.edit(root.show);
+                    else if (pick === "match")
+                        root.fixMatch(root.show);
+                    else if (pick === "combine")
+                        root.combine(root.show);
+                    else if (pick === "suggest")
+                        SourcePlugins.takeSuggestion(root.show.id, true);
                     else if (pick === "remove") {
                         Media.remove(root.show.id);
                         root.closed();

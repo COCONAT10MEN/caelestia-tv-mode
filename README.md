@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-3.0.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-3.3.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-3.4.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -86,8 +86,14 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 - **One volume, up to 200%.** The same volume in your menu, the video player and the
   music player, boosted past 100 like VLC. The volume keys (and + / −) work on every
   screen with a bar that pops up, and past 125% it checks with you once first.
-- **Pick any poster.** Edit a show or movie to choose from every poster and backdrop
-  TMDB has for it, or use your own picture.
+- **Skips intros and credits by itself.** For your files and online episodes alike: it asks
+  four databases, listens for the music episodes share when they don't know, and uses the
+  surest. [How it works](docs/controls.md#skip-intro-and-skip-credits).
+- **Edit anything.** Names, descriptions, seasons, episodes, and any cover, backdrop or
+  season poster from TMDB, AniList and TVmaze or your own, each with where it came from.
+  Wrong show or wrong season? Write the name and [pick the right one](docs/setup.md#when-it-got-the-wrong-one).
+- **Combine shows, or separate them.** Two shows as one, a season after another, or a
+  season as its own show, and [back again](docs/setup.md#combining-and-separating-shows) whenever you like.
 - **Downloads, like Steam's.** Your menu → Downloads: what's downloading now with its
   size, speed and time left, what's up next (move one up or remove it), the games Steam is
   installing or updating (pause, resume, reorder or remove them too), one at a time, and
@@ -126,11 +132,11 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
 ## Install
 
 Needs Caelestia KDE 3.0.0 or newer, `python3`, `git` and `sdl3`. For videos you'll also
-want `mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp`. On Arch
-and CachyOS:
+want `mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp`, and
+`chromaprint python-numpy` to find intros by listening. On Arch and CachyOS:
 
 ```bash
-sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp
+sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp chromaprint python-numpy
 ```
 
 Then grab the zip from the [latest release](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/latest),
@@ -170,6 +176,9 @@ What's new in each version is in the [releases](https://github.com/COCONAT10MEN/
 - [Deezer](https://developers.deezer.com), [iTunes Search](https://performance-partners.apple.com/search-api), [LRCLIB](https://lrclib.net) and [Wikipedia](https://www.wikipedia.org): music covers, details, lyrics and artist info (free, no account)
 - [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList data) and [TVmaze](https://www.tvmaze.com) (data licensed [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/)): whatever TMDB doesn't have, or everything when there's no TMDB key (free, no account)
+- [IntroDB](https://introdb.app), [TheIntroDB](https://theintrodb.org), [SkipDB](https://skipdb.tv) (data licensed [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) and [AniSkip](https://aniskip.com): where intros and credits are (free, no account)
+- [anime-lists](https://github.com/Fribb/anime-lists) by Fribb: which season of a show an anime is
+- [Chromaprint](https://acoustid.org/chromaprint) and [NumPy](https://numpy.org): finding intros by listening
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
 ## License

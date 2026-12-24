@@ -18,7 +18,7 @@ ButtonMenuPage {
 
     readonly property var all: root.movie ? [] : Media.episodes(root.show)
     function notYet(list: var): var {
-        return list.filter(e => !e.path && !SourcePlugins.downloads[e.id]);
+        return list.filter(e => e.remote && !e.path && !SourcePlugins.downloads[e.id]);
     }
     readonly property var pickable: root.notYet(root.all)
     readonly property var seasons: root.show?.seasons ?? []
@@ -308,7 +308,7 @@ ButtonMenuPage {
             root.qualities = [];
             return;
         }
-        SourcePlugins.stream(root.show.plugin, root.movie ? "movie" : "episode", first.remote, s => root.qualities = s?.qualities ?? [], first.id);
+        SourcePlugins.stream((first.part ? Media.find(first.part) : root.show).plugin, root.movie ? "movie" : "episode", first.remote, s => root.qualities = s?.qualities ?? [], first.id);
     }
     // The last resolution used, if it's still there.
     onQualitiesChanged: {

@@ -33,7 +33,7 @@ Item {
     property int menuIndex: 0
 
     readonly property var filters: [
-        { id: "all", label: qsTr("All"), count: Media.items.length },
+        { id: "all", label: qsTr("All"), count: Media.library.length },
         { id: "show", icon: "live_tv", label: qsTr("TV shows"), count: Media.shows.length },
         { id: "movie", icon: "movie", label: qsTr("Movies"), count: Media.movies.length },
         { id: "continue", icon: "history", label: qsTr("Continue watching"), count: Media.continueItems.length }
@@ -68,7 +68,7 @@ Item {
         const _ = History.items;
         if (!root.rowsMode)
             return [];
-        return root.rowsData.rows.map(r => ({ title: r.title, cards: r.items.map(e => Media.card(Media.find(e.id) ?? e)) })).concat(root.cards.length ? [{ title: qsTr("Everything"), cards: root.cards, all: true }] : []);
+        return root.rowsData.rows.map(r => ({ title: r.title, cards: r.items.map(e => Media.card(Media.view(e.id) ?? e)) })).concat(root.cards.length ? [{ title: qsTr("Everything"), cards: root.cards, all: true }] : []);
     }
     property int rowAt: 0
     // The column each row was left at.
@@ -104,12 +104,12 @@ Item {
                 list.sort((a, b) => (a.title ?? "").localeCompare(b.title ?? ""));
             else if (by)
                 list.sort((a, b) => by === "new" ? (b.year ?? 0) - (a.year ?? 0) : (a.year ?? 9999) - (b.year ?? 9999));
-            return list.map(e => Media.card(Media.find(e.id) ?? e));
+            return list.map(e => Media.card(Media.view(e.id) ?? e));
         }
         if (root.filter === "continue")
             return Media.continueItems;
         if (root.filter === "all")
-            return Media.items.slice().sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "")).map(m => Media.card(m));
+            return Media.library.slice().sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "")).map(m => Media.card(m));
         return (root.filter === "show" ? Media.shows : Media.movies).map(m => Media.card(m));
     }
     // The card last picked: it stays framed (and its picture behind) while the chips or
@@ -136,7 +136,7 @@ Item {
         return { icon: "", text: "", bad: false };
     }
 
-    readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.find(root.focused.id)
+    readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.view(root.focused.id)
 
     readonly property var hints: root.menuOpen ? (root.plugin ? [
         { button: "accept", label: qsTr("Next choice") },

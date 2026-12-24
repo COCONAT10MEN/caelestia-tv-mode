@@ -74,16 +74,8 @@ loads again with the new choice.
 moves to the next choice, and the episodes are asked for again with it. Each title keeps
 its own choice, and it's used for playing and downloading too.
 
-**Skip intro / Skip credits:** when the plugin says where an episode's opening or closing
-credits are, the player offers **Skip intro** (left) or, in the credits, the **Up next** card
-with the next episode (**Skip credits** on the last one) on the right, and
-lights up the matching button in its bar, like it does for videos with chapters. Each has
-its own row in the player's Settings, per show: **Intro skip** and **Credits skip**, on
-**Synced** by default. The pop-ups have their own button: R3 on a controller, S on a
-keyboard. **Off** shows no skip button, and **Your own** uses times you set
-with left/right or measure (**Measure the intro** / **Measure the credits**: press A when
-it starts, then again when it ends). Your own credits are kept as time before the end, so
-they fit every episode of the show.
+**Skip intro / Skip credits** work on a plugin's episodes like on your own files: TV mode
+[finds the times itself](controls.md#skip-intro-and-skip-credits), the plugin sends nothing.
 
 **Downloads** go to your TV shows folder (`<Show (Year)>/Season N/`) or Movies folder
 (`<Movie (Year)>/`). TV mode asks for both the first time it starts (Settings → Watch
@@ -97,8 +89,9 @@ still in the plugin's tab, and downloaded files stay on disk.
 **Where the details come from.** When you add a show or movie, TV mode looks it up on
 TMDB, AniList and TVmaze, like a folder you add, even if you never download it. If it
 finds a match you get those titles, pictures and episode names; if not, it keeps the
-plugin's own. In **Edit**, **Details** switches between the two whenever you like. For
-movies, the online lookup needs a [TMDB key](tmdb-key.md).
+plugin's own. In **Edit → Match** you can switch between the two, or pick another match,
+whenever you like. A site often lists each season as a show of its own ("My Show
+[Season 2's name]"): TV mode recognises those and uses that season's details. For movies, the online lookup needs a [TMDB key](tmdb-key.md).
 
 Shows in your library are brought up to date when you open them: new episodes join, and
 episodes you downloaded stay, even if the plugin stops listing them.
@@ -261,14 +254,9 @@ A stream:
 }
 ```
 
-A stream may also say where the opening is, in seconds, so the player offers **Skip
-intro**: `"intro": { "start": 62, "end": 151 }`, and where the closing credits are, for
-**Skip credits**: `"outro": { "start": 1302, "end": 1380 }` (with a next episode,
-its Up next card shows there and plays it). Times taken on a different cut of the episode (a site like
-AniSkip measures its own copy) can say that copy's length, `"length": 1440`: the player
-moves the credits so they sit as far from the end of the video it's playing. Downloaded
-episodes ask for the stream too, only for these times, and a show remembers the last times
-you sent for the episodes you send none for.
+
+Where the intro and the credits are isn't the plugin's job: TV mode finds that itself, for
+every source (an `intro` or `outro` in the answer is ignored).
 
 A stream may also offer other resolutions, each with its own link. The player then shows
 a **Resolution** button beside Speed (and a row in its Settings; Auto plays `url`), remembers the pick for your plugin,
@@ -483,7 +471,7 @@ change it.
 A source plugin for [Caelestia TV Mode](https://github.com/COCONAT10MEN/caelestia-tv-mode)
 that brings My Service into Watch.
 
-✅ Tested with TV mode 3.2.0
+✅ Tested with TV mode 3.4.0
 
 ![My Plugin's tab in Watch](screenshots/tab.png)
 
@@ -510,7 +498,7 @@ added from it stay in your library, and downloads stay on disk.
 
 ## Requirements
 
-- TV mode 3.2.0 or newer
+- TV mode 3.4.0 or newer
 - Python 3 (nothing else)
 
 ## What it can do
@@ -519,7 +507,7 @@ added from it stay in your library, and downloads stay on disk.
 - Filters: Order, Genre
 - Settings: Quality (1080p / 720p)
 - Per-show option: Language (Subbed / Dubbed)
-- Skip intro and Skip credits, downloads in 1080p and 720p
+- Downloads in 1080p and 720p
 
 ## Logging in (only if it needs one)
 

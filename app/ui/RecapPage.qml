@@ -25,7 +25,7 @@ TvPage {
     readonly property var slides: {
         const s = root.sum, out = [];
         const show = s.shows[0], movie = s.movies[0], song = s.songs[0], artist = s.artists[0], game = s.games[0];
-        const mediaOf = e => Media.find(e?.id ?? "");
+        const mediaOf = e => Media.view(e?.id ?? "");
         const songOf = e => Music.tracks.find(t => t.path === e?.id);
         const total = s.watchSecs + s.musicSecs + s.gameSecs;
         out.push({ kicker: qsTr("YOUR %1 IN TV MODE").arg(root.year), big: qsTr("Let's look back"), line: qsTr("What you watched, heard and played this year."), cover: "", art: root.art(mediaOf(show)?.backdrop ?? mediaOf(show)?.cover ?? Library.find(game?.id ?? "")?.hero ?? "") });

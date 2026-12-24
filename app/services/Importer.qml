@@ -85,8 +85,9 @@ Singleton {
 
     // Every poster and backdrop TMDB has for it (Edit -> Cover / Backdrop):
     // done({ posters: [{ url, thumb }], backdrops: [...] }), or done(null) when it can't.
-    function art(kind: string, tmdbId: int, title: string, year: int, done: var): void {
-        const p = oneShot.createObject(root, { command: root.helper.concat(["art"]), request: { kind: kind, tmdb: tmdbId, title: title, year: year, key: root.key } });
+    function art(m: var, done: var): void {
+        const s = (m.seasons ?? []).length === 1 ? m.seasons[0] : null;
+        const p = oneShot.createObject(root, { command: root.helper.concat(["art"]), request: { kind: m.kind ?? "movie", tmdb: m.tmdb ?? 0, title: m.title ?? "", year: m.year ?? 0, ids: m.ids ?? null, season: m.artSeason || s?.tmdbSeason || 0, key: root.key } });
         p.finished.connect(j => done(j));
         p.running = true;
     }
@@ -102,6 +103,13 @@ Singleton {
     function search(kind: string, query: string, year: int, done: var): void {
         const p = oneShot.createObject(root, { command: root.helper.concat(["search"]), request: { kind: kind, query: query, year: year, key: root.key } });
         p.finished.connect(j => done(j?.results ?? []));
+        p.running = true;
+    }
+
+    // A TMDB show's seasons: done([{ number, name, year, episodes, poster, overview }])
+    function parts(tmdb: int, done: var): void {
+        const p = oneShot.createObject(root, { command: root.helper.concat(["parts"]), request: { tmdb: tmdb, key: root.key } });
+        p.finished.connect(j => done(j?.parts ?? [], j?.title ?? ""));
         p.running = true;
     }
 
@@ -133,8 +141,10 @@ Singleton {
             const p = oneShot.createObject(root, { command: root.helper.concat(["finalize"]), request: { items: [matched], key: root.key } });
             p.finished.connect(j => {
                 const e = j?.entries?.[0];
-                if (e)
+                if (e) {
                     Media.replace(entry.id, e);
+                    Skips.forget(entry.id);
+                }
                 done?.();
             });
             p.running = true;
@@ -544,6 +554,7 @@ Singleton {
                 year: m.year ?? 0,
                 have: have,
                 frames: frames,
+                placed: (m.seasons ?? []).filter(s => s.tmdbSeason).map(s => String(s.number)),
                 needShow: !m.tmdb && (!m.cover || root.isFrame(m.cover) || !m.description)
             };
         });
@@ -617,7 +628,7 @@ Singleton {
                 if (info.genres?.length && !(m.genres ?? []).length)
                     fields.genres = info.genres;
                 fields.src = src;
-                Media.update(id, fields);
+                Media.refresh(id, fields);
             }
             // The next few, if there are more.
             Qt.callLater(root.fillSeasonArt);

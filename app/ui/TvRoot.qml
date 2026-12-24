@@ -440,7 +440,7 @@ FocusScope {
             return;
         }
         if (card.type === "media") {
-            const m = Media.find(card.id) ?? card.item;
+            const m = Media.view(card.id) ?? card.item;
             if (m)
                 Player.play(Media.playlistFor(m, card.upNext ?? null, false));
             return;
@@ -480,7 +480,7 @@ FocusScope {
     }
 
     function playFromStart(card: var): void {
-        const m = card ? (Media.find(card.id) ?? card.item) : null;
+        const m = card ? (Media.view(card.id) ?? card.item) : null;
         if (m)
             Player.play(Media.playlistFor(m, card.upNext ?? null, true));
     }
@@ -526,8 +526,8 @@ FocusScope {
         }
     }
 
-    function changeMatch(kind: string, query: string, year: int, currentId: int, done: var): void {
-        const page = root.openPage(matchPage, { kind: kind, query: query, year: year, currentId: currentId });
+    function changeMatch(props: var, done: var): void {
+        const page = root.openPage(matchPage, props);
         if (page)
             page.picked.connect(done);
     }
@@ -1166,6 +1166,7 @@ FocusScope {
         id: detailsPage
 
         DetailsPage {
+            onFixMatch: card => root.openPage(editPage, { mode: "media", itemId: card.id, tab: "match" })
             onEdit: card => root.edit(card)
             onPlay: card => root.play(card)
             onPlayFromStart: card => root.playFromStart(card)
@@ -1181,8 +1182,10 @@ FocusScope {
         ShowPage {
             objectName: "showPage"
             onPlay: playlist => Player.play(playlist)
-            onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: show.id })
+            onAddEpisodes: show => root.importMedia({ kind: "show", mergeInto: Media.sources(show)[0].id })
             onEdit: show => root.openPage(editPage, { mode: "media", itemId: show.id })
+            onCombine: show => root.openPage(editPage, { mode: "media", itemId: show.id, tab: "episodes", startAt: "combine" })
+            onFixMatch: show => root.openPage(editPage, { mode: "media", itemId: show.id, tab: "match" })
             onOpenDownload: show => root.openPage(downloadPopup, { show: show, morphFrom: Morph.rectOf("download", pageStack) })
             onOpenMenu: (mark, props) => root.openButtonMenu(mark, props)
         }
@@ -1465,7 +1468,7 @@ FocusScope {
 
         ImportPage {
             onBrowse: (mode, title, folder, done, cancelled) => root.browse(mode, title, folder, done, cancelled)
-            onChangeMatch: (c, done) => root.changeMatch(c.kind, c.guess?.title ?? c.title, c.guess?.year ?? 0, c.tmdb ?? 0, pick => {
+            onChangeMatch: (c, done) => root.changeMatch({ kind: c.kind, query: c.guess?.title ?? c.title, year: c.guess?.year ?? 0, currentId: c.tmdb ?? 0, askSeason: c.kind === "show" && c.seasons?.length === 1, currentSeason: c.seasons?.[0]?.number ?? 0 }, pick => {
                 const i = Importer.candidates.findIndex(x => x.key === c.key);
                 if (i >= 0)
                     Importer.setCandidate(i, Object.assign({}, c, { notes: [qsTr("Matching…")] }));
@@ -1491,7 +1494,7 @@ FocusScope {
                 if (page)
                     page.browseOwn.connect(d => root.browse("image", qsTr("Choose a picture"), "", d, null));
             }
-            onChangeMatch: (kind, query, year, currentId, done) => root.changeMatch(kind, query, year, currentId, done)
+            onChangeMatch: (props, done) => root.changeMatch(props, done)
             onOpenEpisodes: showId => root.openPage(episodesPage, { showId: showId })
             onRemoved: root.closeAllPages()
         }

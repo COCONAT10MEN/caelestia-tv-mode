@@ -149,6 +149,8 @@ Singleton {
             property bool episodeNames: true
             // Online changes to stored shows/movies: "ask" (review them) or "off".
             property string libraryUpdates: "ask"
+            // Intros no database knows are found by the sound two episodes share.
+            property bool skipListen: true
             // Where the sound goes while TV mode is open: "display" (the TV), "default", or a sink.
             property string audioOutput: "display"
             property string profileName: ""

@@ -55,7 +55,7 @@ Item {
         const out = [];
         for (const p of root.searchers)
             for (const e of SourcePlugins.searches[SourcePlugins.searchKey(p.id, root.asked)]?.items ?? [])
-                out.push(Object.assign({}, Media.card(Media.find(e.id) ?? e), { group: "online", meta: p.name }));
+                out.push(Object.assign({}, Media.card(Media.view(e.id) ?? e), { group: "online", meta: p.name }));
         return out;
     }
 
@@ -101,7 +101,7 @@ Item {
         };
         for (const g of Library.games)
             add(score(g.title), Object.assign(Shared.gameCard(g), { group: "game" }), 0);
-        for (const m of Media.items) {
+        for (const m of Media.library) {
             const card = Media.card(m);
             add(score(m.title), Object.assign({}, card, { group: m.kind === "show" ? "show" : "movie" }), 0.1);
             for (const s of m.seasons ?? []) {

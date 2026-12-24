@@ -29,11 +29,7 @@
           "url": "https://durian.blender.org/wp-content/content/subtitles/sintel_es.srt",
           "lang": "es"
         }
-      ],
-      "intro": {
-        "start": 0,
-        "end": 30
-      }
+      ]
     },
     {
       "id": "tears-of-steel",

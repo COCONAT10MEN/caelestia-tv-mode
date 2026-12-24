@@ -5,7 +5,7 @@ shown in Watch, one tab each. The protocol a plugin speaks is in docs/source-plu
     sources.py list                          {"sources": [...], "problems": [...]}
     sources.py call <id> movies|shows [<page>]       {"ok", "data": {"items", "next"}, "error", "stale"}
     sources.py call <id> movie|show <id>             {"ok", "data": <item>, "error", "stale"}
-    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "intro", "outro", "qualities"}, "error"}
+    sources.py call <id> stream movie|episode <id>   {"ok", "data": {"url", "headers", "subtitles", "qualities"}, "error"}
     sources.py call <id> search <query> [<page>]     {"ok", "data": {"items", "next"}, "error"}
     sources.py call <id> rows                        {"ok", "data": {"rows": [{"title", "items"}]}, "error", "stale"}
     sources.py call <id> --options <json> ...        the same, with the plugin's settings and the
@@ -264,12 +264,6 @@ def clean(cmd, data, kinds=("movie", "show")):
             if isinstance(data.get("headers"), dict) else {}
         subs = [{"url": art(s.get("url")), "lang": text(s.get("lang"), 20)} for s in data.get("subtitles") or []
                 if isinstance(s, dict) and art(s.get("url"))] if isinstance(data.get("subtitles"), list) else []
-        # Where the opening starts and ends, in seconds: the player offers Skip intro.
-        intro = data.get("intro") if isinstance(data.get("intro"), dict) else {}
-        start, end = num(intro.get("start")), num(intro.get("end"))
-        # The closing credits the same way: the player offers Skip credits.
-        outro = data.get("outro") if isinstance(data.get("outro"), dict) else {}
-        ostart, oend = num(outro.get("start")), num(outro.get("end"))
         # Other resolutions the source offers, each its own link: the player lets you pick.
         qualities, seen = [], set()
         for q in data.get("qualities") or [] if isinstance(data.get("qualities"), list) else []:
@@ -280,8 +274,6 @@ def clean(cmd, data, kinds=("movie", "show")):
                 seen.add(label)
                 qualities.append({"label": label, "url": link})
         return {"url": url, "headers": headers, "subtitles": subs[:20],
-                "intro": {"start": start, "end": end} if end > start else None,
-                "outro": dict({"start": ostart, "end": oend}, **({"length": num(outro.get("length"))} if num(outro.get("length")) > oend else {})) if oend > ostart else None,
                 "qualities": qualities[:12]}
     return None
 
@@ -618,7 +610,8 @@ def cmd_lookup():
     key = (req.get("key") or "").strip()
     kind = "show" if req.get("kind") == "show" else "movie"
     title, year = text(req.get("title"), 200), num(req.get("year"))
-    c = {"kind": kind, "title": title, "year": year, "guess": {"title": title, "year": year},
+    # A source's list keeps its own numbers, even when it's another show's later season.
+    c = {"kind": kind, "keepNumbers": True, "title": title, "year": year, "guess": {"title": title, "year": year},
          "fileConfidence": "likely", "notes": [], "runtime": num(req.get("runtime")),
          "seasons": [{"number": num(s.get("number")), "episodes": [{"number": num(e.get("number")), "title": text(e.get("title"), 200)}
                                                                    for e in s.get("episodes") or []]}
@@ -626,11 +619,13 @@ def cmd_lookup():
     if not online():
         out({"ok": False, "error": error("offline", "TMDB")})
         return
-    if kind == "movie" and not key:
+    if kind == "movie" and not key and not req.get("pick"):
         out({"ok": False, "error": {"code": "auth", "title": "Movies are looked up on TMDB.",
                                     "message": "Add a TMDB key in Settings → Watch, then try again."}})
         return
-    if kind == "movie":
+    if req.get("pick"):
+        c = scan.repick(c, req["pick"], key)
+    elif kind == "movie":
         scan.match_movie(c, key)
     else:
         scan.match_show(c, key) if key else scan.match_show_free(c, "")
@@ -641,17 +636,22 @@ def cmd_lookup():
                                     "message": "It keeps the details from where it came from."}})
         return
     stem = f"{'tv' if kind == 'show' else 'movie'}-{c['tmdb']}" if c.get("tmdb") else "src-" + h(kind + title)
+    if c.get("placed"):
+        stem += f"-as{c['placed']}"
     cover = scan.img(c.get("posterPath"), "w500", f"{stem}-cover.jpg") if c.get("posterPath") else c.get("cover", "")
     backdrop = scan.img(c.get("backdropPath"), "w1280", f"{stem}-backdrop.jpg") if c.get("backdropPath") else c.get("backdrop", "")
     res = {"title": c["title"], "year": c.get("year") or year, "description": c.get("description") or "",
            "genres": c.get("genres") or [], "cover": cover or "", "backdrop": backdrop or "", "tmdb": c.get("tmdb") or 0,
+           "ids": c.get("ids"), "src": {k: v for k, v in (c.get("src") or {}).items() if v},
            "seasons": {}}
     for s in c.get("seasons", []):
         res["seasons"][str(s["number"])] = {
-            "name": s.get("name") or "",
+            "name": s.get("name") or "", "src": s.get("src") or {},
+            "tmdbSeason": s.get("tmdbSeason") or 0, "tmdbOffset": s.get("tmdbOffset") or 0,
             "poster": scan.download(s.get("posterUrl"), f"{stem}-s{s['number']}-poster.jpg") if s.get("posterUrl") else "",
             "episodes": {str(e["number"]): {"title": e["title"] if (e.get("src") or {}).get("title") not in (None, "files") else "",
-                                            "description": e.get("description") or ""}
+                                            "description": e.get("description") or "",
+                                            "src": {k: v for k, v in (e.get("src") or {}).items() if v and v != "files" and k != "thumb"}}
                          for e in s["episodes"]}}
     out({"ok": True, "data": res})
 

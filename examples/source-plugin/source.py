@@ -87,8 +87,8 @@ def video(v):
     subs = [s for s in v.get("subtitles", []) if pick in (None, s["lang"])]
     # Other resolutions, each its own file (Elephants Dream has three): the player and
     # downloads let you pick one.
-    answer({"url": v["url"], "headers": {}, "subtitles": subs, "intro": v.get("intro"),
-            "outro": v.get("outro"), "qualities": v.get("qualities", [])})
+    answer({"url": v["url"], "headers": {}, "subtitles": subs,
+            "qualities": v.get("qualities", [])})
 
 
 def search(movies, shows, words, arg):

@@ -59,6 +59,38 @@ closes it. **View** (⧉ / Select) hides or shows the controls. **B** hides them
 video when they're hidden or it's paused. The **Volume** button (with the level under it)
 opens Volume and Mute: **left/right** changes it.
 
+### Skip intro and Skip credits
+
+**Skip intro** shows on the left while the intro plays. In the credits, the **Up next** card
+shows on the right (**Skip credits** on the last episode). Both have their own button: R3 on
+a controller, S on a keyboard.
+
+TV mode finds the times by itself, for your own files and for online episodes:
+
+1. The video's own chapters, when it has them.
+2. [IntroDB](https://introdb.app), [TheIntroDB](https://theintrodb.org),
+   [SkipDB](https://skipdb.tv) and, for anime, [AniSkip](https://aniskip.com), all asked at once.
+3. Listening: the opening and the ending are the same music in every episode, so it compares
+   the sound of this one with the next. That takes about two seconds for files, and half a
+   minute or so for online episodes, because it downloads part of both. Turn it off in
+   *Settings → Watch → Find intros by listening*. It needs `chromaprint` and
+   `python-numpy`; without them this step is left out.
+4. The rest of the season, when its episodes have them at the same place.
+
+What it finds is saved, so it's there at once the next time, and it's ordered from the surest
+to the least sure: sources that agree make each other surer, and times taken on a longer or
+shorter cut count for less. The surest is used. In the player's Settings, **Intro found**
+and **Credits found** say where it came from and how sure it is; **left/right** tries the
+others, or none.
+
+**Intro skip** and **Credits skip**, in the same place, are per show: **Synced** (the
+above), **Off**, or **Your own**, with times you set with left/right or measure (**Measure
+the intro** / **Measure the credits**: press A when it starts, then again when it ends). Your
+own credits are kept as time before the end, so they fit every episode. **Edit → Skips** on
+a show looks for every episode at once.
+
+### Volume
+
 There's one volume everywhere: your menu, the video player and the music player all
 change the same one. It goes from 0 to 200%, like VLC: past 100 (the mark on the bar)
 the sound is boosted. The volume keys and **+ / −** change it on any screen, with a bar

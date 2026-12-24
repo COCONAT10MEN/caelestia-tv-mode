@@ -55,7 +55,7 @@ Singleton {
     }
 
     function inLibrary(id: string): bool {
-        return Media.find(id) !== null;
+        return Media.view(id) !== null;
     }
 
     // What the source sent, as a library entry (episodes keep their ids for good: the
@@ -407,11 +407,11 @@ Singleton {
             for (const e of Media.episodes(cur))
                 old[e.id] = e;
             const own = cur.info === "lookup";
-            const fields = own ? { options: full.options } : { options: full.options, title: full.title, year: full.year, description: full.description, genres: full.genres, cover: cur.artSet?.cover ? cur.cover : full.cover || cur.cover, backdrop: cur.artSet?.backdrop ? cur.backdrop : full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
+            const fields = own ? { options: full.options } : { options: full.options, title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
             if (cur.kind === "show") {
                 fields.seasons = (full.seasons ?? []).map(s => {
                     const was = (cur.seasons ?? []).find(x => x.number === s.number) ?? {};
-                    return Object.assign({}, s, own ? { name: was.name || s.name, poster: was.poster || s.poster } : {}, {
+                    return Object.assign({}, s, { named: was.named, postered: was.postered }, own || was.named ? { name: was.name || s.name } : {}, own || was.postered ? { poster: was.poster || s.poster } : {}, own ? { tmdbSeason: was.tmdbSeason, tmdbOffset: was.tmdbOffset, src: was.src } : {}, {
                         episodes: s.episodes.map(e => {
                             const o = old[e.id];
                             if (!o)
@@ -434,7 +434,7 @@ Singleton {
                 }
                 fields.seasons.sort((a, b) => a.number - b.number);
             }
-            Media.update(id, fields);
+            Media.refresh(id, fields);
             // Lengths and sizes of episodes not known yet, in the background.
             root.probe(Media.find(id));
             // New episodes on a looked-up show get their names and pictures too.
@@ -444,50 +444,118 @@ Singleton {
     }
 
     // Details from the source ("source"), or matched on TMDB / AniList / TVmaze like a
-    // folder you add ("lookup"). Done shows the error, if any, in lastError. Quiet (the
-    // automatic lookup when a title is added): no match just keeps the source's details.
-    function setInfo(id: string, mode: string, quiet: bool): void {
+    // folder you add ("lookup"), with the match you picked ({ source, id, season }) if you
+    // did. Done shows the error, if any, in lastError. Quiet (the automatic lookup when a
+    // title is added): no match just keeps the source's details.
+    function setInfo(id: string, mode: string, quiet: bool, pick: var, done: var): void {
         const m = Media.find(id);
-        if (!m || root.looking.includes(id))
+        if (!m || root.looking.includes(id)) {
+            done?.();
             return;
+        }
         if (!quiet)
             root.lastError = "";
         if (mode === "source") {
-            Media.update(id, { info: "source", tmdb: 0, infoChosen: !quiet });
+            Media.update(id, { info: "source", tmdb: 0, ids: null, src: null, pick: null, suggest: null, infoChosen: !quiet });
+            Skips.forget(id);
             root.sync(id);
+            done?.();
             return;
         }
         root.looking = root.looking.concat([id]);
-        const req = { kind: m.kind, title: m.title, year: m.year ?? 0, runtime: m.runtime ?? 0, key: TvConfig.data.metadataKey ?? "", seasons: (m.seasons ?? []).map(s => ({ number: s.number, episodes: s.episodes.map(e => ({ number: e.number, title: e.title })) })) };
-        const p = oneShot.createObject(root, { command: root.helper.concat(["lookup"]), request: req });
+        // Looked up again (new episodes): the match you picked stays.
+        const known = pick ?? (m.info === "lookup" ? m.pick : null) ?? null;
+        const p = oneShot.createObject(root, { command: root.helper.concat(["lookup"]), request: root.lookupOf(m, known) });
         p.finished.connect(j => {
             root.looking = root.looking.filter(x => x !== id);
             const cur = Media.find(id);
-            if (!cur)
-                return;
-            if (!j?.ok) {
-                if (quiet) {
-                    // Tried again a day later (offline, or nothing matched yet).
+            if (cur && !j?.ok) {
+                // Tried again a day later (offline, or nothing matched yet).
+                if (quiet)
                     Media.update(id, { lookupTried: Date.now() });
-                    return;
-                }
-                root.lastError = j?.error ? (j.error.title + (j.error.message ? " " + j.error.message : "")) : qsTr("Nothing came back. Try again.");
-                return;
+                else
+                    root.lastError = j?.error ? (j.error.title + (j.error.message ? " " + j.error.message : "")) : qsTr("Nothing came back. Try again.");
+            } else if (cur) {
+                // One already in your library under another match: asked first.
+                if (quiet && cur.info === "lookup" && !root.sameMatch(cur, j.data))
+                    root.suggest(cur, j.data);
+                else
+                    root.applyLookup(cur, j.data, pick, quiet);
             }
-            const d = j.data;
-            const fields = { info: "lookup", infoChosen: !quiet, title: d.title || cur.title, year: d.year || cur.year, description: d.description || cur.description, genres: d.genres?.length ? d.genres : cur.genres, cover: d.cover || cur.cover, backdrop: d.backdrop || cur.backdrop, tmdb: d.tmdb || 0 };
-            if (cur.kind === "show")
-                fields.seasons = cur.seasons.map(s => {
-                    const f = d.seasons?.[String(s.number)] ?? {};
-                    return Object.assign({}, s, { name: f.name || s.name, poster: f.poster || s.poster, episodes: s.episodes.map(e => {
-                                const fe = f.episodes?.[String(e.number)] ?? {};
-                                // (Names only: an episode's picture is always a frame from it.)
-                                return Object.assign({}, e, { title: fe.title || e.title, description: fe.description || e.description });
-                            }) });
-                });
-            Media.update(id, fields);
+            done?.();
         });
         p.running = true;
+    }
+
+    function lookupOf(m: var, pick: var): var {
+        return { kind: m.kind, title: pick ? m.title : m.orig?.title ?? m.title, year: pick ? (m.year ?? 0) : (m.orig?.year ?? m.year ?? 0), runtime: m.runtime ?? 0, key: TvConfig.data.metadataKey ?? "", pick: pick, seasons: (m.seasons ?? []).map(s => ({ number: s.number, episodes: s.episodes.map(e => ({ number: e.number, title: e.title })) })) };
+    }
+
+    function applyLookup(cur: var, d: var, pick: var, quiet: bool): void {
+        const first = d.seasons?.[String(cur.seasons?.[0]?.number)] ?? {};
+        const fields = { info: "lookup", infoChosen: !quiet || !!cur.infoChosen, suggest: null, placeChecked: true, title: d.title || cur.title, year: d.year || cur.year, description: d.description || cur.description, genres: d.genres?.length ? d.genres : cur.genres, cover: d.cover || cur.cover, backdrop: d.backdrop || cur.backdrop, tmdb: d.tmdb || 0, ids: d.ids ?? null,
+            src: Object.assign({}, d.src ?? {}, d.cover ? {} : { cover: "plugin:" + cur.plugin }, d.backdrop ? {} : { backdrop: "plugin:" + cur.plugin }) };
+        if (pick)
+            fields.pick = pick;
+        const moved = !root.sameMatch(cur, d);
+        if (cur.kind === "show")
+            fields.seasons = cur.seasons.map(s => {
+                const f = d.seasons?.[String(s.number)] ?? {};
+                return Object.assign({}, s, { name: s.named ? s.name : f.name || (moved ? "" : s.name), poster: s.postered ? s.poster : f.poster || (moved ? "" : s.poster), tmdbSeason: f.tmdbSeason || 0, tmdbOffset: f.tmdbOffset || 0, src: f.src ?? s.src, episodes: s.episodes.map(e => {
+                            const fe = f.episodes?.[String(e.number)] ?? {};
+                            // (Names only: an episode's picture is always a frame from it.)
+                            return e.edited ? e : Object.assign({}, e, { title: fe.title || (moved ? qsTr("Episode %1").arg(e.number) : e.title), description: fe.description || (moved ? "" : e.description), src: fe.src ?? e.src });
+                        }) });
+            });
+        Media.refresh(cur.id, fields);
+        if (moved)
+            Skips.forget(cur.id);
+    }
+
+    // ------------------------------------------------------------------ is it the right match?
+
+    // The same show, and the same season of it?
+    function sameMatch(m: var, d: var): bool {
+        return (m.tmdb ?? 0) === (d.tmdb ?? 0) && (m.seasons ?? []).every(s => (s.tmdbSeason ?? 0) === (d.seasons?.[String(s.number)]?.tmdbSeason ?? 0));
+    }
+
+    // A better match for something in your library: kept as a suggestion (Edit → Match,
+    // and a button on its page) until you take it or leave it. With "Online changes" off,
+    // nothing is suggested.
+    function suggest(m: var, d: var): void {
+        const season = d.seasons?.["1"]?.tmdbSeason ?? 0;
+        const key = d.tmdb + ":" + season;
+        if (!season || TvConfig.data.libraryUpdates === "off" || m.suggestNo === key)
+            Media.update(m.id, { placeChecked: true });
+        else
+            Media.update(m.id, { placeChecked: true, suggest: { key: key, pick: { source: "tmdb", id: d.tmdb, season: season, accuracy: 0 }, season: season, title: d.title, year: d.year || 0, name: d.seasons["1"].name || "", poster: d.seasons["1"].poster || "" } });
+    }
+
+    // Titles already here from before seasons were matched: looked at once, one at a time.
+    function checkPlace(m: var): void {
+        root.looking = root.looking.concat([m.id]);
+        const p = oneShot.createObject(root, { command: root.helper.concat(["lookup"]), request: root.lookupOf(m, null) });
+        p.finished.connect(j => {
+            root.looking = root.looking.filter(x => x !== m.id);
+            const cur = Media.find(m.id);
+            if (!cur)
+                return;
+            if (j?.ok && !root.sameMatch(cur, j.data))
+                root.suggest(cur, j.data);
+            else
+                Media.update(m.id, j?.ok ? { placeChecked: true } : { lookupTried: Date.now() });
+        });
+        p.running = true;
+    }
+
+    function takeSuggestion(id: string, take: bool): void {
+        const m = Media.find(id);
+        if (!m?.suggest)
+            return;
+        if (take)
+            root.setInfo(id, "lookup", false, m.suggest.pick);
+        else
+            Media.update(id, { suggest: null, suggestNo: m.suggest.key });
     }
 
     // ------------------------------------------------------------------ downloads
@@ -500,6 +568,14 @@ Singleton {
     // your library first: that's where the files go. quality: one of the labels the
     // source's stream offers ("" its own pick); left out, the last one picked for it.
     function download(entry: var, episodes: var, quality: var): void {
+        // Combined shows: each one's from its own source.
+        const from = Media.sources(entry);
+        if (from.length !== 1 || from[0].id !== entry.id) {
+            for (const p of from)
+                if (p.source === "plugin")
+                    root.download(p, episodes, quality);
+            return;
+        }
         const q = typeof quality === "string" ? quality : String(PlayerPrefs.all()["dl:" + entry.plugin] ?? "");
         root.add(entry, ok => {
             const m = ok ? Media.find(entry.id) : null;
@@ -540,6 +616,12 @@ Singleton {
     }
 
     function probe(m: var): void {
+        const from = Media.sources(m);
+        if (m && (from.length !== 1 || from[0].id !== m.id)) {
+            for (const p of from)
+                root.probe(p);
+            return;
+        }
         if (!m || m.source !== "plugin" || m.partial || root.probing[m.id] || !root.pluginDir)
             return;
         const list = m.kind === "movie" ? [m] : Media.episodes(m);
@@ -802,8 +884,13 @@ Singleton {
         running: Media.loaded && root.looking.length === 0 && TvState.onScreen && !Player.running
         onTriggered: {
             const m = Media.items.find(x => x.source === "plugin" && x.info !== "lookup" && !x.infoChosen && Date.now() - (x.lookupTried ?? 0) > 86400000);
-            if (m)
+            if (m) {
                 root.setInfo(m.id, "lookup", true);
+                return;
+            }
+            const old = TvConfig.data.libraryUpdates === "off" ? null : Media.items.find(x => x.source === "plugin" && x.info === "lookup" && x.kind === "show" && x.seasons?.length === 1 && !x.placeChecked && !x.pick && Date.now() - (x.lookupTried ?? 0) > 86400000);
+            if (old)
+                root.checkPlace(old);
         }
     }
 

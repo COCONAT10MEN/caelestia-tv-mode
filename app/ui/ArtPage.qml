@@ -4,9 +4,10 @@ import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// Pick a show's or movie's cover (2:3) or backdrop (16:9): every one TMDB has for it,
-// what it has now, or your own picture. A pop-up like Settings; the d-pad moves around
-// the grid, A picks, B goes back.
+// Pick a show's or movie's cover (2:3) or backdrop (16:9): every one TMDB, AniList and
+// TVmaze have for it, its online source's own, what it has now, or your own picture. Each
+// says where it's from, its size and the language of the text on it, and LT / RT (or the
+// chips) show one source or language at a time. A picks, B goes back.
 TvPage {
     id: root
 
@@ -18,29 +19,74 @@ TvPage {
     // "cover" | "backdrop", and the show or movie ({ kind, title, year, tmdb, cover, backdrop }).
     property string field: "cover"
     property var item: ({})
-    // done(path): the picture picked (a local file); not called when nothing was.
+    // done(path, from): the picture picked (a local file) and where it's from ("tmdb" ...,
+    // "you"); not called when nothing was.
     property var done: null
 
     signal browseOwn(var done)
 
     readonly property bool tall: root.field === "cover"
     readonly property int cols: root.tall ? 6 : 3
-    readonly property real tileW: root.tall ? 210 : 440
-    readonly property real tileH: root.tall ? 315 : 248
-    // null while TMDB is asked.
+    readonly property real tileW: root.tall ? 190 : 440
+    readonly property real tileH: root.tall ? 285 : 248
+    // null while the sources are asked.
     property var found: null
+    // The online source's own picture ("" until it answers, or it has none).
+    property string theirs: ""
+    property var failed: []
     property bool saving: false
     property int index: 0
+    // The chips over the grid (up from its first row).
+    property bool chipsFocused: false
+    property string filter: "all"
 
-    // [{ kind: own|current|tmdb, url, thumb }]
+    // [{ id, label }]: every source that has some, then by the text on them.
+    readonly property var filters: {
+        const list = root.pictures, out = [{ id: "all", label: qsTr("All") }];
+        for (const src of [...new Set(list.map(p => p.src))])
+            out.push({ id: src, label: Sources.name(src) });
+        const add = (id, label, f) => {
+            const n = list.filter(f).length;
+            if (n && n < list.length)
+                out.push({ id: id, label: label });
+        };
+        add("season", qsTr("This season"), p => p.season > 0);
+        add("none", qsTr("No text"), p => p.src === "tmdb" && !p.lang);
+        add("mine", root.langName(root.myLang), p => p.lang === root.myLang);
+        return out.length > 2 ? out : [];
+    }
+    readonly property string myLang: Qt.locale().name.slice(0, 2) || "en"
+    function langName(code: string): string {
+        const n = Qt.locale(code).nativeLanguageName.replace("American ", "").replace(/ \(.*/, "");
+        return n ? n.charAt(0).toUpperCase() + n.slice(1) : code.toUpperCase();
+    }
+
+    // [{ url, thumb, src, lang, w, h, season }]
+    readonly property var pictures: (root.theirs ? [{ url: root.theirs, thumb: root.theirs, src: "plugin:" + root.item.plugin, lang: "", w: 0, h: 0, season: 0 }] : []).concat(root.found ?? [])
+    // [{ kind: own|current|found, ... }]
     readonly property var tiles: {
         const t = [{ kind: "own" }];
         const cur = root.item?.[root.field] ?? "";
         if (cur)
-            t.push({ kind: "current", url: cur, thumb: cur });
-        for (const p of root.found ?? [])
-            t.push({ kind: "tmdb", url: p.url, thumb: p.thumb });
+            t.push({ kind: "current", url: cur, thumb: cur, src: Sources.of(root.item, root.field) });
+        const f = root.filter;
+        for (const p of root.pictures)
+            if (f === "all" || p.src === f || (f === "season" && p.season > 0) || (f === "none" && p.src === "tmdb" && !p.lang) || (f === "mine" && p.lang === root.myLang))
+                t.push(Object.assign({ kind: "found" }, p));
         return t;
+    }
+    function setFilter(i: int): void {
+        const n = root.filters.length;
+        if (!n)
+            return;
+        root.filter = root.filters[(i + n) % n].id;
+        root.index = Math.min(root.index, root.tiles.length - 1);
+    }
+    readonly property int filterIndex: Math.max(0, filters.findIndex(x => x.id === filter))
+
+    // "TMDB · 2000 × 3000 · English"
+    function about(t: var): string {
+        return [t.src ? Sources.name(t.src) : "", t.w ? t.w + "×" + t.h : "", t.src === "tmdb" && t.kind === "found" ? (t.lang ? t.lang.toUpperCase() : qsTr("no text")) : ""].filter(x => x).join(" · ").replace(/^./, c => c.toUpperCase());
     }
 
     readonly property var src: root.morphFrom ?? { x: 960 - 200, y: 540 - 40, width: 400, height: 80, radius: 40 }
@@ -65,9 +111,17 @@ TvPage {
 
     Component.onCompleted: {
         root.shown = 1;
-        Importer.art(root.item?.kind ?? "movie", root.item?.tmdb ?? 0, root.item?.title ?? "", root.item?.year ?? 0, j => {
+        Importer.art(root.item ?? {}, j => {
+            if (!root)
+                return;
             root.found = j ? (root.tall ? j.posters : j.backdrops) ?? [] : [];
+            root.failed = j?.failed ?? [];
         });
+        if (root.item?.source === "plugin")
+            SourcePlugins.fetchItem(root.item.plugin, root.item.kind, root.item.remote, full => {
+                if (root)
+                    root.theirs = full?.[root.field] ?? "";
+            });
     }
     onLeave: shown = 0
 
@@ -86,18 +140,23 @@ TvPage {
         if (t.kind === "own") {
             root.browseOwn(p => {
                 if (p) {
-                    root.done?.(p);
+                    root.done?.(p, "you");
                     root.closed();
                 }
             });
         } else if (t.kind === "current") {
             root.closed();
+        } else if (t.url.startsWith("/")) {
+            root.done?.(t.url, t.src);
+            root.closed();
         } else {
             root.saving = true;
             Importer.savePicture(t.url, p => {
+                if (!root)
+                    return;
                 root.saving = false;
                 if (p) {
-                    root.done?.(p);
+                    root.done?.(p, t.src);
                     root.closed();
                 } else {
                     Sounds.play("error");
@@ -108,6 +167,17 @@ TvPage {
 
     function nav(a: string): bool {
         const n = root.tiles.length;
+        if (a === "prevPage" || a === "nextPage") {
+            root.setFilter(root.filterIndex + (a === "nextPage" ? 1 : -1));
+            return true;
+        }
+        if (root.chipsFocused) {
+            if (a === "left" || a === "right")
+                root.setFilter(Math.max(0, Math.min(root.filters.length - 1, root.filterIndex + (a === "right" ? 1 : -1))));
+            else if (a === "down" || a === "accept")
+                root.chipsFocused = false;
+            return a !== "back";
+        }
         switch (a) {
         case "left":
             if (root.index % root.cols > 0)
@@ -120,6 +190,8 @@ TvPage {
         case "up":
             if (root.index >= root.cols)
                 root.index -= root.cols;
+            else if (root.filters.length)
+                root.chipsFocused = true;
             return true;
         case "down":
             if (root.index + root.cols < n)
@@ -177,7 +249,15 @@ TvPage {
                 y: heading.y + heading.height + 2
                 width: parent.width - 136 - hintsTop.width
                 elide: Text.ElideRight
-                text: root.saving ? qsTr("Saving the picture…") : root.found === null ? qsTr("Looking for pictures of %1…").arg(root.item?.title ?? "") : !Importer.key ? qsTr("Add a TMDB key in Settings → Watch to see more pictures. You can always use your own.") : root.found.length ? qsTr("%1 from TMDB, or use your own picture").arg(root.found.length) : qsTr("TMDB has no others for %1. You can use your own picture.").arg(root.item?.title ?? "")
+text: {
+                    if (root.saving)
+                        return qsTr("Saving the picture…");
+                    const t = root.item?.title ?? "";
+                    if (root.found === null)
+                        return qsTr("Looking for pictures of %1…").arg(t);
+                    const n = root.pictures.length;
+                    return (n ? qsTr("%1 pictures of %2").arg(n).arg(t) : qsTr("Nobody has others for %1. You can use your own picture.").arg(t)) + (root.failed.length ? qsTr(" · %1 didn't answer").arg(root.failed.map(x => Sources.name(x)).join(", ")) : "") + (Importer.key ? "" : qsTr(" · add a TMDB key in Settings for many more"));
+                }
                 font.pixelSize: 19
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
             }
@@ -192,26 +272,69 @@ TvPage {
                 hints: root.hints
             }
 
+            Row {
+                id: chips
+
+                x: 68
+                y: 142
+                spacing: 12
+                opacity: root.filters.length ? 1 : 0
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 200
+                    }
+                }
+
+                SubTabGlyph {
+                    button: "prevPage"
+                }
+
+                Repeater {
+                    model: root.filters
+
+                    Chip {
+                        required property var modelData
+                        required property int index
+
+                        text: modelData.label
+                        accent: root.filterIndex === index
+                        focused: root.chipsFocused && root.filterIndex === index
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.setFilter(index)
+                        }
+                    }
+                }
+
+                SubTabGlyph {
+                    button: "nextPage"
+                }
+            }
+
             GridView {
                 id: grid
 
                 x: 56
-                y: 150
+                y: 196
                 width: parent.width - 112
-                height: parent.height - y - 24
+                // Whole rows only.
+                height: 2 * cellHeight + 12
                 clip: true
                 interactive: false
                 cellWidth: width / root.cols
-                cellHeight: root.tileH + 28
+                cellHeight: root.tileH + 62
                 topMargin: 8
-                bottomMargin: 40
+                bottomMargin: 4
                 model: root.tiles.length
                 currentIndex: root.index
                 highlight: Item {}
                 highlightFollowsCurrentItem: true
                 highlightRangeMode: GridView.ApplyRange
-                preferredHighlightBegin: 40
-                preferredHighlightEnd: height - 60
+                preferredHighlightBegin: 8
+                preferredHighlightEnd: height - 4
                 highlightMoveDuration: 260
 
                 delegate: Item {
@@ -219,7 +342,7 @@ TvPage {
 
                     required property int index
                     readonly property var t: root.tiles[index] ?? ({})
-                    readonly property bool on: root.index === index
+                    readonly property bool on: root.index === index && !root.chipsFocused
 
                     width: grid.cellWidth
                     height: grid.cellHeight
@@ -300,6 +423,17 @@ TvPage {
                         }
                     }
 
+                    TText {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: tile.y + tile.height + 14
+                        width: root.tileW
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        text: root.about(cell.t)
+                        font.pixelSize: 14
+                        color: Qt.alpha(Colours.palette.m3onSurface, cell.on ? 0.95 : 0.6)
+                    }
+
                     FocusRing {
                         anchors.fill: tile
                         radius: tile.radius
@@ -311,8 +445,12 @@ TvPage {
                         anchors.fill: tile
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: if (TvConfig.data.hoverFocus) root.index = cell.index
+                        onEntered: if (TvConfig.data.hoverFocus) {
+                            root.chipsFocused = false;
+                            root.index = cell.index;
+                        }
                         onClicked: {
+                            root.chipsFocused = false;
                             root.index = cell.index;
                             root.pick(cell.index);
                         }

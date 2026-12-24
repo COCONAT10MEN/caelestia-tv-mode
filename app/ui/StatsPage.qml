@@ -70,7 +70,7 @@ TvPage {
             return root.art(Library.find(id)?.cover ?? "");
         if (kind === "artist")
             return root.art(Music.tracks.find(t => t.artist === id && t.cover)?.cover ?? "");
-        return root.art(Media.find(id)?.cover ?? "");
+        return root.art(Media.view(id)?.cover ?? "");
     }
 
     function plays(n: int): string {

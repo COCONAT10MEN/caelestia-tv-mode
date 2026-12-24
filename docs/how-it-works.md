@@ -20,6 +20,8 @@
     environment, never on a command line.
   - `scan.py` reads folders into shows, seasons, episodes and movies, matches them with
     TMDB, and builds the entries you confirmed (ffprobe, ffmpegthumbnailer).
+  - `skips.py` finds intros and credits: it asks IntroDB, TheIntroDB, SkipDB and AniSkip,
+    compares the sound of two episodes (fpcalc, numpy), and ranks what comes back.
   - `media.py` turns stream links into entries (yt-dlp). Old ones still play; new online
     shows and movies come from source plugins.
   - `sources.py` runs [source plugins](source-plugins.md): their lists, shows, movies and

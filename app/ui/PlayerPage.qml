@@ -41,10 +41,6 @@ TvPage {
     property string errorDetail: ""
     // Subtitles an online source sent with the video (added once it has loaded).
     property var streamSubs: []
-    // From a source plugin: where its opening is ({ start, end } in seconds, or null).
-    property var streamIntro: null
-    // Where the closing credits are, if the source says ({ start, end } in seconds).
-    property var streamOutro: null
     // Resolutions the source offers ([{ label, url }]); "" = its own pick (Auto).
     property var streamQualities: []
     property string streamUrl: ""
@@ -71,11 +67,11 @@ TvPage {
         return PlayerPrefs.all();
     }
     readonly property real introSkip: Number(prefs.introSkip ?? 0)
-    // Intro skip, per show: "off", "auto" (Skip intro where the source or the video's
-    // chapters say the intro is) or "custom" (a Skip button for your own length).
+    // Intro skip, per show: "off", "auto" (Skip intro where TV mode found the
+    // intro, see Skips) or "custom" (a Skip button for your own length).
     readonly property string introMode: prefs.introMode ?? (introSkip > 0 ? "custom" : "auto")
-    // Credits skip, per show, the same way: "off", "auto" (where the source or the chapters
-    // say the closing credits are) or "custom": your own, as when they start before the end
+    // Credits skip, per show, the same way: "off", "auto" (where the closing
+    // credits were found) or "custom": your own, as when they start before the end
     // (outroAt seconds before it) and how long they run (outroLen).
     readonly property real outroAt: Number(prefs.outroAt ?? 0)
     readonly property real outroLen: Math.min(Number(prefs.outroLen ?? 0), outroAt)
@@ -200,8 +196,6 @@ TvPage {
         root.mpv.setProperty("pause", false);
         root.errorDetail = "";
         root.streamSubs = [];
-        root.streamIntro = null;
-        root.streamOutro = null;
         root.streamQualities = [];
         // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
         root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
@@ -209,15 +203,6 @@ TvPage {
             root.streamFrom(root.item, root.item.plugin);
         } else {
             root.mpv.command(["loadfile", String(root.item.source)]);
-            // Downloaded from an online source: it still says where the intro and credits are.
-            const it = root.item;
-            if (it.timesFrom && it.remote)
-                SourcePlugins.stream(it.timesFrom, it.remoteKind, it.remote, s => {
-                    if (!s || !root || root.leaving || root.item !== it)
-                        return;
-                    root.streamIntro = s.intro ?? null;
-                    root.streamOutro = s.outro ?? null;
-                }, it.id);
         }
         Player.started(root.item.id);
         root.poke();
@@ -238,8 +223,6 @@ TvPage {
             for (const k of Object.keys(s.headers))
                 root.mpv.command(["change-list", "http-header-fields", "append", k + ": " + s.headers[k]]);
             root.streamSubs = s.subtitles;
-            root.streamIntro = s.intro ?? null;
-            root.streamOutro = s.outro ?? null;
             root.streamUrl = s.url;
             root.streamQualities = s.qualities ?? [];
             const q = root.streamQualities.find(x => x.label === root.resLabel);
@@ -308,6 +291,7 @@ TvPage {
     }
 
     Component.onDestruction: {
+        Skips.rest();
         root.report();
         Player.playing = false;
         Player.closed();
@@ -315,6 +299,8 @@ TvPage {
 
     onPausedChanged: Player.playing = loaded && !paused
     onLoadedChanged: Player.playing = loaded && !paused
+    readonly property bool measured: loaded && duration > 0
+    onMeasuredChanged: if (measured) findSkips()
 
     Connections {
         target: Player
@@ -395,72 +381,62 @@ TvPage {
 
     // ------------------------------------------------------------------ skip / up next
 
-    // What the source said for another episode of this show, kept for the ones it says
-    // nothing about (an intro at the same time; credits the same time before the end).
-    readonly property var seenIntro: prefs.seenIntro ?? null
-    readonly property var seenOutro: prefs.seenOutro && duration > 0 ? { start: duration - prefs.seenOutro.at, end: duration - prefs.seenOutro.at + prefs.seenOutro.len } : null
-    // The source's credits on this video: times taken on a longer or shorter cut (its
-    // "length") are moved so they sit as far from this one's end.
-    readonly property var srcOutro: {
-        const so = root.streamOutro;
-        if (!so || !(root.duration > 0))
-            return so;
-        const shift = so.length > 0 ? root.duration - so.length : 0;
-        return { start: so.start + shift, end: Math.min(so.end + shift, root.duration) };
+    // Synced skips: where the video's own chapters mark them, else what TV mode found
+    // (Skips: the surest, or the one you picked), else where this season's others have it.
+    function chapterAt(names: var): var {
+        const c = root.chapters;
+        const i = c.findIndex(x => names.test(String(x.title ?? "").trim()));
+        const end = i < 0 ? 0 : i + 1 < c.length ? c[i + 1].time : root.duration;
+        return i >= 0 && end > c[i].time ? { start: c[i].time, end: end, length: 0, by: ["chapters"], score: 1 } : null;
     }
-    function learnSkips(): void {
-        const si = root.streamIntro, so = root.srcOutro;
-        if (si && JSON.stringify(si) !== JSON.stringify(root.prefs.seenIntro ?? null))
-            PlayerPrefs.setShow(root.showId, { seenIntro: { start: si.start, end: si.end } });
-        // Credits in this cut of the video only (a source's times can come from a longer one).
-        if (so && root.duration > 0 && so.start < root.duration) {
-            const o = { at: Math.round(root.duration - so.start), len: Math.round(Math.min(so.end, root.duration) - so.start) };
-            if (JSON.stringify(o) !== JSON.stringify(root.prefs.seenOutro ?? null))
-                PlayerPrefs.setShow(root.showId, { seenOutro: o });
-        }
+    function skipAt(kind: string, names: var): var {
+        const _ = Skips.data;
+        const id = root.item?.id ?? "";
+        const picked = Skips.data[id]?.pick?.[kind];
+        const c = (picked ? null : root.chapterAt(names)) ?? Skips.best(id, kind) ?? Skips.learned(root.item?.ask?.show ?? root.showId, root.item?.ask?.own ?? 0, id, kind, root.duration);
+        if (!c || kind !== "outro" || !(root.duration > 0))
+            return c;
+        // Credits taken on a longer or shorter cut sit as far from this one's end.
+        const shift = c.length > 0 ? root.duration - c.length : 0;
+        return c.start + shift < root.duration ? Object.assign({}, c, { start: c.start + shift, end: Math.min(c.end + shift, root.duration) }) : null;
     }
-    onStreamIntroChanged: learnSkips()
-    onSrcOutroChanged: learnSkips()
+    readonly property var introAt: skipAt("intro", /^(intro|opening|op|title sequence)\b/i)
+    readonly property var outroSynced: skipAt("outro", /^(outro|ending|ed|credits|end credits|closing credits)\b/i)
+    // Looked up once it plays (its length is known then), with the ones around it.
+    function findSkips(): void {
+        const it = root.item;
+        if (!it?.ask || !(root.duration > 0))
+            return;
+        const i = root.index;
+        Skips.want(it.ask, root.duration, [i + 1, i - 1, i + 2, i - 2, i + 3].map(k => root.items[k]?.ask).filter(x => x));
+    }
 
-    readonly property real introEnd: {
-        const si = root.streamIntro ?? root.seenIntro;
-        if (si && root.pos >= si.start && root.pos < si.end)
-            return si.end;
-        const c = root.chapters;
-        for (let i = 0; i < c.length; i++) {
-            if (/^(intro|opening|op|title sequence)\b/i.test(String(c[i].title ?? "").trim())) {
-                const end = i + 1 < c.length ? c[i + 1].time : -1;
-                if (root.pos >= c[i].time && end > root.pos)
-                    return end;
-            }
-        }
-        return -1;
-    }
-    // The closing credits, where the source or the video's chapters say they are: where
-    // they end while you're in them (the end of the video when they run to it), else -1.
-    readonly property real outroEnd: {
-        if (root.outroMode === "custom") {
-            const start = root.duration - root.outroAt;
-            return root.duration > 0 && root.outroAt > 0 && root.pos >= start && root.pos < start + root.outroLen ? start + root.outroLen : -1;
-        }
-        const so = root.srcOutro ?? root.seenOutro;
-        if (so && root.pos >= so.start && root.pos < so.end)
-            return Math.min(so.end, root.duration > 0 ? root.duration : so.end);
-        const c = root.chapters;
-        for (let i = 0; i < c.length; i++) {
-            if (/^(outro|ending|ed|credits|end credits|closing credits)\b/i.test(String(c[i].title ?? "").trim())) {
-                const end = i + 1 < c.length ? c[i + 1].time : root.duration;
-                if (root.pos >= c[i].time && end > root.pos)
-                    return end;
-            }
-        }
-        return -1;
-    }
+    readonly property real introEnd: introAt && pos >= introAt.start && pos < introAt.end ? introAt.end : -1
+    // The closing credits: where they end while you're in them (the end of the video when
+    // they run to it), else -1.
+    readonly property var outroNow: outroMode !== "custom" ? outroSynced : duration > 0 && outroAt > 0 ? { start: duration - outroAt, end: duration - outroAt + outroLen } : null
+    readonly property real outroEnd: outroNow && pos >= outroNow.start && pos < outroNow.end ? outroNow.end : -1
     // Whether this one has an intro / credits to skip at all (their bar buttons stay put
     // and light up when they apply).
-    readonly property bool hasIntro: introMode === "custom" ? introSkip > 0 : introMode === "auto" && (!!(streamIntro ?? seenIntro) || chapters.some(c => /^(intro|opening|op|title sequence)\b/i.test(String(c.title ?? "").trim())))
-    readonly property bool hasOutro: outroMode === "custom" ? outroAt > 0 : outroMode === "auto" && (!!(streamOutro ?? seenOutro) || chapters.some(c => /^(outro|ending|ed|credits|end credits|closing credits)\b/i.test(String(c.title ?? "").trim())))
-    // Only with this show's intro skip synced with the source (Settings in the player).
+    readonly property bool hasIntro: introMode === "custom" ? introSkip > 0 : introMode === "auto" && !!introAt
+    readonly property bool hasOutro: outroMode !== "off" && !!outroNow
+    // "From TheIntroDB, AniSkip · 95% sure", for its row in Settings.
+    function skipFrom(kind: string): string {
+        const c = kind === "intro" ? root.introAt : root.outroSynced;
+        if (!c)
+            return Skips.busy.includes(root.item?.id) ? qsTr("Looking for it…") : Skips.data[root.item?.id]?.pick?.[kind] === "none" ? qsTr("You turned off what was found") : qsTr("Not found for this one yet");
+        return qsTr("%1 – %2 · from %3").arg(Music.time(c.start)).arg(Music.time(c.end)).arg(Sources.names(c.by)) + (c.by[0] === "chapters" ? "" : qsTr(", %1% sure").arg(Math.round(c.score * 100)));
+    }
+    // More than one to choose from: a row to pick another.
+    function pickRow(kind: string, label: string): var {
+        const id = root.item?.id ?? "", list = Skips.choices(id, kind);
+        const on = kind === "intro" ? root.introMode : root.outroMode;
+        if (on !== "auto" || !list.length)
+            return [];
+        const none = Skips.data[id]?.pick?.[kind] === "none";
+        return [{ key: kind + "Pick", label: label, value: none ? qsTr("Don't use any") : list.length === 1 ? qsTr("Use it") : qsTr("%1 of %2").arg(list.indexOf(Skips.best(id, kind)) + 1).arg(list.length), detail: qsTr("If it skips at the wrong time, try another"), adjust: true }];
+    }
+    // Only with this show's intro skip synced (Settings in the player).
     readonly property bool showSkip: introMode === "auto" && introEnd > 0 && loaded
     readonly property bool showOutro: outroMode !== "off" && outroEnd > 0 && loaded
     readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
@@ -554,7 +530,7 @@ TvPage {
             root.seekBy(10);
             break;
         case "skipN":
-            // Synced: the intro the source or the chapters mark.
+            // Synced: the intro that was found.
             if (root.introMode !== "custom") {
                 root.press("skip");
                 break;
@@ -637,11 +613,13 @@ TvPage {
             ];
         case "settings":
             return [
-                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introMode === "off" ? qsTr("Off") : root.introMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.introSkip)), detail: root.introMode === "off" ? qsTr("No skip buttons") : root.introMode === "auto" ? qsTr("Skip intro shows where the source or the video marks the intro") : qsTr("A Skip button jumps this far · left / right changes it"), adjust: true },
+                { key: "intro", label: root.series ? qsTr("Intro skip for this show") : qsTr("Intro skip for this video"), value: root.introMode === "off" ? qsTr("Off") : root.introMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.introSkip)), detail: root.introMode === "off" ? qsTr("No skip buttons") : root.introMode === "auto" ? root.skipFrom("intro") : qsTr("A Skip button jumps this far · left / right changes it"), adjust: true },
+            ].concat(root.pickRow("intro", qsTr("Intro found"))).concat([
                 { key: "measure", label: root.measureFrom >= 0 && root.measuring === "intro" ? qsTr("Now press A when the intro ends") : qsTr("Measure the intro"), detail: root.measureFrom >= 0 && root.measuring === "intro" ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when it starts, then again when it ends"), icon: "timer" },
-                { key: "outro", label: root.series ? qsTr("Credits skip for this show") : qsTr("Credits skip for this video"), value: root.outroMode === "off" ? qsTr("Off") : root.outroMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.outroLen)), detail: root.outroMode === "off" ? qsTr("No Skip credits") : root.outroMode === "auto" ? qsTr("Skip credits shows where the source or the video marks the credits") : (root.outroLen < root.outroAt ? qsTr("From %1 before the end").arg(root.fmtDur(root.outroAt)) : qsTr("To the end")) + qsTr(" · left / right changes it"), adjust: true },
-                { key: "measureOutro", label: root.measureFrom >= 0 && root.measuring === "outro" ? qsTr("Now press A when the credits end") : qsTr("Measure the credits"), detail: root.measureFrom >= 0 && root.measuring === "outro" ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when they start, then again when they end"), icon: "timer" },
-            ].concat(root.streamQualities.length ? [{ key: "res", label: qsTr("Resolution"), value: root.resLabel || qsTr("Auto"), detail: qsTr("What the source offers"), adjust: true }] : []).concat([
+                { key: "outro", label: root.series ? qsTr("Credits skip for this show") : qsTr("Credits skip for this video"), value: root.outroMode === "off" ? qsTr("Off") : root.outroMode === "auto" ? qsTr("Synced") : qsTr("Your own: %1").arg(root.fmtDur(root.outroLen)), detail: root.outroMode === "off" ? qsTr("No Skip credits") : root.outroMode === "auto" ? root.skipFrom("outro") : (root.outroLen < root.outroAt ? qsTr("From %1 before the end").arg(root.fmtDur(root.outroAt)) : qsTr("To the end")) + qsTr(" · left / right changes it"), adjust: true },
+            ]).concat(root.pickRow("outro", qsTr("Credits found"))).concat([
+                { key: "measureOutro", label: root.measureFrom >= 0 && root.measuring === "outro" ? qsTr("Now press A when the credits end") : qsTr("Measure the credits"), detail: root.measureFrom >= 0 && root.measuring === "outro" ? qsTr("Started at %1").arg(Music.time(root.measureFrom)) : qsTr("Press A when they start, then again when they end"), icon: "timer" }
+            ]).concat(root.streamQualities.length ? [{ key: "res", label: qsTr("Resolution"), value: root.resLabel || qsTr("Auto"), detail: qsTr("What the source offers"), adjust: true }] : []).concat([
                 { key: "subScale", label: qsTr("Subtitle size"), value: Math.round(root.subScale * 100) + "%", adjust: true },
                 { key: "subDelay", label: qsTr("Subtitle timing"), value: root.signedSec(root.subDelay), detail: qsTr("If the words come early or late"), adjust: true },
                 { key: "audioDelay", label: qsTr("Audio timing"), value: root.signedSec(root.audioDelay), detail: qsTr("If voices don't match lips"), adjust: true },
@@ -676,6 +654,10 @@ TvPage {
     // Left / right on a Settings row.
     function adjust(key: string, d: int): void {
         switch (key) {
+        case "introPick":
+        case "outroPick":
+            Skips.cyclePick(root.item?.id ?? "", key.slice(0, 5), d);
+            break;
         case "res": {
             // Remembered per plugin; the video reloads where it was.
             const labels = [""].concat(root.streamQualities.map(q => q.label));
@@ -1196,9 +1178,9 @@ TvPage {
             if (reason === "error") {
                 // A download whose file was moved or deleted: stream it from its source.
                 const it = root.item;
-                if (it?.timesFrom && it.remote && root.fellBack !== it.id) {
+                if (it?.backup && it.remote && root.fellBack !== it.id) {
                     root.fellBack = it.id;
-                    root.streamFrom(it, it.timesFrom);
+                    root.streamFrom(it, it.backup);
                     return;
                 }
                 root.error = qsTr("This can't be played right now.");

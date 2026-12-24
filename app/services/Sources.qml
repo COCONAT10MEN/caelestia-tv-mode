@@ -15,11 +15,24 @@ Singleton {
         case "anilist": return "AniList";
         case "jikan": return "MyAnimeList";
         case "tvmaze": return "TVmaze";
+        case "introdb": return "IntroDB";
+        case "theintrodb": return "TheIntroDB";
+        case "skipdb": return "SkipDB";
+        case "aniskip": return "AniSkip";
+        case "listen": return qsTr("the sound of two episodes");
+        case "chapters": return qsTr("the video's chapters");
+        case "learned": return qsTr("the other episodes");
         case "files": return qsTr("the file names");
         case "frame": return qsTr("the video");
         case "you": return qsTr("you");
         default: return code.startsWith("plugin:") ? SourcePlugins.name(code.slice(7)) : "";
         }
+    }
+
+    // "TheIntroDB + 2 more" for a list of codes.
+    function names(codes: var): string {
+        const c = codes ?? [];
+        return c.length < 3 ? c.map(x => root.name(x)).join(qsTr(" and ")) : qsTr("%1 + %2 more").arg(root.name(c[0])).arg(c.length - 1);
     }
 
     function isFrame(path: string): bool {

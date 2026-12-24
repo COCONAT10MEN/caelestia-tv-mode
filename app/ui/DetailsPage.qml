@@ -16,7 +16,7 @@ TvPage {
         if (!root.card)
             return null;
         if (root.card.type === "media") {
-            const m = Media.find(root.card.id);
+            const m = Media.view(root.card.id);
             return m ? Object.assign(Media.card(m), { type: "media" }) : root.card;
         }
         const g = Library.find(root.card.id);
@@ -29,6 +29,8 @@ TvPage {
     signal playFromStart(var card)
     signal secondary(var card)
     signal edit(var card)
+    // Edit, at its Match tab.
+    signal fixMatch(var card)
     // A movie from an online source: which resolution (DownloadPopup).
     signal openDownload(var movie)
     // A menu out of one of the buttons (ButtonMenu): mark, { title, items, choose }.
@@ -36,8 +38,8 @@ TvPage {
 
     readonly property bool isMedia: card?.type === "media"
     // The movie (as in your library when it's there).
-    readonly property var movie: root.isMedia ? (Media.find(card?.id ?? "") ?? card?.item ?? null) : null
-    readonly property bool inLibrary: root.isMedia && Media.find(card?.id ?? "") !== null
+    readonly property var movie: root.isMedia ? (Media.view(card?.id ?? "") ?? card?.item ?? null) : null
+    readonly property bool inLibrary: root.isMedia && Media.view(card?.id ?? "") !== null
     // A plugin's movie in full (for its options), when it isn't in your library.
     property var fetched: null
     readonly property var titleOptions: root.movie?.source === "plugin" ? ((root.inLibrary ? root.movie.options : root.fetched?.options) ?? []) : []
@@ -156,12 +158,15 @@ TvPage {
         if (id === "edit" && root.isMedia)
             root.openMenu("action:edit", {
                 items: [
-                    { id: "details", icon: "edit", label: qsTr("Edit details"), sub: qsTr("Name and pictures") },
+                    { id: "details", icon: "edit", label: qsTr("Edit details"), sub: qsTr("Name, pictures and skips") },
+                    { id: "match", icon: "travel_explore", label: qsTr("Fix match"), sub: qsTr("Wrong movie? Pick the right one") },
                     { id: "remove", icon: "delete", label: qsTr("Remove from library"), confirm: qsTr("Press again to remove"), danger: true }
                 ],
                 choose: pick => {
                     if (pick === "details")
                         root.edit(root.card);
+                    else if (pick === "match")
+                        root.fixMatch(root.card);
                     else if (pick === "remove") {
                         Media.remove(root.card.id);
                         root.closed();

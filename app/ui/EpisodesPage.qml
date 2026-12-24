@@ -20,10 +20,13 @@ TvPage {
     property string confirm: ""
 
     readonly property bool typing: editing !== ""
-    readonly property var show: Media.find(showId)
+    readonly property var show: Media.view(showId)
     readonly property var rows: {
         const out = [];
         for (const s of root.show?.seasons ?? []) {
+            // (An online source's come back as it lists them.)
+            if (s.part && Media.find(s.part)?.source === "plugin")
+                continue;
             out.push({ header: true, season: s.number, count: s.episodes.length, id: "h" + s.number });
             const seen = {};
             for (const e of s.episodes)
