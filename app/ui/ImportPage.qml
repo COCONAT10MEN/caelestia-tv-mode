@@ -83,7 +83,8 @@ TvPage {
             Importer.scan(k, [path], root.mergeInto);
             root.started = true;
         }, () => {
-            if (!root.started)
+            // (The page may be gone by the time the picker closes.)
+            if (root && !root.started)
                 root.closed();
         });
     }
@@ -359,6 +360,11 @@ TvPage {
             width: 640 + 24
             height: 1080 - y - 110
             clip: true
+            layer.enabled: true
+            layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+            layer.effect: EdgeFade {
+                view: list
+            }
             interactive: false
             leftMargin: 12
             rightMargin: 12

@@ -151,7 +151,7 @@ TvPage {
         const parts = [];
         if (it.done > 0)
             parts.push(it.total > 0 ? qsTr("%1 of %2").arg(Downloads.size(it.done)).arg(Downloads.size(it.total)) : Downloads.size(it.done));
-        else
+        else if (it.state !== "paused")
             parts.push(qsTr("Starting…"));
         if (it.state === "paused")
             return parts.concat([qsTr("Paused")]).join(" · ");
@@ -365,6 +365,17 @@ TvPage {
                 y: 56
                 showHome: false
                 hints: root.hints
+            }
+
+            ScrollFade {
+                view: list
+                base: panel.color
+                atTop: true
+            }
+
+            ScrollFade {
+                view: list
+                base: panel.color
             }
 
             ListView {

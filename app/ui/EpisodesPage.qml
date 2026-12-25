@@ -182,6 +182,11 @@ TvPage {
         width: 1728 + 24
         height: 1080 - y - 100
         clip: true
+        layer.enabled: true
+        layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+        layer.effect: EdgeFade {
+            view: list
+        }
         interactive: false
         leftMargin: 12
         topMargin: 8

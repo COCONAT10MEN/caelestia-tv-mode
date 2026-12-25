@@ -31,9 +31,9 @@ FocusScope {
     // they shift over whole pixels beside a side bar and stop short of a bottom one.
     readonly property string navPosition: navBar.position
     readonly property real contentShift: navPosition === "left" ? 40 : navPosition === "right" ? -40 : 0
-    // With the bar at the bottom the button tips go up by the clock, so the bottom
-    // holds only the bar (full pages hide the bar and keep their tips at the bottom).
-    readonly property bool tipsUp: navPosition === "bottom" && !pageCovers
+    // The tab's own tips sit by the clock; a bar at the top takes that room, so there they
+    // go to the bottom right, where full pages have theirs.
+    readonly property var tabHints: currentScreen?.typing && !Input.usingPad ? [] : root.plainHints(currentScreen?.hints ?? [])
     readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || !(topPage.overlay ?? false)) ? (topPage.backdrop ?? "") : coverPage ? (coverPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
     focus: true
@@ -78,6 +78,12 @@ FocusScope {
         target: TvState
         property: "bottomInset"
         value: root.navPosition === "bottom" ? navBar.height + 18 : 0
+    }
+
+    Binding {
+        target: TvState
+        property: "topInset"
+        value: root.navPosition === "top" ? 14 : 0
     }
 
     Binding {
@@ -734,13 +740,43 @@ FocusScope {
                 }
             }
 
+            // Rows scroll under a side bar: they fade into the dark there.
+            Rectangle {
+                visible: navBar.vertical
+                x: navBar.position === "left" ? 0 : parent.width - width
+                width: 140
+                height: parent.height
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+
+                    GradientStop {
+                        position: navBar.position === "left" ? 0.7 : 0.3
+                        color: Qt.alpha(Colours.palette.m3surface, 0.9)
+                    }
+                    GradientStop {
+                        position: navBar.position === "left" ? 1 : 0
+                        color: Qt.alpha(Colours.palette.m3surface, 0)
+                    }
+                }
+            }
+
             TopCorners {
                 width: parent.width
                 onOpenNotifications: root.openNotifications()
                 onOpenDownloads: root.openDownloads()
                 // The tab's tips, by the bell and the clock.
                 tipsShown: !root.topPage
-                hints: root.currentScreen?.typing && !Input.usingPad ? [] : root.plainHints(root.currentScreen?.hints ?? []).concat([{ button: "quick", label: qsTr("Menu") }])
+                hints: root.currentScreen?.typing && !Input.usingPad ? [] : (root.navPosition === "top" ? [] : root.tabHints).concat([{ button: "quick", label: qsTr("Menu") }])
+            }
+
+            Hints {
+                anchors.right: parent.right
+                anchors.rightMargin: 96
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 34
+                visible: root.navPosition === "top" && !root.topPage
+                showHome: false
+                hints: root.tabHints
             }
 
             NavBar {
@@ -781,8 +817,28 @@ FocusScope {
             onOpen: root.openNotifications()
         }
 
-        // A full page's tips, bottom right (tabs have theirs by the clock).
+        // A full page's tips, bottom right (tabs have theirs by the clock); on a soft pill
+        // where the page's pictures run under them.
+        Rectangle {
+            anchors.fill: pageHints
+            anchors.margins: -12
+            anchors.leftMargin: -20
+            anchors.rightMargin: -20
+            visible: pageHints.visible && pageHints.width > 0
+            radius: height / 2
+            color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.82)
+            opacity: root.topPage?.tipsOver ?? false ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 200
+                }
+            }
+        }
+
         Hints {
+            id: pageHints
+
             anchors.right: parent.right
             anchors.rightMargin: 96
             anchors.bottom: parent.bottom
@@ -1568,6 +1624,7 @@ FocusScope {
 
         EditPage {
             onBrowseImage: done => root.browse("image", qsTr("Choose a picture"), "", done, null)
+            onBrowseVideo: done => root.openPage(filePicker, { mode: "video", title: qsTr("Choose a video"), filesOnly: true })?.picked.connect(done)
             onPickArt: (field, item, done) => {
                 const page = root.openPage(artPage, { field: field, item: item, done: done });
                 if (page)

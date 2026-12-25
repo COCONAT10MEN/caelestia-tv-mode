@@ -126,7 +126,10 @@ def local_achievements(root, accs, appid):
 
         def one(x):
             return {"name": (x.get("strName") or "").strip('"'), "desc": x.get("strDescription", ""),
-                    "icon": x.get("strImage", ""), "achieved": bool(x.get("bAchieved")),
+                    # (Some point inside Steam's own window; the same picture is on its server.)
+                    "icon": x.get("strImage", "").replace("https://steamloopback.host/clientassets/achievements/",
+                                                          "https://shared.steamstatic.com/community_assets/images/apps/"),
+                    "achieved": bool(x.get("bAchieved")),
                     "unlocked": int(x.get("rtUnlocked") or 0), "rarity": round(float(x.get("flAchieved") or 0), 1)}
         got = sorted((one(x) for x in a.get("vecHighlight", [])), key=lambda x: -x["unlocked"])
         todo = sorted((one(x) for x in a.get("vecUnachieved", [])), key=lambda x: -x["rarity"])

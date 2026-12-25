@@ -1851,10 +1851,11 @@ def frames_cmd():
     out({k: v for k, v in got if k and v})
 
 
-def cmd_art(req):
+def art_of(req):
     """Every poster and backdrop the sources have for a show or movie, for picking one:
     {"posters": [{"url", "thumb", "src", "lang", "w", "h", "season"}], "backdrops": [...],
-     "failed": [sources that didn't answer]}. "season" is the TMDB season it's really about."""
+     "failed": [sources that didn't answer]}. "season" is the TMDB season it's really about,
+    and those come first."""
     key = (req.get("key") or "").strip()
     show = req.get("kind") == "show"
     kind = "tv" if show else "movie"
@@ -1880,8 +1881,11 @@ def cmd_art(req):
         got = tmdb(f"{kind}/{tid}/images", key)
         if got is None:
             raise OSError
+        # (A season has no backdrops of its own there: its episodes' pictures.)
+        stills = (tmdb(f"tv/{tid}/season/{season}", key) or {}).get("episodes") if season and show else []
         return (tmdb_pics(own.get("posters"), "w780", "w342", season) + tmdb_pics(got.get("posters"), "w780", "w342"),
-                tmdb_pics(got.get("backdrops"), "original", "w500"))
+                [pic(TMDB_IMG + "original" + e["still_path"], TMDB_IMG + "w300" + e["still_path"], "tmdb", season=season)
+                 for e in stills or [] if e.get("still_path")][:24] + tmdb_pics(got.get("backdrops"), "original", "w500"))
 
     def from_anilist():
         x = anime_of(tid, season or 1) if tid and show else next((x for x in anime_map() if tid and tid in on_tmdb(x, "movie")), None)
@@ -1891,7 +1895,8 @@ def cmd_art(req):
             return [], []
         c = m.get("coverImage") or {}
         return ([pic(c["extraLarge"], c.get("large") or c["extraLarge"], "anilist")] if c.get("extraLarge") else [],
-                [pic(m["bannerImage"], m["bannerImage"], "anilist")] if m.get("bannerImage") else [])
+                [pic(m["bannerImage"], m["bannerImage"], "anilist", season=season if x and not ids.get("anilist") else 0)]
+                if m.get("bannerImage") else [])
 
     def from_tvmaze():
         if not show:
@@ -1917,24 +1922,44 @@ def cmd_art(req):
                 backdrops += b
             except (OSError, KeyError, TypeError, ValueError):
                 failed.append(n)
-    # The season's own first, then as the sources rank them.
-    out({"tmdb": tid, "posters": list({p["url"]: p for p in reversed(posters)}.values())[::-1],
-         "backdrops": list({p["url"]: p for p in backdrops}.values()), "failed": failed})
+    # The season's own first (its key art before frames of it), then as the sources rank them.
+    backdrops.sort(key=lambda p: (not p["season"], p["season"] and p["src"] == "tmdb"))
+    return {"tmdb": tid, "posters": list({p["url"]: p for p in reversed(posters)}.values())[::-1],
+            "backdrops": list({p["url"]: p for p in backdrops}.values()), "failed": failed}
+
+
+def picked(url):
+    ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()
+    name = "picked-" + hashlib.sha1(url.encode()).hexdigest()[:16] + (ext if ext in (".jpg", ".jpeg", ".png", ".webp") else ".jpg")
+    return download(url, name) if url.startswith(("http://", "https://")) else ""
+
+
+def cmd_backdrop(req):
+    """A backdrop that's really about this season ("season", as in art), saved: {"path", "src",
+    "failed"} ("" when there's none that fills a screen: AniList's are often thin banners)."""
+    got = art_of(req)
+    for p in [p for p in got["backdrops"] if p["season"]][:4]:
+        path = picked(p["url"])
+        size = run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", path], 20) if path else None
+        try:
+            w, h_ = (int(x) for x in size.stdout.strip().split(",")[:2])
+        except (AttributeError, ValueError):
+            continue
+        if h_ >= 600 and 1.5 < w / h_ < 2.1:
+            return out({"path": path, "src": p["src"], "failed": []})
+    out({"path": "", "src": "", "failed": got["failed"]})
 
 
 def cmd_save(req):
     """A picked picture saved with the other artwork: {"path"} ("" when it failed)."""
-    url = req.get("url") or ""
-    ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()
-    name = "picked-" + hashlib.sha1(url.encode()).hexdigest()[:16] + (ext if ext in (".jpg", ".jpeg", ".png", ".webp") else ".jpg")
-    out({"path": download(url, name) if url.startswith(("http://", "https://")) else ""})
+    out({"path": picked(req.get("url") or "")})
 
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "frames":
         return frames_cmd()
-    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons", "parts", "art", "save") else {}
+    req = json.load(sys.stdin) if cmd in ("scan", "search", "match", "finalize", "seasons", "parts", "art", "backdrop", "save") else {}
     if cmd == "scan":
         cmd_scan(req)
     elif cmd == "search":
@@ -1948,7 +1973,9 @@ def main():
     elif cmd == "parts":
         cmd_parts(req)
     elif cmd == "art":
-        cmd_art(req)
+        out(art_of(req))
+    elif cmd == "backdrop":
+        cmd_backdrop(req)
     elif cmd == "save":
         cmd_save(req)
     else:

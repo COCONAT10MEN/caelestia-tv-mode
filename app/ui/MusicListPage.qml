@@ -149,11 +149,18 @@ TvPage {
     }
 
     ListView {
+        id: songs
+
         x: 640 - 12
         y: 170
         width: 1180 + 24
         height: 1080 - y - 110
         clip: true
+        layer.enabled: true
+        layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+        layer.effect: EdgeFade {
+            view: songs
+        }
         interactive: false
         leftMargin: 12
         topMargin: 10

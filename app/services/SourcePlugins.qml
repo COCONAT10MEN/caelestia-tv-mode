@@ -68,10 +68,10 @@ Singleton {
             source: "plugin", plugin: plugin, remote: it.id, info: "source", seasonArt: 3
         };
         if (full)
-            e.options = it.options ?? [];
+            Object.assign(e, { options: it.options ?? [], trailer: it.trailer ?? "", intro: it.intro ?? "" });
         if (kind === "show") {
             e.seasons = (it.seasons ?? []).map(s => ({
-                        number: s.number, name: s.name, poster: s.poster,
+                        number: s.number, name: s.name, poster: s.poster, backdrop: s.backdrop ?? "",
                         episodes: s.episodes.map(x => ({ id: id + "|" + x.id, remote: x.id, number: x.number, title: x.title || qsTr("Episode %1").arg(x.number), description: x.description, thumb: x.thumb, runtime: x.runtime, source: "plugin" }))
                     }));
             // From the library list: no seasons yet ("show" brings them).
@@ -407,11 +407,12 @@ Singleton {
             for (const e of Media.episodes(cur))
                 old[e.id] = e;
             const own = cur.info === "lookup";
-            const fields = own ? { options: full.options } : { options: full.options, title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime };
+            const videos = { options: full.options, trailer: full.trailer, intro: full.intro };
+            const fields = own ? videos : Object.assign(videos, { title: full.title, year: full.year, description: full.description, genres: full.genres, cover: full.cover || cur.cover, backdrop: full.backdrop || cur.backdrop, runtime: full.runtime || cur.runtime });
             if (cur.kind === "show") {
                 fields.seasons = (full.seasons ?? []).map(s => {
                     const was = (cur.seasons ?? []).find(x => x.number === s.number) ?? {};
-                    return Object.assign({}, s, { named: was.named, postered: was.postered }, own || was.named ? { name: was.name || s.name } : {}, own || was.postered ? { poster: was.poster || s.poster } : {}, own ? { tmdbSeason: was.tmdbSeason, tmdbOffset: was.tmdbOffset, src: was.src } : {}, {
+                    return Object.assign({}, s, { named: was.named, postered: was.postered, origPoster: was.origPoster, backdropped: was.backdropped, origBackdrop: was.origBackdrop, backdropFor: was.backdropFor, backdrop: was.backdropped || !s.backdrop ? was.backdrop ?? "" : s.backdrop }, was.src ? { src: was.src } : {}, own || was.named ? { name: was.name || s.name } : {}, own || was.postered ? { poster: was.poster || s.poster } : {}, own ? { tmdbSeason: was.tmdbSeason, tmdbOffset: was.tmdbOffset } : {}, {
                         episodes: s.episodes.map(e => {
                             const o = old[e.id];
                             if (!o)
@@ -501,7 +502,7 @@ Singleton {
         if (cur.kind === "show")
             fields.seasons = cur.seasons.map(s => {
                 const f = d.seasons?.[String(s.number)] ?? {};
-                return Object.assign({}, s, { name: s.named ? s.name : f.name || (moved ? "" : s.name), poster: s.postered ? s.poster : f.poster || (moved ? "" : s.poster), tmdbSeason: f.tmdbSeason || 0, tmdbOffset: f.tmdbOffset || 0, src: f.src ?? s.src, episodes: s.episodes.map(e => {
+                return Object.assign({}, s, { name: s.named ? s.name : f.name || (moved ? "" : s.name), poster: s.postered ? s.poster : f.poster || (moved ? "" : s.poster), tmdbSeason: f.tmdbSeason || 0, tmdbOffset: f.tmdbOffset || 0, backdrop: moved && !s.backdropped && s.backdropFor ? "" : s.backdrop, src: Object.assign({}, f.src ?? s.src, s.src?.backdrop ? { backdrop: s.src.backdrop, orig_backdrop: s.src.orig_backdrop } : {}), episodes: s.episodes.map(e => {
                             const fe = f.episodes?.[String(e.number)] ?? {};
                             // (Names only: an episode's picture is always a frame from it.)
                             return e.edited ? e : Object.assign({}, e, { title: fe.title || (moved ? qsTr("Episode %1").arg(e.number) : e.title), description: fe.description || (moved ? "" : e.description), src: fe.src ?? e.src });

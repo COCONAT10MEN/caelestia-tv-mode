@@ -121,7 +121,7 @@ Item {
             y: 10
             width: open ? Math.round(root.tileSize.height * 16 / 9) : root.tileSize.width
             height: root.tileSize.height
-            focusScale: root.mixed ? 1 : 1.1
+            focusScale: root.mixed ? 1 : root.size === "landscape" ? 1.06 : 1.1
             sourceWidth: root.mixed ? Math.round(root.tileSize.height * 16 / 9) : width
 
             Behavior on width {

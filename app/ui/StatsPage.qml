@@ -253,6 +253,23 @@ TvPage {
                 onClicked: root.openRecap(root.which)
             }
 
+            ScrollFade {
+                view: flick
+                // (Clear of the panel's round corners.)
+                x: 56
+                width: flick.width - 112
+                base: panel.color
+                atTop: true
+            }
+
+            ScrollFade {
+                view: flick
+                // (Clear of the panel's round corners.)
+                x: 56
+                width: flick.width - 112
+                base: panel.color
+            }
+
             Flickable {
                 id: flick
 
@@ -283,9 +300,9 @@ TvPage {
 
                         Repeater {
                             model: [
-                                { icon: "live_tv", value: Stats.duration(root.sum.watchSecs), label: root.sum.episodes || root.sum.moviesSeen ? qsTr("watching · %1 episodes, %2 movies").arg(root.sum.episodes).arg(root.sum.moviesSeen) : qsTr("watching") },
+                                { icon: "live_tv", value: Stats.duration(root.sum.watchSecs), label: root.sum.episodes || root.sum.moviesSeen ? qsTr("watching · %1, %2").arg(root.sum.episodes === 1 ? qsTr("1 episode") : qsTr("%1 episodes").arg(root.sum.episodes)).arg(root.sum.moviesSeen === 1 ? qsTr("1 movie") : qsTr("%1 movies").arg(root.sum.moviesSeen)) : qsTr("watching") },
                                 { icon: "music_note", value: Stats.duration(root.sum.musicSecs), label: root.sum.songPlays ? qsTr("listening · %1").arg(root.plays(root.sum.songPlays)) : qsTr("listening") },
-                                { icon: "sports_esports", value: Stats.duration(root.sum.gameSecs), label: root.sum.launches ? qsTr("playing · %1 launches").arg(root.sum.launches) : qsTr("playing") },
+                                { icon: "sports_esports", value: Stats.duration(root.sum.gameSecs), label: root.sum.launches ? (root.sum.launches === 1 ? qsTr("playing · 1 launch") : qsTr("playing · %1 launches").arg(root.sum.launches)) : qsTr("playing") },
                                 { icon: "tv", value: Stats.duration(root.sum.openSecs), label: root.sum.activeDays ? (root.sum.activeDays === 1 ? qsTr("in TV mode · 1 day") : qsTr("in TV mode · %1 days").arg(root.sum.activeDays)) : qsTr("in TV mode") }
                             ]
 
@@ -390,7 +407,7 @@ TvPage {
                             model: [
                                 { title: qsTr("Shows"), kind: "show", list: root.sum.shows, line: e => Stats.duration(e.s) },
                                 { title: qsTr("Movies"), kind: "movie", list: root.sum.movies, line: e => e.f > 1 ? qsTr("watched %1").arg(root.times(e.f)) : Stats.duration(e.s) },
-                                { title: qsTr("Songs"), kind: "song", list: root.sum.songs, line: e => root.plays(e.p) },
+                                { title: qsTr("Songs"), kind: "song", list: root.sum.songs, line: e => e.p > 0 ? root.plays(e.p) : Stats.duration(e.s) },
                                 { title: qsTr("Artists"), kind: "artist", list: root.sum.artists, line: e => Stats.duration(e.s) },
                                 { title: qsTr("Games"), kind: "game", list: root.sum.games, line: e => e.s > 0 ? Stats.duration(e.s) : e.p === 1 ? qsTr("1 launch") : qsTr("%1 launches").arg(e.p) }
                             ].filter(c => c.list.length > 0)

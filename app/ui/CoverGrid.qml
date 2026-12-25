@@ -7,8 +7,8 @@ import qs.components
 // (landscape), title, badge and progress.
 //
 // style "portrait" | "landscape" | "mixed": mixed is posters, the focused one opening
-// out into its landscape picture. The rest of its row moves along (one pushed past the
-// edge fades away), and near the end the row slides left so the open one is whole.
+// out into its landscape picture. The rest of its row moves along (one that no longer
+// fits starts the next row), and near the end the row slides left so the open one is whole.
 GridView {
     id: root
 
@@ -44,7 +44,8 @@ GridView {
     readonly property bool freeLayout: mixedCovers || episodesWide
     // Room around the covers inside the clip, so a focused one (grown 10%, with its
     // ring) is never cut off at the edge. Place the grid at x - pad.
-    readonly property real pad: 32
+    // (One row runs off the screen's edges, as on Home.)
+    readonly property real pad: single ? 96 : 32
     readonly property real rowW: width - 2 * pad - 28
     readonly property int cols: root.single ? root.cards.length : Math.max(1, Math.round(root.rowW / (root.wideCovers ? 360 : 216)))
     readonly property real cellW: root.single ? (root.wideCovers ? root.wideW : root.posterW) + 28 : (root.rowW + 28) / root.cols
@@ -53,10 +54,9 @@ GridView {
     readonly property real wideW: Math.round(tileH * 16 / 9)
     // (A poster alone opens out too, shown whole in the wide tile.)
     readonly property int openIndex: root.mixedCovers && root.shown && root.index >= 0 && !!(root.cards[root.index]?.wideCover || root.cards[root.index]?.cover) ? root.index : -1
-    // Mixed: rows are filled by width, the open one wide. One that only partly fits stays
-    // at the end (fading out, so you can tell there's more); what comes after it starts
-    // the next row, so nothing is ever pushed out of reach. The open one never wraps: if
-    // it's too wide for the end of its row, that row slides left instead.
+    // Mixed: rows are filled by width, the open one wide; one that doesn't fit whole starts
+    // the next row. The open one never wraps: if it's too wide for the end of its row,
+    // that row slides left instead.
     readonly property var places: {
         if (!root.freeLayout)
             return null;
@@ -64,7 +64,7 @@ GridView {
         let row = 0, x = 0;
         for (let i = 0; i < root.cards.length; i++) {
             const w = i === root.openIndex || root.isEpisode(root.cards[i]) ? root.wideW : root.posterW;
-            if (!root.single && x > 0 && i !== root.openIndex && x + 0.4 * w > root.rowW) {
+            if (!root.single && x > 0 && i !== root.openIndex && x + w > root.rowW) {
                 row++;
                 x = 0;
             }
@@ -73,6 +73,9 @@ GridView {
                 slide[row] = x + w - root.rowW;
             x += w + 28;
         }
+        // By whole covers: the first one left in view starts at the edge.
+        for (const r in slide)
+            slide[r] = Math.min(...at.filter(p => p.row === Number(r) && p.x >= slide[r]).map(p => p.x));
         return { at: at, slide: slide, rows: row + 1 };
     }
     // The height of one row of covers with their names.
@@ -254,8 +257,8 @@ GridView {
             y: cell.shiftY
         }
         readonly property real shift: cell.leftAt - cell.col * root.cellWidth
-        // Pushed (partly) past either end of the row: fades away.
-        readonly property real edgeFade: root.freeLayout && !root.single ? Math.max(0, Math.min(1, (root.rowW - cell.leftAt) / root.posterW, (cell.leftAt + tile.width) / root.posterW)) : 1
+        // Slid past the start of the row: fades away.
+        readonly property real edgeFade: root.freeLayout && !root.single ? (cell.leftAt < 0 ? 0 : 1) : 1
         // Scrolled up out of sight, all but its name: the name goes too, rather than
         // a lone line of captions above the rows.
         property real captionShown: !root.single && cell.y + root.tileH / 2 < root.contentY ? 0 : 1
@@ -323,6 +326,8 @@ GridView {
 
         Column {
             x: tile.x
+            // Over the focused tile's shadow.
+            z: 3
             opacity: tile.opacity * cell.captionShown
             y: root.tileH + 12 + (cell.on && !root.freeLayout ? 14 : 0)
             width: tile.width

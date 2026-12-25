@@ -583,55 +583,15 @@ TvPage {
                 }
             }
 
-            // More above or below: the rows fade out at that edge instead of being cut.
-            Rectangle {
-                x: list.x
-                y: list.y
-                z: 2
-                width: list.width
-                height: 56
-                opacity: list.contentY > list.originY - list.topMargin + 4 ? 1 : 0
-                gradient: Gradient {
-                    GradientStop {
-                        position: 0
-                        color: panel.color
-                    }
-                    GradientStop {
-                        position: 1
-                        color: Qt.alpha(panel.color, 0)
-                    }
-                }
-
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 160
-                    }
-                }
+            ScrollFade {
+                view: list
+                base: panel.color
+                atTop: true
             }
 
-            Rectangle {
-                x: list.x
-                y: list.y + list.height - height
-                z: 2
-                width: list.width
-                height: 72
-                opacity: list.contentY + list.height < list.contentHeight + list.bottomMargin - 2 ? 1 : 0
-                gradient: Gradient {
-                    GradientStop {
-                        position: 0
-                        color: Qt.alpha(panel.color, 0)
-                    }
-                    GradientStop {
-                        position: 1
-                        color: panel.color
-                    }
-                }
-
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 160
-                    }
-                }
+            ScrollFade {
+                view: list
+                base: panel.color
             }
 
             ListView {
@@ -747,8 +707,8 @@ TvPage {
                         Column {
                             x: row.modelData.lead ? 78 : 26
                             anchors.verticalCenter: parent.verticalCenter
-                            // Buttons only have an icon on the right; values need more room.
-                            width: parent.width - x - (row.modelData.kind === "action" ? 100 : 380)
+                            // Buttons and switches need little on the right; values need more room.
+                            width: parent.width - x - (row.modelData.kind === "action" ? 100 : row.modelData.kind === "toggle" ? 130 : 380)
                             spacing: 3
 
                             TText {

@@ -68,7 +68,7 @@ Item {
         const _ = History.items;
         if (!root.rowsMode)
             return [];
-        return root.rowsData.rows.map(r => ({ title: r.title, cards: r.items.map(e => Media.card(Media.view(e.id) ?? e)) })).concat(root.cards.length ? [{ title: qsTr("Everything"), cards: root.cards, all: true }] : []);
+        return root.rowsData.rows.map(r => ({ title: r.title, cards: Media.cardsOf(r.items) })).concat(root.cards.length ? [{ title: qsTr("Everything"), cards: root.cards, all: true }] : []);
     }
     property int rowAt: 0
     // The column each row was left at.
@@ -104,7 +104,7 @@ Item {
                 list.sort((a, b) => (a.title ?? "").localeCompare(b.title ?? ""));
             else if (by)
                 list.sort((a, b) => by === "new" ? (b.year ?? 0) - (a.year ?? 0) : (a.year ?? 9999) - (b.year ?? 9999));
-            return list.map(e => Media.card(Media.view(e.id) ?? e));
+            return Media.cardsOf(list);
         }
         if (root.filter === "continue")
             return Media.continueItems;
@@ -138,21 +138,17 @@ Item {
 
     readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.view(root.focused.id)
 
+    // (The hero's buttons, Search and New / Filter carry their own.)
     readonly property var hints: root.menuOpen ? (root.plugin ? [
         { button: "accept", label: qsTr("Next choice") },
         { button: "back", label: qsTr("Done") }
     ] : [
         { button: "accept", label: qsTr("Choose") },
         { button: "back", label: qsTr("Close") }
-    ]) : root.focused ? [
+    ]) : root.focused && !root.home ? [
         { button: "accept", label: qsTr("Open") },
-        { button: "details", label: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit") },
-    ].concat(root.hasAction ? [{ button: "x", label: root.plugin ? qsTr("Filter") : qsTr("New") }] : []).concat([
-        { button: "back", label: qsTr("Back") }
-    ]) : [
-        { button: "accept", label: qsTr("Select") },
-        { button: "back", label: qsTr("Back") }
-    ]
+        { button: "details", label: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit") }
+    ] : []
 
     // The top row has the focus because you went there (not just because nothing was
     // loaded yet), so a list that fills in later doesn't pull the focus away.
@@ -381,7 +377,7 @@ Item {
 
         x: root.coversX
         // Like Home: up where Games has its filters, so the details fit under them.
-        y: root.home ? 118 : 168
+        y: root.home ? 118 + TvState.topInset : 168
         spacing: 12
 
         // A search open over the tab: its bar takes this row's place.
@@ -510,7 +506,7 @@ Item {
         // At the covers' right edge, or after the tabs when there are many sources; on the
         // next line, right-aligned, when there's no room beside them.
         x: root.wrapped ? Math.min(1920 - 96, root.coversX + root.coversW) - width : Math.max(root.coversX + root.coversW - width, tabRow.x + tabRow.width + 24)
-        y: (root.home ? 116 : 166) + root.wrapDrop
+        y: (root.home ? 116 + TvState.topInset : 166) + root.wrapDrop
 
         // A search open over the tab: its bar takes this row's place.
         opacity: TvState.searching ? 0 : 1
@@ -845,7 +841,7 @@ Item {
         y: Math.min(240, (root.rowsMode ? rowsView.y : grid.y) - 28 - height)
         width: 1000
         visible: root.home
-        opacity: root.focused !== null && !root.menuOpen ? 1 : 0
+        opacity: root.focused !== null && !root.menuOpen && !TvState.searching ? 1 : 0
         titleSize: 72
         chipSize: 15
         buttonSize: 20
@@ -981,7 +977,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 130
         visible: !root.home && opacity > 0
-        opacity: root.focused !== null && !root.menuOpen ? 1 : 0
+        opacity: root.focused !== null && !root.menuOpen && !TvState.searching ? 1 : 0
         card: root.focused
 
         Behavior on opacity {

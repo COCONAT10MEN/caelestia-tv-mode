@@ -221,10 +221,13 @@ def clean_item(it, full, kind):
                                 "thumb": art(e.get("thumb")), "runtime": num(e.get("runtime"))})
             if eps:
                 seasons.append({"number": num(s.get("number")), "name": text(s.get("name"), 100),
-                                "poster": art(s.get("poster")), "episodes": eps})
+                                "poster": art(s.get("poster")), "backdrop": art(s.get("backdrop")), "episodes": eps})
         out_["seasons"] = seasons
     if full:
         out_["options"] = choices(it.get("options"))
+        for k in ("trailer", "intro"):
+            link = text(it.get(k), 8000)
+            out_[k] = link if link.startswith(("http://", "https://", "/", "file://")) else ""
     return out_
 
 

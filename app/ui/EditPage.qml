@@ -30,6 +30,8 @@ TvPage {
     Component.onCompleted: if (startAt) index = Math.max(0, rows.findIndex(r => r.id === startAt))
 
     signal browseImage(var done)
+    // A trailer or intro of your own.
+    signal browseVideo(var done)
     // A show's or movie's cover / backdrop: online ones, the current one, or your own (ArtPage).
     signal pickArt(string field, var item, var done)
     // props for MatchPage
@@ -71,7 +73,7 @@ TvPage {
         t.push({ id: "match", label: qsTr("Match"), icon: "travel_explore" });
         if (root.isShow)
             t.push({ id: "episodes", label: qsTr("Episodes"), icon: "format_list_numbered" });
-        return t.concat([{ id: "skips", label: qsTr("Skips"), icon: "fast_forward" }]);
+        return t.concat([{ id: "videos", label: qsTr("Videos"), icon: "smart_display" }, { id: "skips", label: qsTr("Skips"), icon: "fast_forward" }]);
     }
     readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.id === tab))
     function setTab(i: int): void {
@@ -147,6 +149,15 @@ TvPage {
             if (Media.separable(m).length)
                 r.push({ id: "separate", kind: "action", icon: "call_split", label: qsTr("Separate"), sub: m.parts ? qsTr("Make one of the shows combined here its own again") : qsTr("Make one of its seasons a show of its own") });
             break;
+        case "videos":
+            // Combined shows keep theirs apart (each season's own).
+            for (const p of root.sources)
+                for (const [k, label] of [["trailer", qsTr("Trailer")], ["intro", qsTr("Intro")]]) {
+                    const own = Media.isMine(p, k), of = root.whole ? "" : ": " + p.title;
+                    r.push({ id: k, part: p.id, kind: "text", label: label + of, value: p[k] ?? "", empty: qsTr("None. Type a link, or choose a file below"), from: own ? qsTr("You") : p[k] ? SourcePlugins.name(p.plugin) : "", mine: own });
+                    r.push({ id: "file:" + k, part: p.id, kind: "action", icon: "video_file", label: k === "intro" ? qsTr("Choose an intro file") : qsTr("Choose a trailer file"), sub: qsTr("A video on this PC") + (of ? " · " + p.title : "") });
+                }
+            break;
         case "skips": {
             const p = PlayerPrefs.data.shows?.[root.mediaId] ?? {};
             const what = root.isShow ? qsTr("for this show") : qsTr("for this movie");
@@ -170,6 +181,8 @@ TvPage {
     readonly property var note: {
         const m = root.media;
         switch (root.tabs[root.tabIndex].id) {
+        case "videos":
+            return { title: qsTr("A trailer and an intro, if you like"), sub: qsTr("They get their own buttons beside Play. A link can be a video, or a page like YouTube's (that needs yt-dlp installed).") + (root.online ? " " + qsTr("%1 can send its own too.").arg(SourcePlugins.name(m.plugin)) : "") };
         case "match": {
             if (SourcePlugins.lastError)
                 return { title: SourcePlugins.lastError, sub: "" };
@@ -193,17 +206,20 @@ TvPage {
         return null;
     }
 
-    // The pictures of the Artwork tab: cover, backdrop, then each season's poster.
+    // The pictures of the Artwork tab: cover, backdrop, then each season's poster and backdrop.
     readonly property var arts: {
         const a = [{ id: "cover", label: qsTr("Cover"), value: root.shown.cover ?? "" }, { id: "backdrop", label: qsTr("Backdrop"), value: root.shown.backdrop ?? "" }];
         if (root.mode === "media" && root.isShow)
-            for (const s of root.media?.seasons ?? [])
-                a.push({ id: "poster:" + s.number, season: s, label: s.name || qsTr("Season %1").arg(s.number), value: s.poster ?? "" });
+            for (const s of root.media?.seasons ?? []) {
+                const part = s.part ? Media.find(s.part) : root.media, from = k => s.src?.[k] || Sources.of(part, k === "poster" ? "details" : k);
+                a.push({ id: "poster:" + s.number, field: "poster", season: s, value: s.poster ?? "", mine: !!s.postered, from: s.poster ? from("poster") : "" });
+                a.push({ id: "backdrop:" + s.number, field: "backdrop", season: s, value: s.backdrop ?? "", mine: !!s.backdropped, from: s.backdrop ? from("backdrop") : "" });
+            }
         return a;
     }
     readonly property bool artTab: tabs[tabIndex].id === "artwork"
     readonly property var art: artTab ? arts[index] ?? null : null
-    readonly property bool canUndo: art ? (art.season ? !!art.season.postered : mine(art.id)) : !!current?.mine
+    readonly property bool canUndo: art ? (art.season ? art.mine : mine(art.id)) : !!current?.mine
 
     backdrop: root.shown.backdrop ?? ""
     backLabel: qsTr("Done")
@@ -223,9 +239,10 @@ TvPage {
     }
 
     // Your edit of one detail or picture (null: back to the source's).
-    function set(k: string, value: var, from: string): void {
+    // part: the one of the combined shows it's for.
+    function set(k: string, value: var, from: string, part: var): void {
         if (root.mode === "media") {
-            Media.edit(root.mediaId, k, value, from ?? "");
+            Media.edit(part ?? root.mediaId, k, value, from ?? "");
         } else if (root.mode === "candidate") {
             const c = Object.assign({}, root.cand, { edited: true });
             if (k === "cover" || k === "backdrop") {
@@ -248,9 +265,12 @@ TvPage {
             return;
         if (a?.season || root.current?.id?.startsWith("season:") && !a) {
             const s = root.media.seasons.find(x => x.number === n);
-            Media.editSeason(root.mediaId, n, a ? { poster: s.origPoster ?? "", postered: false, src: Object.assign({}, s.src ?? {}, { poster: s.src?.orig_poster ?? "" }) } : { name: s.origName ?? "", named: false });
+            if (a)
+                Media.seasonArt(root.mediaId, n, a.field, null, "");
+            else
+                Media.editSeason(root.mediaId, n, { name: s.origName ?? "", named: false });
         } else {
-            root.set(a ? a.id : root.current.id, null, "");
+            root.set(a ? a.id : root.current.id, null, "", root.current?.part);
         }
     }
 
@@ -272,7 +292,10 @@ TvPage {
             else if (id.startsWith("season:")) {
                 const n = Number(id.split(":")[1]), s = root.media.seasons.find(x => x.number === n);
                 Media.editSeason(root.mediaId, n, Object.assign({ name: v, named: true }, s.named ? {} : { origName: s.name ?? "" }));
-            } else if (id !== "title" || v !== "")
+            } else if (id === "trailer" || id === "intro")
+                // ("youtube.com/..." typed without its https://)
+                root.set(id, !v || /^(\/|\w+:\/\/)/.test(v) ? v : "https://" + v, "you", root.current.part);
+            else if (id !== "title" || v !== "")
                 root.set(id, v);
         }
         root.editing = "";
@@ -287,10 +310,11 @@ TvPage {
             return;
         if (a.season) {
             const s = a.season;
-            const like = Object.assign({}, s.part ? Media.find(s.part) : root.media, { cover: s.poster ?? "", artSeason: s.tmdbSeason || s.number, src: { cover: s.src?.poster ?? "" } });
-            root.pickArt("cover", like, (p, from) => {
+            const poster = a.field === "poster";
+            const like = Object.assign({}, s.part ? Media.find(s.part) : root.media, { artSeason: s.tmdbSeason || s.number }, poster ? { cover: a.value } : { backdrop: a.value }, { src: poster ? { cover: a.from } : { backdrop: a.from } });
+            root.pickArt(poster ? "cover" : "backdrop", like, (p, from) => {
                 if (p)
-                    Media.editSeason(root.mediaId, s.number, Object.assign({ poster: p, postered: true, src: Object.assign({}, s.src ?? {}, { poster: from }, s.postered ? {} : { orig_poster: s.src?.poster ?? "" }) }, s.postered ? {} : { origPoster: s.poster ?? "" }));
+                    Media.seasonArt(root.mediaId, s.number, a.field, p, from);
             });
         } else if (root.external) {
             root.browseImage(p => {
@@ -364,6 +388,11 @@ TvPage {
             root.rematch(m.pick ?? (m.tmdb ? { source: "tmdb", id: m.tmdb, season: one ? one.tmdbSeason || one.number : 0 } : ids.anilist ? { source: "anilist", id: ids.anilist } : { source: "tvmaze", id: ids.tvmaze }), m);
         } else if (r.id === "info" && !root.busy) {
             SourcePlugins.setInfo(m.id, m.info === "lookup" ? "source" : "lookup", false, null, null);
+        } else if (r.id.startsWith("file:")) {
+            root.browseVideo(p => {
+                if (p)
+                    root.set(r.id.slice(5), p, "you", r.part);
+            });
         } else if (r.id === "episodes") {
             root.openEpisodes(root.mediaId);
         } else if (r.id === "combine") {
@@ -660,7 +689,7 @@ TvPage {
             x: -12
             y: noteCol.visible ? noteCol.height + 16 : 0
             width: parent.width + 24
-            height: fit * rowH + 16
+            height: fit * rowH + 8
             visible: !root.artTab
             clip: true
             interactive: false
@@ -836,9 +865,9 @@ TvPage {
             }
 
             TText {
-                y: 500
+                y: 518
                 visible: root.arts.length > 2
-                text: qsTr("Season posters")
+                text: qsTr("Seasons")
                 font.pixelSize: 20
                 font.weight: 600
             }
@@ -846,21 +875,22 @@ TvPage {
             ListView {
                 id: posters
 
-                readonly property real cell: 128 + 24
+                // A season's poster and backdrop, side by side; whole ones only.
+                readonly property real cell: 331 + 24
                 readonly property int fit: Math.floor((parent.width + 24) / cell)
 
                 x: -12
-                y: 536
+                y: 554
                 width: fit * cell
-                height: 224
+                height: 208
                 orientation: ListView.Horizontal
                 interactive: false
                 clip: true
                 leftMargin: 12
                 rightMargin: 12
-                topMargin: 10
-                model: Math.max(0, root.arts.length - 2)
-                currentIndex: Math.max(0, root.index - 2)
+                topMargin: 6
+                model: Math.max(0, (root.arts.length - 2) / 2)
+                currentIndex: Math.max(0, Math.floor((root.index - 2) / 2))
                 highlight: Item {}
                 highlightRangeMode: ListView.ApplyRange
                 preferredHighlightBegin: 12
@@ -871,15 +901,32 @@ TvPage {
                     id: seasonCell
 
                     required property int index
+                    readonly property var season: root.arts[2 + index * 2]?.season
 
                     width: posters.cell
-                    height: 214
+                    height: 196
 
-                    ArtTile {
-                        at: seasonCell.index + 2
-                        picW: 104
-                        picH: 156
-                        small: true
+                    TText {
+                        width: 331
+                        text: seasonCell.season?.name || qsTr("Season %1").arg(seasonCell.season?.number ?? 1)
+                        elide: Text.ElideRight
+                        font.pixelSize: 15
+                        font.weight: 600
+                    }
+
+                    Repeater {
+                        model: 2
+
+                        ArtTile {
+                            required property int index
+
+                            at: 2 + seasonCell.index * 2 + index
+                            x: index ? 96 : 0
+                            y: 30
+                            picW: index ? 235 : 88
+                            picH: 132
+                            small: true
+                        }
                     }
                 }
             }
@@ -896,8 +943,8 @@ TvPage {
         property bool small: false
         readonly property var a: root.arts[at] ?? ({})
         readonly property bool on: root.artTab && root.index === at && !root.tabsFocused
-        readonly property bool mine: a.season ? !!a.season.postered : root.mine(a.id ?? "")
-        readonly property string from: a.season ? (a.value ? Sources.name(a.season.src?.poster || Sources.of(root.media, "details")) : "") : root.from(a.id ?? "")
+        readonly property bool mine: a.season ? a.mine : root.mine(a.id ?? "")
+        readonly property string from: a.season ? Sources.name(a.from) : root.from(a.id ?? "")
 
         width: picW
         height: picH + 60
@@ -935,15 +982,16 @@ TvPage {
 
         TText {
             y: tile.picH + 12
-            width: tile.small ? tile.width + 16 : tile.width
+            visible: !tile.small
+            width: tile.width
             text: tile.a.label ?? ""
             elide: Text.ElideRight
-            font.pixelSize: tile.small ? 14 : 20
+            font.pixelSize: 20
             font.weight: 600
         }
 
         Row {
-            y: tile.picH + (tile.small ? 31 : 40)
+            y: tile.picH + (tile.small ? 9 : 40)
             spacing: 6
 
             Symbol {
@@ -957,7 +1005,7 @@ TvPage {
 
             TText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: !tile.a.value ? qsTr("None yet") : tile.small ? tile.from : [tile.from.replace(/^./, c => c.toUpperCase()), tile.mine && tile.from !== qsTr("You") ? qsTr("picked by you") : ""].filter(x => x).join(" · ")
+                text: !tile.a.value ? (tile.a.field === "backdrop" ? qsTr("None yet: the show's is used") : qsTr("None yet")) : tile.small ? tile.from : [tile.from.replace(/^./, c => c.toUpperCase()), tile.mine && tile.from !== qsTr("You") ? qsTr("picked by you") : ""].filter(x => x).join(" · ")
                 font.pixelSize: tile.small ? 13 : 16
                 color: tile.mine ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.65)
             }

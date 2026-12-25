@@ -36,12 +36,15 @@ TvPage {
     // A menu out of one of the buttons (ButtonMenu): mark, { title, items, choose }.
     signal openMenu(string mark, var props)
 
+    // Scrolled down to the Steam rows, which reach the bottom.
+    readonly property bool tipsOver: root.zone === "extras"
     readonly property bool isMedia: card?.type === "media"
     // The movie (as in your library when it's there).
     readonly property var movie: root.isMedia ? (Media.view(card?.id ?? "") ?? card?.item ?? null) : null
     readonly property bool inLibrary: root.isMedia && Media.view(card?.id ?? "") !== null
     // A plugin's movie in full (for its options), when it isn't in your library.
     property var fetched: null
+    readonly property var full: root.inLibrary ? root.movie : root.fetched ?? root.movie
     readonly property var titleOptions: root.movie?.source === "plugin" ? ((root.inLibrary ? root.movie.options : root.fetched?.options) ?? []) : []
 
     function refreshMovie(): void {
@@ -79,6 +82,10 @@ TvPage {
         // On your wishlist: just its store page (its trailers and news are below).
         if (card?.type === "wish")
             return a;
+        // Its trailer and intro, if it has them (from its source, or yours in Edit).
+        const videos = root.isMedia ? [{ id: "trailer", label: qsTr("Trailer"), icon: "smart_display" }, { id: "intro", label: qsTr("Intro"), icon: "music_video" }].filter(b => Media.videoPlaylist(root.full, b.id, "")) : [];
+        for (const v of videos)
+            a.push(v);
         if (root.isMedia && root.movie?.source === "plugin") {
             // A movie from an online source.
             if ((card?.progress ?? 0) > 0)
@@ -177,6 +184,8 @@ TvPage {
             root.edit(root.card);
         else if (id === "restart")
             root.playFromStart(root.card);
+        else if (id === "trailer" || id === "intro")
+            Player.play(Media.videoPlaylist(root.full, id, ""));
         else if (id === "play")
             root.play(root.card);
         else if (id.startsWith("opt:"))

@@ -194,6 +194,16 @@ A movie or show in a list:
 }
 ```
 
+`movie <id>` and `show <id>` can also send a `trailer` and an `intro` (the opening): a
+link to a video, a page yt-dlp knows (YouTube), or an absolute path on this computer.
+Each gets its own button beside Play. Neither is required, and one you add yourself in
+Edit → Videos is used instead:
+
+```json
+"trailer": "https://example.com/trailer.mp4",
+"intro": "https://example.com/opening.mp4"
+```
+
 Only `id` and `title` are required. `cover` is a portrait poster (2:3), `backdrop` a wide
 picture (16:9). Pictures can be `http(s)` links or absolute paths on this computer.
 `runtime` is in seconds. Lists don't need seasons; `show <id>` brings them:
@@ -209,6 +219,7 @@ picture (16:9). Pictures can be `http(s)` links or absolute paths on this comput
       "number": 1,
       "name": "Season 1",
       "poster": "https://example.com/s1.jpg",
+      "backdrop": "https://example.com/s1-wide.jpg",
       "episodes": [
         { "id": "7-1-1", "number": 1, "title": "Pilot", "description": "...", "thumb": "https://example.com/e1.jpg", "runtime": 1320 }
       ]
@@ -239,6 +250,8 @@ what you have; anything left out is simply not shown, and nothing breaks.
 | `backdrop` | The background behind the details, landscape tiles, and the focused tile in *mixed* covers. Send one if you can: it's what makes a plugin look like the rest of Watch |
 | season `name` | The season tabs or rows (else *Season N*) |
 | season `poster` | Beside its episodes, when Settings → Watch → Season posters is on |
+| season `backdrop` | The background while you're on one of that season's episodes (else the show's) |
+| `trailer`, `intro` | Buttons beside Play on the title's page |
 | episode `title`, `description` | The episode cards (titles only when Episode names is on) |
 | episode `thumb` | The episode card's picture (16:9); without one the card shows the episode number over the show's picture, blurred |
 | episode `runtime` | How long, on the episode card and in the player |
@@ -471,7 +484,7 @@ change it.
 A source plugin for [Caelestia TV Mode](https://github.com/COCONAT10MEN/caelestia-tv-mode)
 that brings My Service into Watch.
 
-✅ Tested with TV mode 3.4.1
+✅ Tested with TV mode 3.5.0
 
 ![My Plugin's tab in Watch](screenshots/tab.png)
 
@@ -498,7 +511,7 @@ added from it stay in your library, and downloads stay on disk.
 
 ## Requirements
 
-- TV mode 3.4.1 or newer
+- TV mode 3.5.0 or newer
 - Python 3 (nothing else)
 
 ## What it can do

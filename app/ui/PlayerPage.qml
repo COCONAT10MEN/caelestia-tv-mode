@@ -152,7 +152,7 @@ TvPage {
     // Over the picture the text is always light, whatever the theme.
     readonly property color fg: "#eef0f8"
 
-    backdrop: playlist?.art ?? ""
+    backdrop: item?.art || (playlist?.art ?? "")
     scrim: "none"
     backLabel: ""
     hints: []
@@ -325,7 +325,7 @@ TvPage {
 
     readonly property var subTracks: tracks.filter(t => t.type === "sub")
     readonly property var audioTracks: tracks.filter(t => t.type === "audio")
-    readonly property var langNames: ({ en: "English", eng: "English", ja: "Japanese", jpn: "Japanese", es: "Spanish", spa: "Spanish", fr: "French", fre: "French", fra: "French", de: "German", ger: "German", deu: "German", ar: "Arabic", ara: "Arabic", it: "Italian", ita: "Italian", pt: "Portuguese", por: "Portuguese", ko: "Korean", kor: "Korean", zh: "Chinese", chi: "Chinese", zho: "Chinese", ru: "Russian", rus: "Russian", hi: "Hindi", hin: "Hindi", tr: "Turkish", tur: "Turkish", nl: "Dutch", dut: "Dutch", nld: "Dutch", pl: "Polish", pol: "Polish", sv: "Swedish", swe: "Swedish" })
+    readonly property var langNames: ({ en: "English", eng: "English", ja: "Japanese", jpn: "Japanese", es: "Spanish", spa: "Spanish", fr: "French", fre: "French", fra: "French", de: "German", ger: "German", deu: "German", ar: "Arabic", ara: "Arabic", it: "Italian", ita: "Italian", pt: "Portuguese", por: "Portuguese", ko: "Korean", kor: "Korean", zh: "Chinese", chi: "Chinese", zho: "Chinese", ru: "Russian", rus: "Russian", hi: "Hindi", hin: "Hindi", tr: "Turkish", tur: "Turkish", nl: "Dutch", dut: "Dutch", nld: "Dutch", pl: "Polish", pol: "Polish", sv: "Swedish", swe: "Swedish", id: "Indonesian", ind: "Indonesian", ms: "Malay", may: "Malay", msa: "Malay", th: "Thai", tha: "Thai", vi: "Vietnamese", vie: "Vietnamese", cs: "Czech", cze: "Czech", ces: "Czech", da: "Danish", dan: "Danish", fi: "Finnish", fin: "Finnish", no: "Norwegian", nor: "Norwegian", nob: "Norwegian", el: "Greek", gre: "Greek", ell: "Greek", he: "Hebrew", heb: "Hebrew", hu: "Hungarian", hun: "Hungarian", ro: "Romanian", rum: "Romanian", ron: "Romanian", uk: "Ukrainian", ukr: "Ukrainian", fil: "Filipino" })
 
     function langOf(t: var): string {
         return t?.lang ? (root.langNames[String(t.lang).toLowerCase()] ?? String(t.lang).toUpperCase()) : "";
@@ -359,6 +359,10 @@ TvPage {
             out.push(qsTr("Commentary"));
         if (t.external)
             out.push(qsTr("From a file"));
+        // Several subtitles in one language that the file doesn't name: told apart.
+        const same = t.type === "sub" ? root.subTracks.filter(x => root.trackName(x) === name) : [];
+        if (!out.length && same.length > 1)
+            out.push(qsTr("%1 of %2").arg(same.findIndex(x => x.id === t.id) + 1).arg(same.length), /pgs|dvd|dvb/.test(t.codec ?? "") ? qsTr("Pictures, like on the disc") : qsTr("Text"));
         return [...new Set(out)].join(" · ");
     }
 
@@ -1139,6 +1143,14 @@ TvPage {
         scale: 1 / Math.max(0.01, TvState.uiScale)
         transformOrigin: Item.TopLeft
         source: "PlayerVideo.qml"
+        // Starting it holds the screen still for a moment: once the page has faded in.
+        active: false
+    }
+
+    Timer {
+        interval: 340
+        running: true
+        onTriggered: video.active = true
     }
 
     Connections {
@@ -2102,7 +2114,7 @@ TvPage {
                 Image {
                     anchors.fill: parent
                     visible: !root.nextItem?.thumb && status === Image.Ready
-                    source: root.nextItem?.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.playlist?.art ?? "")
+                    source: root.nextItem?.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.nextItem?.art || root.playlist?.art || "")
                     sourceSize.width: 146
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
@@ -2496,7 +2508,7 @@ TvPage {
                         readonly property var modelData: popout.entries[index] ?? ({})
                         required property int index
                         readonly property bool on: root.menuIndex === index
-                        readonly property bool ep: popout.kind === "episodes"
+                        readonly property bool ep: popout.kind === "episodes" && !!modelData.item
                         readonly property var hist: ep ? History.get(modelData.item.id) : null
                         readonly property real progress: hist && !hist.watched && (hist.duration ?? 0) > 0 ? Math.min(1, (hist.position ?? 0) / hist.duration) : 0
 
@@ -2538,7 +2550,7 @@ TvPage {
                             Image {
                                 anchors.fill: parent
                                 visible: entry.ep && !entry.modelData.item.thumb && status === Image.Ready
-                                source: !entry.ep || entry.modelData.item.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.playlist?.art ?? "")
+                                source: !entry.ep || entry.modelData.item.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(entry.modelData.item.art || root.playlist?.art || "")
                                 sourceSize.width: 160
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true

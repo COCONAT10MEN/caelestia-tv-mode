@@ -163,7 +163,7 @@ Item {
         width: root.key * units + root.gap * (units - 1)
         height: root.key
         radius: 16
-        color: on ? Colours.palette.m3primary : lit ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+        color: on ? Colours.palette.m3primary : lit ? Colours.palette.m3secondaryContainer : Qt.alpha(Qt.tint(Colours.palette.m3surfaceContainerHigh, Qt.alpha(Colours.palette.m3onSurface, 0.1)), 0.92)
         scale: on ? 1.08 : 1
         z: on ? 1 : 0
 

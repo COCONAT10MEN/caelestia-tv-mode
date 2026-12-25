@@ -19,7 +19,7 @@ TvPage {
     property var going: ({})
     property bool clearing: false
 
-    function dismiss(i: int): void {
+    function dismissOne(i: int): void {
         const n = root.items[i];
         if (n && !root.clearing)
             root.going = Object.assign({}, root.going, { [n.id]: true });
@@ -101,7 +101,7 @@ TvPage {
             if (root.index < 0)
                 root.clearAll();
             else
-                root.dismiss(root.index);
+                root.dismissOne(root.index);
             return true;
         case "x":
             root.clearAll();
@@ -228,6 +228,26 @@ TvPage {
             }
         }
 
+        ScrollFade {
+            view: list
+            base: panel.color
+            atTop: true
+        }
+
+        ScrollFade {
+            view: list
+            base: panel.color
+        }
+
+        Hints {
+            anchors.right: parent.right
+            anchors.rightMargin: 32
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 24
+            showHome: false
+            hints: root.hints
+        }
+
         ListView {
             id: list
 
@@ -235,7 +255,7 @@ TvPage {
             x: 10
             y: 94
             width: parent.width - 20
-            height: parent.height - y - 10
+            height: parent.height - y - 72
             leftMargin: 6
             rightMargin: 6
             topMargin: 6
@@ -256,9 +276,13 @@ TvPage {
                 }
             }
             currentIndex: root.index
-            highlightFollowsCurrentItem: false
+            highlight: Item {}
+            highlightFollowsCurrentItem: true
+            highlightRangeMode: ListView.ApplyRange
+            preferredHighlightBegin: 110
+            preferredHighlightEnd: height - 130
+            highlightMoveDuration: 280
             boundsBehavior: Flickable.StopAtBounds
-            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
             displaced: Transition {
                 NumberAnimation {
@@ -411,7 +435,7 @@ TvPage {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.dismiss(card.index)
+                        onClicked: root.dismissOne(card.index)
                     }
                 }
             }

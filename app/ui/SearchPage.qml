@@ -110,7 +110,7 @@ TvPage {
         if (q === "")
             return [];
         if (root.plugin)
-            return (root.online?.items ?? []).map(e => Object.assign({}, Media.card(Media.view(e.id) ?? e), { group: e.kind }));
+            return Media.cardsOf(root.online?.items ?? []).map(c => Object.assign({}, c, { group: c.mediaKind }));
         const _ = History.items;
         const out = [];
         // 0 the whole title, 1 its start, 2 the start of a word in it, 3 anywhere in it
@@ -141,7 +141,7 @@ TvPage {
                 for (const s of m.seasons ?? []) {
                     // "Season 2" would match every show: only real names.
                     if (s.name && !/^(season|series|specials?)\s*\d*$/i.test(s.name.trim()))
-                        add(score(s.name), Object.assign({}, card, { group: "season", title: s.name, kind: qsTr("Season"), badge: qsTr("Season"), cover: s.poster || card.cover, meta: m.title }), 1.2);
+                        add(score(s.name), Object.assign({}, card, { group: "season", title: s.name, kind: qsTr("Season"), badge: qsTr("Season"), cover: s.poster || card.cover, hero: s.backdrop || card.hero, meta: m.title }), 1.2);
                     for (const e of s.episodes ?? []) {
                         if (Sources.generic(e.title))
                             continue;
@@ -156,6 +156,7 @@ TvPage {
                                 // A frame from the episode itself, in every cover style.
                                 cover: e.thumb || s.poster || card.cover,
                                 wideCover: e.thumb || card.wideCover,
+                                hero: s.backdrop || card.hero,
                                 meta: m.title + " · " + Media.epLabel(e),
                                 description: e.description ?? "",
                                 progress: History.progress(e.id),
@@ -322,7 +323,7 @@ TvPage {
 
         // Caret
         Rectangle {
-            x: queryText.x + (root.query !== "" ? Math.min(queryText.width, queryText.contentWidth) + 3 : 0)
+            x: queryText.x + (root.query !== "" ? Math.min(queryText.width, queryText.contentWidth) + 3 : -6)
             anchors.verticalCenter: parent.verticalCenter
             width: 3
             height: 30

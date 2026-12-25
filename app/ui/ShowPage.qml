@@ -113,11 +113,13 @@ TvPage {
             const dl = Object.keys(root.downloads).length ? [{ id: "stop", label: qsTr("Stop downloads"), icon: "stop_circle" }] : Media.episodes(root.show).some(e => e.remote && !e.path) ? [{ id: "download", label: qsTr("Download"), icon: "download" }] : [];
             const opts = SourcePlugins.optionButtons(root.optioned.id, root.optioned.options);
             if (!root.inLibrary)
-                return [play].concat(opts, [{ id: "addLib", label: qsTr("Add to library"), icon: "library_add" }], dl);
-            return [play].concat(opts, dl, root.show.source === "plugin" ? [] : [{ id: "add", label: qsTr("Add episodes"), icon: "add" }], [{ id: "edit", label: qsTr("Edit"), icon: "edit" }]);
+                return [play].concat(root.videoButtons, opts, [{ id: "addLib", label: qsTr("Add to library"), icon: "library_add" }], dl);
+            return [play].concat(root.videoButtons, opts, dl, root.show.source === "plugin" ? [] : [{ id: "add", label: qsTr("Add episodes"), icon: "add" }], [{ id: "edit", label: qsTr("Edit"), icon: "edit" }]);
         }
-        return [play, { id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }];
+        return [play].concat(root.videoButtons, [{ id: "add", label: qsTr("Add episodes"), icon: "add" }, { id: "edit", label: qsTr("Edit"), icon: "edit" }]);
     }
+    // Its trailer and intro, if it has them (from its source, or yours in Edit).
+    readonly property var videoButtons: [{ id: "trailer", label: qsTr("Trailer"), icon: "smart_display" }, { id: "intro", label: qsTr("Intro"), icon: "music_video" }].filter(b => Media.videoPlaylist(root.show, b.id, ""))
     // Under the buttons: what's going on with the source (loading, failures).
     readonly property string status: {
         if (!root.remote)
@@ -163,8 +165,10 @@ TvPage {
             SourcePlugins.download(root.show, todo);
     }
 
-    backdrop: show?.backdrop || show?.cover || ""
-    readonly property bool softBackdrop: !show?.backdrop && !!show?.cover
+    // The season you're at has its own (a show combined into this one, say): that one.
+    readonly property string seasonArt: seasons[season]?.backdrop || show?.backdrop || ""
+    backdrop: seasonArt || show?.cover || ""
+    readonly property bool softBackdrop: !seasonArt && !!show?.cover
     backLabel: qsTr("Back to Watch")
     hints: [
         { button: "accept", label: zone === 2 ? qsTr("Play") : qsTr("Select") }
@@ -173,11 +177,23 @@ TvPage {
     Component.onCompleted: {
         // From a source: in your library, brought up to date; otherwise fetched in full.
         if (root.remote && root.inLibrary)
-            root.sync();
+            syncSoon.start();
         else if (root.remote)
             root.fetch();
         root.pickStart();
         root.zone = root.live?.lastPlayed > 0 ? 0 : 2;
+    }
+
+    // Every season on the page: the rows reach the bottom.
+    readonly property bool tipsOver: root.stacked && root.seasons.length > 1
+
+    // Once the page has finished growing: new episodes rebuild the rows, which would
+    // make the opening skip.
+    Timer {
+        id: syncSoon
+
+        interval: 700
+        onTriggered: root.sync()
     }
 
     // Start on the episode that is up next: now, or once your history has loaded (a
@@ -210,6 +226,8 @@ TvPage {
             const up = root.live?.upNext ?? Media.episodes(root.show)[0];
             if (up)
                 root.play(Media.playlistFor(root.show, up, !root.live?.upNext));
+        } else if (id === "trailer" || id === "intro") {
+            root.play(Media.videoPlaylist(root.show, id, root.seasons[root.season]?.part ?? ""));
         } else if (id === "add") {
             root.addEpisodes(root.show);
         } else if (id === "retry") {
@@ -879,7 +897,7 @@ TvPage {
                             Image {
                                 anchors.fill: parent
                                 visible: !ep.modelData.thumb && status === Image.Ready
-                                source: ep.modelData.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.show?.backdrop || root.show?.cover || "")
+                                source: ep.modelData.thumb ? "" : (u => u ? (u.startsWith("/") ? "file://" + u : u) : "")(root.seasons[block.si]?.backdrop || root.show?.backdrop || root.show?.cover || "")
                                 fillMode: Image.PreserveAspectCrop
                                 sourceSize.width: 320
                                 asynchronous: true

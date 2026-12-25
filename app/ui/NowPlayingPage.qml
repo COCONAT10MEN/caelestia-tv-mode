@@ -44,7 +44,7 @@ TvPage {
     backLabel: qsTr("Back")
     hints: {
         if (root.zone === "deck")
-            return deck.hints.concat(root.tabs.length ? [{ button: "nextTab", label: qsTr("Up next · Lyrics · Artist") }] : []).concat([{ button: "back", label: qsTr("Back") }]);
+            return deck.hints.concat([{ button: "back", label: qsTr("Back") }]);
         const h = [];
         if (root.sideIndex < 0)
             h.push({ button: "accept", label: qsTr("Open") });
@@ -223,6 +223,10 @@ TvPage {
 
             spacing: 12
 
+            SubTabGlyph {
+                button: "prevTab"
+            }
+
             Repeater {
                 model: root.tabs
 
@@ -275,6 +279,10 @@ TvPage {
                         onClicked: root.tab = chip.modelData.id
                     }
                 }
+            }
+
+            SubTabGlyph {
+                button: "nextTab"
             }
         }
 

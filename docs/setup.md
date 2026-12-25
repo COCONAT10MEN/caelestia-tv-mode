@@ -226,11 +226,22 @@ wrong season it only suggests it: the page says so, and **Edit** has the button 
   *Beyblade Burst* and *Beyblade Burst Evolution*. Seasons of the same show keep their real
   numbers; another show's follow on. The earlier one gives the name and pictures, which you
   can change. You can combine more than two, and local files with online shows.
+- **Each season keeps its own look:** on an episode of Beyblade Burst Evolution the background
+  is Evolution's. TV mode finds one by itself when it can. **Edit → Artwork** changes any
+  season's poster and backdrop.
 - **Separate:** a show you combined, or one season of any show, gets its own place in Watch.
 
 Only how they're shown changes. Files stay where they are, online shows keep getting their
 new episodes, where you stopped is kept, and you can go back at any time. An episode can't be
 moved from one combined show's season into another's.
+
+### A trailer and an intro
+
+**Edit → Videos** gives a show or movie a trailer, an intro (its opening), or both. Type a
+link or choose a video on your PC; each gets its own button beside Play. Pages like YouTube's
+work when `yt-dlp` is installed. A source plugin can send them too, and yours is used instead
+of the plugin's. Shows you combined keep theirs apart: the button starts with the one of the
+season you're at. Watching one never counts as something you watched.
 
 ### Match percentages
 

@@ -234,8 +234,11 @@ Singleton {
             o.f += e.f ?? 0;
         };
         for (const y of ys) {
-            for (const k in y.watch)
-                add(watch, k, y.watch[k]);
+            for (const k in y.watch) {
+                // A combined show counts as one, whichever of its parts was playing.
+                const v = y.watch[k].k === "show" ? Media.view(k) : null;
+                add(watch, v?.id ?? k, v ? Object.assign({}, y.watch[k], { t: v.title }) : y.watch[k]);
+            }
             for (const k in y.songs)
                 add(songs, k, y.songs[k]);
             for (const k in y.games)

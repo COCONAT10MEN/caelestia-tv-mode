@@ -92,6 +92,46 @@ Singleton {
         p.running = true;
     }
 
+    // A show combined into another one of the same name on TMDB (Beyblade Burst + Burst
+    // Evolution) comes with that show's backdrop, not its own: its season gets one that's
+    // really about it, looked for once per match. Yours, once picked, stays.
+    property var backdropsTried: []
+    Connections {
+        target: Media
+
+        function onLibraryChanged(): void {
+            backdropSoon.restart();
+        }
+    }
+
+    Timer {
+        id: backdropSoon
+
+        interval: 1200
+        onTriggered: root.fillSeasonBackdrop()
+    }
+
+    function fillSeasonBackdrop(): void {
+        for (const m of Media.library.filter(x => x.parts)) {
+            for (const s of m.seasons) {
+                const p = Media.find(s.part), raw = Media.rawSeason(m.id, s.number), key = s.part + ":" + s.own + ":" + s.tmdbSeason;
+                if (!p?.tmdb || p.tmdb !== m.tmdb || p.id === m.id || !s.tmdbSeason || !raw || raw.backdrop || raw.backdropFor === s.tmdbSeason || Media.isMine(p, "backdrop") || root.backdropsTried.includes(key))
+                    continue;
+                root.backdropsTried = root.backdropsTried.concat([key]);
+                const job = oneShot.createObject(root, { command: root.helper.concat(["backdrop"]), request: { kind: "show", tmdb: p.tmdb, title: p.title, year: p.year ?? 0, season: s.tmdbSeason, key: root.key } });
+                job.finished.connect(j => {
+                    const now = Media.find(p.id)?.seasons?.find(x => x.number === s.own);
+                    // (A source that didn't answer: tried again next time TV mode starts.)
+                    if (j && !j.failed?.length && now?.tmdbSeason === s.tmdbSeason && !now.backdropped)
+                        Media.update(p.id, { seasons: Media.find(p.id).seasons.map(x => x === now ? Object.assign({}, x, { backdropFor: s.tmdbSeason }, j.path ? { backdrop: j.path, src: Object.assign({}, x.src ?? {}, { backdrop: j.src }) } : {}) : x) });
+                    backdropSoon.restart();
+                });
+                job.running = true;
+                return;
+            }
+        }
+    }
+
     // A picked online picture, saved with the rest of the artwork: done(path, "" if it failed).
     function savePicture(url: string, done: var): void {
         const p = oneShot.createObject(root, { command: root.helper.concat(["save"]), request: { url: url } });

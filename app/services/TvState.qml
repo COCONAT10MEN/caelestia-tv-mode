@@ -59,6 +59,8 @@ Singleton {
     property real pixelScale: 1
     // How much of the bottom of a screen the navigation bar covers (screen units).
     property real bottomInset: 0
+    // How far the navigation bar pushes a tab's first row down, when it's at the top.
+    property real topInset: 0
     readonly property bool crispText: Math.abs(uiScale - 1) < 0.001
     property string modeText: ""
 

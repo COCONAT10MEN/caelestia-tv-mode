@@ -228,7 +228,7 @@ Item {
     // Filters.
     Row {
         x: root.coversX
-        y: root.home ? 118 : 168
+        y: root.home ? 118 + TvState.topInset : 168
         spacing: 12
 
         // A search open over the tab: its bar takes this row's place.
@@ -392,6 +392,7 @@ Item {
         height: TvState.bottomInset > 0 ? rowEnd + 12 : parent.height - y
         clip: true
         layer.enabled: root.home
+        layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
         layer.effect: ShaderEffect {
             property real fadeTop: Math.min(1, 16 / Math.max(1, viewport.height))
             property real fadeBottom: Math.max(0, Math.min(1, (viewport.height - viewport.rowEnd - 6) / Math.max(1, viewport.height)))

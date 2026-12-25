@@ -54,8 +54,8 @@ Item {
             return [];
         const out = [];
         for (const p of root.searchers)
-            for (const e of SourcePlugins.searches[SourcePlugins.searchKey(p.id, root.asked)]?.items ?? [])
-                out.push(Object.assign({}, Media.card(Media.view(e.id) ?? e), { group: "online", meta: p.name }));
+            for (const c of Media.cardsOf(SourcePlugins.searches[SourcePlugins.searchKey(p.id, root.asked)]?.items ?? []))
+                out.push(Object.assign({}, c, { group: "online", meta: p.name }));
         return out;
     }
 
@@ -107,7 +107,7 @@ Item {
             for (const s of m.seasons ?? []) {
                 // "Season 2" would match every show: only real names.
                 if (s.name && !/^(season|series|specials?)\s*\d*$/i.test(s.name.trim()))
-                    add(score(s.name), Object.assign({}, card, { group: "season", title: s.name, kind: qsTr("Season"), badge: qsTr("Season"), cover: s.poster || card.cover, meta: m.title }), 1.2);
+                    add(score(s.name), Object.assign({}, card, { group: "season", title: s.name, kind: qsTr("Season"), badge: qsTr("Season"), cover: s.poster || card.cover, hero: s.backdrop || card.hero, meta: m.title }), 1.2);
                 for (const e of s.episodes ?? []) {
                     if (Sources.generic(e.title))
                         continue;
@@ -122,6 +122,7 @@ Item {
                             // A frame from the episode itself, in every cover style.
                             cover: e.thumb || s.poster || card.cover,
                             wideCover: e.thumb || card.wideCover,
+                            hero: s.backdrop || card.hero,
                             meta: m.title + " · " + Media.epLabel(e),
                             description: e.description ?? "",
                             progress: History.progress(e.id),
@@ -284,7 +285,7 @@ Item {
 
         // Caret
         Rectangle {
-            x: queryText.x + (root.query !== "" ? Math.min(queryText.width, queryText.contentWidth) + 3 : 0)
+            x: queryText.x + (root.query !== "" ? Math.min(queryText.width, queryText.contentWidth) + 3 : -6)
             anchors.verticalCenter: parent.verticalCenter
             width: 3
             height: 30

@@ -38,7 +38,8 @@ TvPage {
     readonly property var imageExt: ["jpg", "jpeg", "png", "webp", "avif", "gif", "bmp", "tif", "tiff", "jxl", "heic"]
     readonly property var subExt: ["aqt", "ass", "ass2", "dfxp", "gz", "idx", "js", "json", "json3", "jss", "lrc", "mks", "mpl", "mpl2", "pjs", "rt", "sami", "sbv", "scc", "smi", "smil", "srt", "srv1", "srv2", "srv3", "ssa", "stl", "sub", "sup", "ttml", "ttxt", "txt", "usf", "vtt", "webvtt", "xml", "ytt", "zip"]
     readonly property var audioExt: ["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "wma", "alac", "aiff", "aif", "ape", "wv", "mka"]
-    readonly property bool filesOnly: root.mode === "image" || root.mode === "subtitle" || root.mode === "settings"
+    // Files, never a whole folder.
+    property bool filesOnly: root.mode === "image" || root.mode === "subtitle" || root.mode === "settings"
     readonly property var modeExt: root.mode === "video" ? root.videoExt : root.mode === "image" ? root.imageExt : root.mode === "subtitle" ? root.subExt : root.mode === "settings" ? ["json"] : []
     // "Show every file" for odd extensions.
     property bool allTypes: false
@@ -1039,6 +1040,11 @@ TvPage {
         width: 336
         height: 1080 - y - 110
         clip: true
+        layer.enabled: true
+        layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+        layer.effect: EdgeFade {
+            view: sideList
+        }
         spacing: 2
         leftMargin: 8
         rightMargin: 8
@@ -1220,6 +1226,11 @@ TvPage {
             bottomMargin: 6
             visible: !root.grid
             clip: true
+            layer.enabled: true
+            layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+            layer.effect: EdgeFade {
+                view: list
+            }
             spacing: 4
             model: root.grid ? [] : root.shown
             currentIndex: root.index

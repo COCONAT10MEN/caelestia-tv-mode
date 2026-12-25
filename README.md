@@ -9,7 +9,7 @@
 
 [![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-3.0.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
-[![Version](https://img.shields.io/badge/Version-3.4.1-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
+[![Version](https://img.shields.io/badge/Version-3.5.0-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
 
 </div>
@@ -94,6 +94,9 @@ https://github.com/user-attachments/assets/0200a6cf-b2a1-4aeb-8582-11d826b7eca4
   Wrong show or wrong season? Write the name and [pick the right one](docs/setup.md#when-it-got-the-wrong-one).
 - **Combine shows, or separate them.** Two shows as one, a season after another, or a
   season as its own show, and [back again](docs/setup.md#combining-and-separating-shows) whenever you like.
+  The background follows the season you're on.
+- **Trailers and intros.** Give any show or movie its own, from a link or a file, or let its
+  [plugin](docs/source-plugins.md) send them. They play right beside Play.
 - **Downloads, like Steam's.** Your menu → Downloads: what's downloading now with its
   size, speed and time left, what's up next (move one up or remove it), the games Steam is
   installing or updating (pause, resume, reorder or remove them too), one at a time, and
