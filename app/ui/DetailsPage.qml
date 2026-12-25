@@ -36,8 +36,8 @@ TvPage {
     // A menu out of one of the buttons (ButtonMenu): mark, { title, items, choose }.
     signal openMenu(string mark, var props)
 
-    // Scrolled down to the Steam rows, which reach the bottom.
-    readonly property bool tipsOver: root.zone === "extras"
+    // The Steam rows reach the bottom (from the buttons too: the first one peeks in).
+    readonly property bool tipsOver: root.zone === "extras" || extras.sections.length > 0
     readonly property bool isMedia: card?.type === "media"
     // The movie (as in your library when it's there).
     readonly property var movie: root.isMedia ? (Media.view(card?.id ?? "") ?? card?.item ?? null) : null

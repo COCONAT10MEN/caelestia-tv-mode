@@ -826,7 +826,7 @@ FocusScope {
             anchors.rightMargin: -20
             visible: pageHints.visible && pageHints.width > 0
             radius: height / 2
-            color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.82)
+            color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.95)
             opacity: root.topPage?.tipsOver ?? false ? 1 : 0
 
             Behavior on opacity {

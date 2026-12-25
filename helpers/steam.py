@@ -25,6 +25,7 @@ variable (never on the command line). Everything is cached in
 ~/.cache/caelestia-tv-mode/steam/. Store, news and Deck details need no key.
 """
 
+import concurrent.futures as cf
 import json
 import os
 import re
@@ -276,22 +277,26 @@ def cmd_game(appid, wanted):
              ("deck", 7 * DAY, lambda: fetch_deck(appid)), ("protondb", 3 * DAY, lambda: fetch_protondb(appid))]
     if KEY and steamid:
         parts.append(("ach", HOUR, lambda: fetch_achievements(appid, steamid)))
-    changed = False
     now = time.time()
-    for name, ttl, fn in parts:
-        c = cache.get(name) or {}
-        if now - c.get("t", 0) < ttl:
-            continue
+    due = [(n, ttl, fn) for n, ttl, fn in parts if now - (cache.get(n) or {}).get("t", 0) >= ttl]
+
+    def fetch(name, ttl, fn):
         try:
             cache[name] = {"t": now, "data": fn()}
-            changed = True
         except Exception:
             # Tried: not again for an hour (keeping what was there).
-            cache[name] = {"t": now - ttl + HOUR, "data": c.get("data")}
-            changed = True
-    if changed:
-        save(path, cache)
-        emit(result())
+            cache[name] = {"t": now - ttl + HOUR, "data": (cache.get(name) or {}).get("data")}
+
+    # All at once, and shown as soon as most are here: a site that doesn't answer (it
+    # takes 12 s to give up) must not hold back the rest.
+    with cf.ThreadPoolExecutor(5) as ex:
+        left = [ex.submit(fetch, *p) for p in due]
+        for wait in (3, None):
+            if left:
+                done, left = cf.wait(left, timeout=wait)
+                if done:
+                    save(path, dict(cache))
+                    emit(result())
 
 
 # ------------------------------------------------------------------ with the key
