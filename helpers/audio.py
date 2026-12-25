@@ -4,7 +4,7 @@
   audio.py list                     the outputs, as JSON [{name, label}]
   audio.py restore                  undo 1.7.2's whole-PC switch, if one is left over
   audio.py vol MODE MODEL [+N|-N|=N|mute]   the volume of where TV mode's sound goes
-                                    (0-200 %, like VLC: past 100 is boosted)
+                                    (0-150 %: past 100 is boosted)
                                     (changed first if asked), as JSON
 
 While TV mode is open the PC's default output is the one picked in Settings (so every
@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 # The top of the one volume (menu, video and music player): 100 is the output at full.
-MAX = 200
+MAX = 150
 STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "caelestia-tv-mode", "audio-before")
 
 
@@ -106,7 +106,7 @@ def main():
                     now = round(sum(int(v.rstrip("%")) for v in cur) / max(1, len(cur)))
                 except ValueError:
                     now = 0
-                want = max(0, min(MAX, now + int(arg)))
+                want = max(0, min(MAX, min(MAX, now) + int(arg)))  # (from over MAX, - still goes down)
                 pactl("set-sink-volume", sink["name"], f"{want}%")
         elif arg == "mute":
             pactl("set-sink-mute", sink["name"], "toggle")

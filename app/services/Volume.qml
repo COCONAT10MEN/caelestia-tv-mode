@@ -12,8 +12,8 @@ Singleton {
     // { name, label, volume, muted } once read.
     property var vol: ({})
     readonly property int level: root.vol.volume ?? 0
-    // Like VLC: 0-200, past 100 boosts the output (helpers/audio.py MAX).
-    readonly property int max: 200
+    // 0-150, past 100 boosts the output (helpers/audio.py MAX).
+    readonly property int max: 150
     // Past this it stops once and warns; pressing louder again (while the warning shows)
     // goes on. Back at or under it, it warns again next time.
     readonly property int warnAt: 125

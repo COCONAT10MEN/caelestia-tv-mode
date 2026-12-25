@@ -102,7 +102,7 @@ that screen goes away and you're back where you were.
 ### Volume
 
 There's one volume everywhere: your menu, the video player and the music player all
-change the same one. It goes from 0 to 200%, like VLC: past 100 (the mark on the bar)
+change the same one. It goes from 0 to 150%: past 100 (the mark on the bar)
 the sound is boosted. The volume keys and **+ / −** change it on any screen, with a bar
 at the top. It stops once at 125%, with a note that more can crackle or strain your
 speakers: press louder again (while the note shows) to go on. Back under 125, it stops

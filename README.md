@@ -88,8 +88,8 @@ Everything below is TV mode **3.5** as it looks and works right now.
   Making one is a small program and a `source.json`; the docs walk you through it.
 - **Music with lyrics.** Your library by album and artist, synced lyrics, a mini player
   that stays with you.
-- **One volume, up to 200%.** The same volume in your menu, the video player and the
-  music player, boosted past 100 like VLC. The volume keys (and + / −) work on every
+- **One volume, up to 150%.** The same volume in your menu, the video player and the
+  music player, boosted past 100. The volume keys (and + / −) work on every
   screen with a bar that pops up, and past 125% it checks with you once first.
 - **Skips intros and credits by itself.** For your files and online episodes alike: it asks
   four databases, listens for the music episodes share when they don't know, and uses the

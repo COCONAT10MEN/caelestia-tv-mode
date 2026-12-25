@@ -185,12 +185,20 @@ TvPage {
 
     // The bar's pill grows away from the screen's edge to hold the menu; the bar itself
     // stays as it is, under your thumb. Over a full page (where the bar is hidden) the
-    // menu draws its own pill in the same place.
+    // menu draws its own pill, from the same edge, with no room left for a bar.
     property bool barHidden: false
     readonly property string side: ["top", "bottom", "left", "right"].indexOf(TvConfig.data.navPosition) >= 0 ? TvConfig.data.navPosition : "bottom"
     readonly property bool growUp: side === "bottom"
     readonly property bool besideBar: side === "left" || side === "right"
-    readonly property var bar: root.morphFrom ?? { x: 960 - 280, y: 1080 - 102, width: 560, height: 88 }
+    readonly property var barRect: root.morphFrom ?? { x: 960 - 280, y: 1080 - 102, width: 560, height: 88 }
+    readonly property var bar: {
+        const b = root.barRect;
+        if (!root.barHidden)
+            return b;
+        if (root.besideBar)
+            return { x: root.side === "left" ? b.x : b.x + b.width, y: b.y, width: 0, height: b.height };
+        return { x: b.x, y: root.growUp ? b.y + b.height : b.y, width: b.width, height: 0 };
+    }
     // Exactly the bar's width when it grows up or down out of it.
     readonly property real panelW: root.besideBar ? 560 : root.bar.width
     readonly property real listH: column.implicitHeight + header.height + 28
@@ -237,6 +245,21 @@ TvPage {
 
     readonly property color surface: Qt.tint(Colours.palette.m3surfaceContainer, Qt.alpha(Colours.palette.m3primary, 0.1))
 
+    // Over a page there's no bar for it to belong to: it steps out of the way of what it
+    // opened (Stats, Settings), so its end doesn't stick out from under the card.
+    readonly property bool under: {
+        const c = root.parent?.children ?? [];
+        const top = c[c.length - 1];
+        return !!top && top !== root && !(top.leaving ?? false);
+    }
+
+    Binding {
+        target: root
+        property: "opacity"
+        value: 0
+        when: root.barHidden && root.under
+    }
+
     // A click anywhere else closes it.
     MouseArea {
         anchors.fill: parent
@@ -250,7 +273,7 @@ TvPage {
         y: root.besideBar ? root.area.y : Math.min(root.area.y, root.bar.y)
         width: root.besideBar ? root.area.width + root.bar.width : root.area.width
         height: root.besideBar ? root.area.height : root.area.height + root.bar.height
-        radius: Math.min(root.bar.height, root.bar.width) / 2
+        radius: Math.min(root.barRect.height, root.barRect.width) / 2
         color: root.surface
         opacity: Math.min(1, root.shown * 3)
     }

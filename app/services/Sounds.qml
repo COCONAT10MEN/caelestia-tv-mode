@@ -22,7 +22,7 @@ Singleton {
 
     // All effects, under the media's own volume (they were louder than a video at a normal
     // level), and never boosted: the effects play through the same output, so past 100%
-    // they're turned down by just as much (the output's volume is cubic: 200% is 8x).
+    // they're turned down by just as much (the output's volume is cubic: 150% is 3.4x).
     readonly property real level: 0.35 * root.unboost
     // Known for the output the effects come out of: the one TV mode moved its sound to
     // (Launcher.sink; "" = the PC's default, left as it is).
