@@ -33,6 +33,7 @@ TvPage {
     signal openSettings
     signal openStats
     signal openDownloads
+    signal openPhones
 
     // Power: what A does (left / right picks), and the one waiting for a second press.
     property int powerIndex: 0
@@ -68,6 +69,7 @@ TvPage {
         { id: "output", icon: "speaker", label: qsTr("Sound") },
         { id: "notifs", icon: "notifications", label: qsTr("Notifications"), count: DesktopNotifs.count },
         { id: "downloads", icon: "download", label: qsTr("Downloads"), count: Downloads.count },
+        ...(Link.on ? [{ id: "phones", icon: "devices", label: Link.devices.length ? qsTr("Phones and sharing") : qsTr("Connect a phone") }] : []),
         { id: "user", icon: "switch_account", label: qsTr("Switch user") },
         { id: "stats", icon: "insights", label: Stats.recapSeason && Stats.recapReady() ? qsTr("Stats · your %1 recap").arg(Stats.thisYear) : qsTr("Stats") },
         { id: "settings", icon: "settings", label: qsTr("Settings") },
@@ -114,6 +116,9 @@ TvPage {
             break;
         case "downloads":
             root.openDownloads();
+            break;
+        case "phones":
+            root.openPhones();
             break;
         case "power":
             root.power();

@@ -37,7 +37,7 @@ Singleton {
     // into it.
     property Item typer: null
     property Item keyboard: null
-    readonly property bool typing: root.typer ? (root.typer.typing ?? false) && root.keyboard !== null : false
+    readonly property bool typing: root.typer ? (root.typer.typing ?? false) && !!root.keyboard : false
 
     // ------------------------------------------------------------------ the bridge
 

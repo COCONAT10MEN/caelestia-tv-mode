@@ -71,6 +71,9 @@ open() {
     # so text and icons are rendered natively instead of shrunk or stretched.
     local factor
     factor=$(python3 -I "$HERE/helpers/tvscreen.py" factor "$screen" 2>/dev/null) || factor=""
+    # Always the full-screen Wayland surface: started from an app that prefers X11, it
+    # would come up as an ordinary window.
+    [ -n "${WAYLAND_DISPLAY:-}" ] && export QT_QPA_PLATFORM=wayland
     # libmpv draws through OpenGL.
     # (env first: with no factor, the settings below must still be settings, not the command.)
     env ${factor:+QT_SCALE_FACTOR="$factor"} TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \

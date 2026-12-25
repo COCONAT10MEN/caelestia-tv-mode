@@ -1553,6 +1553,7 @@ FocusScope {
 
         QuickMenu {
             onOpenSettings: root.openPage(settingsPage, { morphFrom: Morph.rectOf("menuSettings", pageStack) })
+            onOpenPhones: root.openPage(Link.devices.length ? linkDevicesPage : linkPairPage, {})
             onOpenStats: root.openPage(statsPage, { morphFrom: Morph.rectOf("menuStats", pageStack) })
             // The menu folds back into your picture, then the picture flies up into
             // "Who's watching?".
