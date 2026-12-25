@@ -26,13 +26,17 @@ Singleton {
     property real menuExtent: 0
     property real menuLength: 0
 
+    // Every ring showing, the latest last: a page closing hands back to the one under it.
+    property var rings: []
+
     function track(r: Item): void {
+        root.rings = root.rings.filter(x => x && x !== r).concat([r]);
         root.ring = r;
     }
 
     function release(r: Item): void {
-        if (root.ring === r)
-            root.ring = null;
+        root.rings = root.rings.filter(x => x && x !== r);
+        root.ring = root.rings[root.rings.length - 1] ?? null;
     }
 
     // Named places things morph to (the navigation bar's profile picture ...).

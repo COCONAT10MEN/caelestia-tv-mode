@@ -17,12 +17,17 @@ Item {
     // The page as it was when it closed (what shrinks back into the card).
     property var pageGrab: null
     property bool closing: false
+    // The backdrop: it isn't in the page's picture, so it's drawn behind that, live.
+    property Item behind: null
+    property real pixelScale: 1
+    readonly property real pageOpacity: Math.min(1, Math.max(0, (root.k - 0.15) / 0.55))
 
     function lerp(a: real, b: real, t: real): real {
         return a + (b - a) * t;
     }
 
-    function open(src: var, item: Item): void {
+    // The page keeps the card's picture: another page can open over it before it closes.
+    function open(src: var, item: Item, page: Item): void {
         if (!src)
             return;
         closeAnim.stop();
@@ -33,7 +38,12 @@ Item {
         root.grab = null;
         // A snapshot of a picture card goes along; small things (icons) just grow.
         if (item && item.width > 140 && item.height > 90)
-            item.grabToImage(r => root.grab = r);
+            item.grabToImage(r => {
+                if (page)
+                    page.morphCard = r;
+                if (!root.closing)
+                    root.grab = r;
+            });
         root.k = 0;
         root.fade = 1;
         openAnim.restart();
@@ -46,6 +56,7 @@ Item {
         root.from = src;
         root.closing = true;
         root.pageGrab = null;
+        root.grab = page?.morphCard ?? null;
         root.k = 1;
         root.fade = 1;
         // The page is photographed, then hidden: its picture is what shrinks away.
@@ -159,6 +170,15 @@ Item {
             opacity: root.closing ? 1 : 1 - root.k * 0.55
         }
 
+        ShaderEffectSource {
+            anchors.fill: parent
+            visible: sourceItem !== null
+            sourceItem: root.closing && root.fade > 0 ? root.behind : null
+            textureSize: Qt.size(Math.round(root.width * root.pixelScale), Math.round(root.height * root.pixelScale))
+            smooth: true
+            opacity: root.pageOpacity
+        }
+
         // The closing page, fading into the card as it gets small.
         Image {
             anchors.fill: parent
@@ -167,7 +187,7 @@ Item {
             fillMode: Image.Stretch
             smooth: true
             mipmap: true
-            opacity: Math.min(1, Math.max(0, (root.k - 0.15) / 0.55))
+            opacity: root.pageOpacity
         }
     }
 }

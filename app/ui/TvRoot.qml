@@ -27,6 +27,26 @@ FocusScope {
         return null;
     }
     readonly property bool pageCovers: coverPage !== null
+    // The same, a moment later: the tab's focused card holds still while MorphBox
+    // photographs it. Uncovered at once.
+    property bool tabCovered: false
+
+    onPageCoversChanged: {
+        if (pageCovers) {
+            coverTimer.restart();
+        } else {
+            coverTimer.stop();
+            tabCovered = false;
+        }
+    }
+
+    Timer {
+        id: coverTimer
+
+        interval: 150
+        onTriggered: root.tabCovered = true
+    }
+
     // Room for the navigation bar: the screens are never scaled (that softens text);
     // they shift over whole pixels beside a side bar and stop short of a bottom one.
     readonly property string navPosition: navBar.position
@@ -438,7 +458,7 @@ FocusScope {
         if (page) {
             page.closed.connect(() => root.closePage());
             if (page.morphing) {
-                morphBox.open(src, srcItem);
+                morphBox.open(src, srcItem, page);
                 page.dismissing.connect(() => morphBox.close(page.morphFrom, page));
             }
         }
@@ -789,6 +809,8 @@ FocusScope {
             id: morphBox
 
             anchors.fill: parent
+            behind: backdropLayer
+            pixelScale: root.pixelScale
         }
 
         Item {
@@ -1362,9 +1384,10 @@ FocusScope {
     // Questions added after a part was first asked: asked on their own next time.
     // A tab keeps its selection showing (focus ring, a mixed cover opened out) under a
     // pop-up that leaves it in view, like the Steam account picker growing out of Play.
-    // (Input goes to the page meanwhile.)
+    // (Input goes to the page meanwhile.) Back as soon as a page starts closing, so the
+    // cover is open by the time the page lands in it.
     function showsTab(tab: int): bool {
-        return TvState.tab === tab && (!root.topPage || (root.topPage.overlay ?? false));
+        return TvState.tab === tab && !root.tabCovered;
     }
 
     readonly property var addedQuestions: ({ show: ["seasonPosters"], watch: ["watchLayout", "detailsSide"], home: ["homeCovers"] })

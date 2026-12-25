@@ -34,6 +34,8 @@ FocusScope {
     // The focused thing it was opened from ({x, y, width, height, radius}, or null),
     // read before the page existed: a self-animated page grows out of it.
     property var morphFrom: null
+    // That thing's picture (MorphBox).
+    property var morphCard: null
     // Opened from a tile or button: the page grows out of it (a container transform:
     // TvRoot's morph box carries the shape, the page zooms in from that spot) and
     // shrinks back into it on dismiss. Off for overlays and pages that animate alone.
