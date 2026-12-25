@@ -24,6 +24,7 @@ TvPage {
     // What adding from a link / updating a plugin said.
     property string linkMsg: ""
     property var updateMsg: ({})
+    property var officialMsg: ({})
     property string draft: ""
     property string confirm: ""
     onConfirmChanged: if (root.confirm !== "") Sounds.play("warn")
@@ -153,18 +154,33 @@ TvPage {
         r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
         r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
 
-        // Each one an online library, as a tab in Watch.
-        sec("plugins", qsTr("Source plugins"));
-        for (const src of SourcePlugins.list)
-        {
-            action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.") : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
+        sec("plugins", qsTr("Plugins"));
+        const group = (id, label) => r.push({ kind: "group", id: "group:" + id, label: label });
+        const plugin = src => {
+            action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? (src.addon ? qsTr("Press again to remove it (it goes to the trash).") : qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.")) : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
             // Added from a link: the newest copy from there.
             if (src.origin)
                 action("update:" + src.id, src.name + " · " + qsTr("Update"), root.updateMsg[src.id] || qsTr("From %1").arg(src.origin), "update", { update: src.id, lead: "sync" });
             // Its own settings, under it.
-            for (const o of src.settings ?? [])
+            for (const o of src.addon ? [] : src.settings ?? [])
                 r.push({ kind: "choice", id: "plug:" + src.id + ":" + o.id, label: src.name + " · " + o.label, sub: o.sub, value: SourcePlugins.chosen(o, cfg.pluginSettings?.[src.id]?.[o.id] ?? o.default) });
+        };
+        group("official", qsTr("Official plugins"));
+        const ours = [];
+        for (const o of SourcePlugins.official) {
+            const got = SourcePlugins.officialInstalled(o);
+            if (got) {
+                ours.push(got);
+                plugin(got);
+            } else if (o.git)
+                action("official:" + o.id, o.name, root.officialMsg[o.id] || o.description, "download", { official: o, lead: o.icon });
+            else
+                r.push({ kind: "info", id: "official:" + o.id, label: o.name, sub: qsTr("Coming in version 4 · %1").arg(o.description), lead: o.icon });
         }
+        // The ones you added: most are online libraries, each a tab in Watch.
+        group("yours", qsTr("Your plugins"));
+        for (const src of SourcePlugins.list.concat(SourcePlugins.addons).filter(p => !ours.includes(p)))
+            plugin(src);
         for (const pr of SourcePlugins.problems)
             action("problem:" + pr.dir, qsTr("Not a plugin: %1").arg(pr.dir.split("/").pop()), pr.message, "warning", { lead: "extension_off" });
         action("addSource", qsTr("Add a plugin"), root.sourceMsg || qsTr("A folder with a source.json (see the docs to make one). Only add plugins you trust: they run on this computer."), "add", { lead: "extension" });
@@ -266,7 +282,7 @@ TvPage {
     onRowsChanged: if (index >= rows.length || !selectable(rows[index])) index = firstFrom(Math.min(index, rows.length - 1), -1)
 
     function selectable(r: var): bool {
-        return r && r.kind !== "section" && r.kind !== "info" && r.kind !== "tmdb";
+        return r && r.kind !== "section" && r.kind !== "group" && r.kind !== "info" && r.kind !== "tmdb";
     }
 
     function firstFrom(i: int, dir: int): int {
@@ -412,12 +428,25 @@ TvPage {
                 root.sourceMsg = qsTr("Adding…");
                 SourcePlugins.install(path, (ok, msg) => root.sourceMsg = msg);
             }, "");
+        } else if (r.official) {
+            const say = msg => root.officialMsg = Object.assign({}, root.officialMsg, { [r.official.id]: msg });
+            // (Pressing again while it's being added does nothing.)
+            if (root.officialMsg[r.official.id] === qsTr("Adding…"))
+                return;
+            say(qsTr("Adding…"));
+            SourcePlugins.install(r.official.git, (ok, msg) => say(ok ? "" : msg));
         } else if (r.update !== undefined) {
             root.updateMsg = Object.assign({}, root.updateMsg, { [r.update]: qsTr("Updating…") });
             SourcePlugins.update(r.update, (ok, msg) => root.updateMsg = Object.assign({}, root.updateMsg, { [r.update]: msg }));
         } else if (r.source !== undefined) {
             if (was === r.id)
-                SourcePlugins.remove(r.source, (ok, msg) => root.sourceMsg = ok ? qsTr("%1 removed").arg(r.label) : msg);
+                SourcePlugins.remove(r.source, (ok, msg) => {
+                    // An official one stays in the list, ready to add again: that says it.
+                    if (SourcePlugins.official.some(o => o.id === r.source))
+                        root.updateMsg = Object.assign({}, root.updateMsg, { [r.source]: ok ? "" : msg });
+                    else
+                        root.sourceMsg = ok ? qsTr("%1 removed").arg(r.label) : msg;
+                });
             else
                 root.confirm = r.id;
         } else if (r.id === "autoScan") {
@@ -634,7 +663,7 @@ TvPage {
                     required property int index
                     readonly property var modelData: root.rows[index] ?? ({})
                     readonly property bool on: root.index === index && root.editing === "" && !root.tabsFocused
-                    readonly property bool isSection: modelData.kind === "section"
+                    readonly property bool isSection: modelData.kind === "section" || modelData.kind === "group"
 
                     width: list.width - 24
                     height: isSection ? (index === 0 ? 50 : 78) : modelData.kind === "tmdb" ? 96 : 84
@@ -708,7 +737,7 @@ TvPage {
                             x: row.modelData.lead ? 78 : 26
                             anchors.verticalCenter: parent.verticalCenter
                             // Buttons and switches need little on the right; values need more room.
-                            width: parent.width - x - (row.modelData.kind === "action" ? 100 : row.modelData.kind === "toggle" ? 130 : 380)
+                            width: parent.width - x - (row.modelData.kind === "info" ? 26 : row.modelData.kind === "action" ? 100 : row.modelData.kind === "toggle" ? 130 : 380)
                             spacing: 3
 
                             TText {

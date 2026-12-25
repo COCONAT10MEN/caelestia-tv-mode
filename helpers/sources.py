@@ -93,8 +93,10 @@ def manifest(folder):
     cmd = m.get("command")
     if not isinstance(cmd, list) or not cmd or not all(isinstance(c, str) and c for c in cmd):
         return None, "Its command should be a list, like [\"python3\", \"source.py\"]."
-    kinds = m.get("kinds")
-    if not isinstance(kinds, list) or not kinds or not all(k in ("movie", "show") for k in kinds):
+    # An add-on adds something to TV mode itself and has no library of its own.
+    addon = m.get("type") == "addon"
+    kinds = [] if addon else m.get("kinds")
+    if not addon and (not isinstance(kinds, list) or not kinds or not all(k in ("movie", "show") for k in kinds)):
         return None, "Its kinds should say what it has: [\"movie\"], [\"show\"] or [\"movie\", \"show\"]."
     if int(m.get("protocol") or 1) > PROTOCOL:
         return None, "It needs a newer TV mode."
@@ -105,7 +107,7 @@ def manifest(folder):
     if icon.lower().endswith(IMAGES):
         path = os.path.realpath(os.path.join(folder, icon))
         icon = path if path.startswith(os.path.realpath(folder) + os.sep) and os.path.isfile(path) else "live_tv"
-    return {"id": pid, "name": name.strip()[:40], "icon": icon,
+    return {"id": pid, "name": name.strip()[:40], "icon": icon, "addon": addon,
             "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
             "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True, "rows": m.get("rows") is True,
             "settings": choices(m.get("settings")), "filters": choices(m.get("filters")), "command": cmd, "dir": folder,
@@ -735,7 +737,8 @@ def main():
     cmd = a[0] if a else ""
     if cmd == "list":
         found, problems = plugins()
-        out({"sources": [{k: v for k, v in p.items() if k != "command"} for p in found], "problems": problems})
+        shown = [{k: v for k, v in p.items() if k != "command"} for p in found]
+        out({"sources": [p for p in shown if not p["addon"]], "addons": [p for p in shown if p["addon"]], "problems": problems})
     elif cmd == "call" and len(a) >= 3:
         cmd_call(a[1], a[2:])
     elif cmd == "download":

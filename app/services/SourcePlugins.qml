@@ -26,6 +26,20 @@ Singleton {
 
     // Installed: [{ id, name, icon, version, description, kinds: ["show", "movie"], dir }]
     property var list: []
+    // Installed add-ons: the same, but they add to TV mode itself (no library, no tab).
+    property var addons: []
+    // Made for TV mode by its author, never installed until you add them (Settings →
+    // Plugins). No git link yet: still being made, so it can't be added.
+    property var official: [
+        { id: "home-link", name: qsTr("Home Link"), icon: "devices", git: "", description: qsTr("Your phone, browsers and other PCs at home: watch, carry on where you stopped and control the TV") }
+    ]
+
+    // The official plugin as installed, or null. (By its link too: another plugin that
+    // takes its id isn't it.)
+    function officialInstalled(o: var): var {
+        return root.list.concat(root.addons).find(s => s.id === o.id && o.git && s.origin === o.git) ?? null;
+    }
+
     // Folders that aren't sources: [{ dir, message }]
     property var problems: []
     // Each source's library as far as it's loaded:
@@ -93,7 +107,7 @@ Singleton {
         return o.choices.find(c => c.id === value)?.label ?? o.choices.find(c => c.id === o.default)?.label ?? "";
     }
 
-    // A plugin setting (Settings → Source plugins): its library loads again with it.
+    // A plugin setting (Settings → Plugins): its library loads again with it.
     function setSetting(plugin: string, key: string, value: string): void {
         const all = Object.assign({}, TvConfig.data.pluginSettings ?? {});
         all[plugin] = Object.assign({}, all[plugin] ?? {}, { [key]: value });
@@ -255,6 +269,7 @@ Singleton {
     function refresh(): void {
         root.call(["list"], j => {
             root.list = j?.sources ?? [];
+            root.addons = j?.addons ?? [];
             root.problems = j?.problems ?? [];
             // Gone ones lose their tab's data.
             const keep = {};
@@ -849,7 +864,7 @@ Singleton {
     function update(id: string, done: var): void {
         root.call(["update", id], j => {
             root.refresh();
-            if (j?.ok) {
+            if (j?.ok && root.source(id)) {
                 root.setCatalog(id, { items: [], next: {}, more: false });
                 root.reload(id);
             }

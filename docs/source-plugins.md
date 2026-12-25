@@ -16,7 +16,7 @@ see it in the plugin's own tab.
 
 ## Using one
 
-**Add a plugin:** Settings → **Source plugins** → **Add a plugin**, then choose the
+**Add a plugin:** Settings → **Plugins** → **Add a plugin**, then choose the
 plugin's folder (the one with `source.json` in it). TV mode copies it to
 `~/.local/share/caelestia-tv-mode/sources/<id>/` and its tab appears in Watch.
 
@@ -27,7 +27,7 @@ it saved) stay.
 
 Only add plugins you trust. A plugin is a program that runs on your computer, as you.
 
-**Remove a plugin:** Settings → **Source plugins**, pick it and press **A** twice. Its
+**Remove a plugin:** Settings → **Plugins**, pick it and press **A** twice. Its
 folder goes to the trash. Anything you added from it stays in your library, and
 downloaded files stay where they are.
 
@@ -51,7 +51,7 @@ everything in view, **Ctrl+A** everything. The bottom says how many episodes, ho
 batch is and how much room your disk has. On a movie it's just the resolution and its size.
 
 **Its settings:** a plugin can have settings of its own (an order, a quality, a server).
-They're under it in Settings → Source plugins; **left/right** changes one, and its tab
+They're under it in Settings → Plugins; **left/right** changes one, and its tab
 loads again with the new choice.
 
 **On a show:**
@@ -103,7 +103,7 @@ episodes you downloaded stay, even if the plugin stops listing them.
   **Try again**.
 - **A video won't play:** the player shows the plugin's reason, with **Try again (X)**.
 - **A download fails:** the episode says **FAILED**, and the show page says why.
-- **A broken plugin** (a bad `source.json`): it's listed in Settings → Source plugins as
+- **A broken plugin** (a bad `source.json`): it's listed in Settings → Plugins as
   *Not a plugin*, with the reason.
 
 ## Making one
@@ -307,7 +307,7 @@ use, a quality. Two kinds of choices cover them, both in the same shape:
 ```
 
 - **Settings** go in `source.json` (`"settings": [...]`) and apply to everything. They
-  show under the plugin in Settings → Source plugins.
+  show under the plugin in Settings → Plugins.
 - **Options** come with a title, in what `movie <id>` or `show <id>` prints
   (`"options": [...]`), and can be different for every title. They show as buttons on its
   page, like *Language: Subbed*.
@@ -415,7 +415,7 @@ python3 source.py stream episode 7-1-1
 TV_OPTIONS='{"language": "dub"}' python3 source.py show 7
 ```
 
-Then add it in Settings → Source plugins. To see exactly what TV mode makes of it, with
+Then add it in Settings → Plugins. To see exactly what TV mode makes of it, with
 its checks and error messages, use the helper TV mode itself uses:
 
 ```bash
@@ -428,7 +428,7 @@ ones, and anything your program saved in its folder stays. To share it, put it o
 
 ### Putting it on GitHub
 
-A plugin on GitHub can be added by pasting its link in Settings → Source plugins → **Add a
+A plugin on GitHub can be added by pasting its link in Settings → Plugins → **Add a
 plugin from a link**, and gets an **Update** row there. For that the repository has to
 look like this:
 
@@ -490,7 +490,7 @@ that brings My Service into Watch.
 
 ## Install
 
-1. Open TV mode → Settings → **Source plugins** → **Add a plugin from a link**.
+1. Open TV mode → Settings → **Plugins** → **Add a plugin from a link**.
 2. Paste `https://github.com/you/my-plugin` and confirm.
 3. Its tab appears in Watch.
 
@@ -502,11 +502,11 @@ python3 ~/.config/caelestia/plugins/caelestia-tv-mode/helpers/sources.py install
 
 ## Update
 
-Settings → **Source plugins** → My Plugin → **Update**.
+Settings → **Plugins** → My Plugin → **Update**.
 
 ## Remove
 
-Settings → **Source plugins**, pick My Plugin and press **A** twice. Shows and movies you
+Settings → **Plugins**, pick My Plugin and press **A** twice. Shows and movies you
 added from it stay in your library, and downloads stay on disk.
 
 ## Requirements

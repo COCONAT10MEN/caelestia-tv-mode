@@ -20,7 +20,8 @@ Everything is in *Settings → Display & Sound → TV Mode*:
   videos, playing the next episode automatically, and an optional TMDB key for posters,
   episode names and details ([how to get one](tmdb-key.md)). The key stays on your computer.
   Downloads from source plugins go to **Downloads go to**.
-- **Source plugins:** the online libraries you added, each with its own tab in Watch
+- **Plugins:** official ones you can add, and the ones you added yourself (online
+  libraries, each with its own tab in Watch)
   ([what they are, and how to make one](source-plugins.md))
 - **Music:** which folder the Music tab plays from (your Music folder unless you pick
   another), and whether missing details are looked up online.
