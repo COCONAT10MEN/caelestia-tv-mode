@@ -55,6 +55,34 @@ what every device sees.
   away is kept with its time and merged on return: the newest wins.
 - **Playing:** the original file when the device can play it, converted by the PC when not.
 
+## Plugins on every device
+
+A plugin added on the PC or in the Android app (SweetFox, WCO, one you made) is there on both.
+
+- **Synced both ways:** adding, updating, removing, and its settings. The newest version wins. A
+  device that's away catches up when it's back on the home network.
+- **Not synced:** a login a plugin saved. It stays on the device it was typed on.
+- **Running:** plugins are small Python programs and Android has no Python. The phone uses them
+  through the PC first (waking it when it sleeps). Running them on the phone itself needs Python
+  inside the app: tried after that, for the plugins that need nothing but Python.
+- **The website** can use what's installed but can't add or remove plugins.
+
+### One file: `.tvplugin`
+
+Like an APK, but it adds to the app instead of installing a new one.
+
+- **What it is:** a zip with `source.json` at its top and the plugin's files, exactly the folder
+  the plugin standard already describes. Folders and git links keep working.
+- **On the PC:** double-clicking it opens TV mode with the plugin's name, icon, version and
+  description, and asks before adding it.
+- **On Android:** opening it from Files, a download or a chat goes to the app, which asks the same.
+- **Never silent:** a plugin runs code, so a file always asks first, and so does a newly synced
+  one the first time it would run on another device. The file is checked before anything is
+  unpacked: no paths outside its folder, no links, a size limit, a valid `source.json`.
+- **Update link:** the file can name its git link, so it can be updated from there later.
+- **Making one:** a small tool that checks a plugin's folder and packs it, a page in the docs, and
+  the file attached to SweetFox's and WCO's releases.
+
 ## Phone as the remote
 
 Play, pause, seek, volume, next, subtitles, audio track, quality; a pad to move around TV
@@ -70,7 +98,9 @@ over what's on the TV; start a game; controls on the lock screen.
 5. The Android app: browse, play, remote.
 6. The Android app as a server: its files on the TV and the website.
 7. Downloads to the phone, lock screen controls, away and back.
-8. Another Linux PC signed in to the same profile.
+8. The `.tvplugin` file: pack, open on the PC, open on Android.
+9. Plugins synced between the PC and the phone.
+10. Another Linux PC signed in to the same profile.
 
 Each step is checked on a real phone and the TV before the next.
 
