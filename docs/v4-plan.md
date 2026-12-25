@@ -62,9 +62,16 @@ A plugin added on the PC or in the Android app (SweetFox, WCO, one you made) is 
 - **Synced both ways:** adding, updating, removing, and its settings. The newest version wins. A
   device that's away catches up when it's back on the home network.
 - **Not synced:** a login a plugin saved. It stays on the device it was typed on.
-- **Running:** plugins are small Python programs and Android has no Python. The phone uses them
-  through the PC first (waking it when it sleeps). Running them on the phone itself needs Python
-  inside the app: tried after that, for the plugins that need nothing but Python.
+- **Each device runs them by itself.** The phone never needs the PC for a plugin, and the PC
+  never needs the phone. The Android app carries its own Python and calls the plugin's `answer`
+  function; TV mode calls the same one. Only Python's own library, no other programs.
+- **What plugin makers change** is in [Source plugins](source-plugins.md#working-on-the-phone-too-version-4).
+  It stays compatible with version 3. A plugin that hasn't changed works on the PC only, and says so.
+- **Wi-Fi only** on the phone, like everything else in the app.
+- **SweetFox and WCO** already use nothing but Python's own library, so they mainly need the new
+  way in: `answer`, `tv.options` and `tv.cache`.
+- **To prove first:** Python inside the app with both of them really playing a video on the phone,
+  how much bigger it makes the app, and stopping a plugin that hangs without closing the app.
 - **The website** can use what's installed but can't add or remove plugins.
 
 ### One file: `.tvplugin`
@@ -99,7 +106,7 @@ over what's on the TV; start a game; controls on the lock screen.
 6. The Android app as a server: its files on the TV and the website.
 7. Downloads to the phone, lock screen controls, away and back.
 8. The `.tvplugin` file: pack, open on the PC, open on Android.
-9. Plugins synced between the PC and the phone.
+9. The new plugin standard on both devices, then plugins synced between them.
 10. Another Linux PC signed in to the same profile.
 
 Each step is checked on a real phone and the TV before the next.

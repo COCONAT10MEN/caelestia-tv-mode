@@ -426,6 +426,97 @@ To update a plugin you've added, add its folder again: the new files replace the
 ones, and anything your program saved in its folder stays. To share it, put it on GitHub
 (next section).
 
+### Working on the phone too (version 4)
+
+> **Planned for version 4, not in any release yet.** Details may still change. Your plugin
+> keeps working on the PC as it is; this is what to change so it also runs on Android.
+
+In version 4 the same plugin runs **on each device by itself**: the phone asks the site
+directly and doesn't need the PC to be on. Android can't start programs the way a PC can, so
+instead of running your program, the app loads your Python file and calls one function in it.
+
+**1. Name that file in `source.json`.** Keep `command`: it's what version 3 uses.
+
+```json
+"main": "source.py",
+"command": ["python3", "source.py"]
+```
+
+**2. Answer from a function** called `answer`. The commands and the answers are the ones
+above; only the way in and out changes.
+
+```python
+def answer(args, tv):
+    # args: the command, like ["shows"], ["show", "7"] or ["stream", "episode", "7-1-1"]
+    if args[0] == "shows":
+        return {"items": my_shows(tv.options["language"]), "next": None}
+    return {"error": {"code": "failed", "message": "Unknown command"}}
+
+
+if __name__ == "__main__":      # version 3 runs the file as a program
+    import json, os, sys
+    from types import SimpleNamespace
+    here = os.path.dirname(os.path.abspath(__file__))
+    print(json.dumps(answer(sys.argv[1:], SimpleNamespace(
+        options=json.loads(os.environ.get("TV_OPTIONS") or "{}"),
+        cache=os.environ.get("TV_SOURCE_CACHE") or os.path.join(here, ".cache"),
+        dir=here, device="pc"))))
+```
+
+| | |
+| --- | --- |
+| `tv.options` | What's picked in its settings, filters and the title's options (was `TV_OPTIONS`) |
+| `tv.cache` | Its own folder for logins and saved data (was `TV_SOURCE_CACHE`) |
+| `tv.dir` | The plugin's folder, read only (was `TV_SOURCE_DIR`) |
+| `tv.device` | `"pc"` or `"android"`. You should rarely need it. |
+
+**3. Check the rest of your code:**
+
+| Change this | To this |
+| --- | --- |
+| Starting other programs (`subprocess`, `curl`, `ffmpeg`, `yt-dlp`, a browser) | Do it in Python. The phone has none of them. |
+| Packages from pip | Python's own library (3.11 or newer). A package that's only `.py` files can be copied into your folder, with its license. Compiled ones can't be used. |
+| Reading `sys.argv` or `os.environ` | `args` and `tv` |
+| `print` and `sys.exit` | `return` the answer |
+| Work done when the file loads (a request, reading a login) | Do it inside `answer`. The file is loaded once and then called many times. |
+| Options or the current title kept in global variables | Pass them along. Several calls can run at the same time. |
+| Saving next to `source.py`, or in the home folder | Save in `tv.cache`, by writing a new file and then `os.replace` |
+| Pictures, trailers or videos as a path on this computer | An `http(s)` link, or for pictures a file in your plugin's folder, like `art/poster.jpg` |
+| A `trailer` or `intro` that is a YouTube page | A direct link to the video. A page only works on the PC. |
+| Stream links kept for later | Ask the site again for each `stream`. Many sites tie a link to the device that asked. |
+
+Send streams both devices can play: MP4, MKV or WebM files, HLS or DASH. `headers` work on both.
+The time limits are the same, and the phone only uses the internet over Wi-Fi.
+
+A plugin in another language, or without `main`, still works on the PC and is marked
+**PC only**. On the phone it's listed but can't be opened there.
+
+### One file to share: `.tvplugin` (version 4)
+
+> **Planned for version 4, not in any release yet.**
+
+Your whole plugin in one file. Double-clicking it on the PC, or opening it on Android, shows
+its name, icon, version and description in TV mode or the app, and asks before adding it. A
+plugin added on one device is added on the other too, with its settings. Logins aren't copied.
+
+It's a zip with `source.json` at the top (not inside a folder), renamed:
+
+```
+my-server.tvplugin
+  source.json
+  source.py
+  icon.png
+  LICENSE
+```
+
+- Leave out `.git`, `__pycache__`, `.cache` and above all **your own login or keys**.
+- No links (symlinks), nothing outside the folder, 20 MB at most.
+- Raise `version` with every change: the newest one wins on every device.
+- Add `"link": "https://github.com/you/my-server"` to `source.json` so it can be updated from there.
+
+Version 4 brings a tool that checks a folder against all of the above and packs it. Attach the
+file to your GitHub release; adding by git link keeps working.
+
 ### Putting it on GitHub
 
 A plugin on GitHub can be added by pasting its link in Settings → Plugins → **Add a
