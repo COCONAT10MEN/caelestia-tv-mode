@@ -24,9 +24,6 @@ so nothing it does can take your desktop down.
 
 ## See it
 
-<!-- Showcase video: replace the next line with the YouTube link. -->
-**▶ Showcase video:** *coming soon on YouTube*
-
 Everything below is TV mode **3.5** as it looks and works right now.
 
 <table>
