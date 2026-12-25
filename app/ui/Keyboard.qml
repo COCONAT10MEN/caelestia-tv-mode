@@ -13,6 +13,21 @@ Item {
     property string text
     property bool symbols: false
     property bool shift: false
+    // A key or a password: what's typed is never sent to a phone (Link).
+    property bool secret: false
+
+    // On screen: a phone can type into it.
+    onVisibleChanged: root.offer()
+    Component.onCompleted: root.offer()
+    Component.onDestruction: if (Link.keyboard === root) Link.keyboard = null
+
+    function offer(): void {
+        if (root.visible)
+            Link.keyboard = root;
+        else if (Link.keyboard === root)
+            Link.keyboard = null;
+    }
+
     property int row: 1
     property int col: 0
 

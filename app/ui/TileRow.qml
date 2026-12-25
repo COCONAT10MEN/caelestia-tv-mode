@@ -138,6 +138,7 @@ Item {
             icon: isAdd ? "" : (item.icon || "")
             badge: isAdd ? "" : (item.badge || "")
             tag: isAdd ? "" : (item.tag || "")
+            from: isAdd ? null : (item.from ?? null)
             progress: isAdd ? 0 : (item.progress || 0)
             showTitle: isAdd ? false : (item.alwaysTitle || noPicture)
             focused: root.active && root.current === index

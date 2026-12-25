@@ -51,7 +51,7 @@ helpers/        library and media scanners, controller input, window placement, 
 patch.py        idempotent, revertible patcher for the Settings page
 heal.py         adapts the patch to small Caelestia changes, and undoes it if anything breaks
 updater/        update checks (always asks first)
-tools/          make-filled-font.py (rebuilds app/assets/fonts from Material Symbols)
+tools/          make-filled-font.py (rebuilds app/assets/fonts from Material Symbols), make-sounds.py, test-link.mjs (checks Home Link's QR code and merging)
 ```
 
 ---

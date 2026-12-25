@@ -44,6 +44,12 @@ Singleton {
         settle.restart();
     }
 
+    // Another device's picture (Link) comes over this PC's own address with a key, which
+    // stays out of the saved colours, the process list and the log.
+    function plain(path: string): string {
+        return path.replace(/^(http:\/\/127\.0\.0\.1:.*)\?t=.*$/, "$1");
+    }
+
     function apply(): void {
         const path = root.wanted;
         if (!TvConfig.dynamicColour || path === "") {
@@ -51,14 +57,16 @@ Singleton {
             root.accentColours = null;
             return;
         }
-        if (root.cache[path]) {
-            root.accentSource = path;
-            root.accentColours = root.cache[path];
+        const key = root.plain(path);
+        if (root.cache[key]) {
+            root.accentSource = key;
+            root.accentColours = root.cache[key];
             return;
         }
         if (!gen.running) {
             root.running = path;
-            gen.command = ["caelestia", "wallpaper", "-p", path, "-N"];
+            gen.environment = ({ TV_ART: path });
+            gen.command = key === path ? ["caelestia", "wallpaper", "-p", path, "-N"] : ["sh", "-c", 'f=$(mktemp --suffix=.jpg) && printf "url = \\"%s\\"\\n" "$TV_ART" | curl -sf -m 10 -K - -o "$f" && caelestia wallpaper -p "$f" -N; rm -f "$f"'];
             gen.running = true;
         }
     }
@@ -75,21 +83,21 @@ Singleton {
 
         stdout: StdioCollector {
             onStreamFinished: {
-                const path = root.running;
+                const path = root.running, key = root.plain(path);
                 try {
                     const scheme = JSON.parse(text.slice(text.indexOf("{")));
                     if (scheme && scheme.colours) {
                         const c = root.cache;
-                        c[path] = scheme.colours;
+                        c[key] = scheme.colours;
                         root.cache = c;
                         saveCache.restart();
                     }
                 } catch (e) {
-                    console.warn("[tv] no palette for", path, e);
+                    console.warn("[tv] no palette for", key, e);
                 }
-                if (root.wanted === path && root.cache[path]) {
-                    root.accentSource = path;
-                    root.accentColours = root.cache[path];
+                if (root.wanted === path && root.cache[key]) {
+                    root.accentSource = key;
+                    root.accentColours = root.cache[key];
                 }
             }
         }

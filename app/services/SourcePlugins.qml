@@ -36,8 +36,9 @@ Singleton {
 
     // The official plugin as installed, or null. (By its link too: another plugin that
     // takes its id isn't it.)
+    // (No link yet: a copy added from a folder counts.)
     function officialInstalled(o: var): var {
-        return root.list.concat(root.addons).find(s => s.id === o.id && o.git && s.origin === o.git) ?? null;
+        return root.list.concat(root.addons).find(s => s.id === o.id && s.origin === o.git) ?? null;
     }
 
     // Folders that aren't sources: [{ dir, message }]
@@ -69,7 +70,7 @@ Singleton {
     }
 
     function inLibrary(id: string): bool {
-        return Media.view(id) !== null;
+        return Media.viewOwn(id) !== null;
     }
 
     // What the source sent, as a library entry (episodes keep their ids for good: the
@@ -266,7 +267,7 @@ Singleton {
         p.running = true;
     }
 
-    function refresh(): void {
+    function refresh(then: var): void {
         root.call(["list"], j => {
             root.list = j?.sources ?? [];
             root.addons = j?.addons ?? [];
@@ -277,6 +278,7 @@ Singleton {
                 if (root.catalogs[s.id])
                     keep[s.id] = root.catalogs[s.id];
             root.catalogs = keep;
+            then?.();
         });
     }
 
@@ -855,7 +857,7 @@ Singleton {
     // A folder (or a git link) with a source.json. done(ok, message)
     function install(from: string, done: var): void {
         root.call(["install", from], j => {
-            root.refresh();
+            root.refresh(() => j?.id === "home-link" && Link.added());
             done?.(!!j?.ok, j?.ok ? qsTr("%1 added").arg(j.name) : (j?.error ? j.error.title + (j.error.message ? " " + j.error.message : "") : qsTr("That couldn't be added.")));
         });
     }
@@ -863,7 +865,7 @@ Singleton {
     // Again from the git link it was added from; its tab loads again.
     function update(id: string, done: var): void {
         root.call(["update", id], j => {
-            root.refresh();
+            root.refresh(() => j?.ok && id === "home-link" && Link.added());
             if (j?.ok && root.source(id)) {
                 root.setCatalog(id, { items: [], next: {}, more: false });
                 root.reload(id);
@@ -875,12 +877,17 @@ Singleton {
     // To the trash (it may hold a login of its own). What you added from it stays in
     // your library, as do the files you downloaded.
     function remove(id: string, done: var): void {
+        // Its service stops first.
+        if (id === "home-link" && !Link.removing) {
+            Link.remove(() => root.remove(id, done));
+            return;
+        }
         // Only its own downloads stop.
         for (const show of new Set(Object.values(root.downloads).map(d => d.show)))
             if (show.startsWith("src:" + id + ":"))
                 root.cancel(show);
         root.call(["remove", id], j => {
-            root.refresh();
+            root.refresh(() => Link.removing = false);
             done?.(!!j?.ok, j?.ok ? "" : (j?.error?.title ?? "") + " " + (j?.error?.message ?? ""));
         });
     }

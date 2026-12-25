@@ -285,6 +285,7 @@ GridView {
             fit: cell.fitPoster
             icon: cell.card && !(cell.card.wideCover || cell.card.cover) ? root.iconFor(cell.card) : ""
             badge: root.badges ? (cell.card?.badge ?? "") : ""
+            from: cell.card?.from ?? null
             progress: cell.card?.progress ?? 0
             focused: cell.on
             held: root.held

@@ -11,7 +11,7 @@ TvPage {
     id: root
 
     property var card: null
-    readonly property var show: Media.view(card?.id ?? "") ?? root.fetched ?? card?.item ?? null
+    readonly property var show: Media.shown(card) ?? root.fetched ?? card?.item ?? null
     // From an online source (SourcePlugins): the full show as it sent it, while it isn't
     // in your library; how that went.
     property var fetched: null
@@ -23,7 +23,7 @@ TvPage {
     readonly property bool remote: root.sources.some(p => p.source === "plugin")
     // The one whose options (a language, say) are its buttons.
     readonly property var optioned: root.sources.find(p => p.options?.length) ?? root.show
-    readonly property bool inLibrary: Media.view(root.show?.id ?? "") !== null
+    readonly property bool inLibrary: Media.viewOwn(root.show?.id ?? "") !== null
     readonly property var downloads: {
         const out = {};
         for (const [k, v] of Object.entries(SourcePlugins.downloads))
@@ -108,6 +108,9 @@ TvPage {
         if (root.remote && !root.seasons.length)
             return root.fetchError ? [{ id: "retry", label: qsTr("Try again"), icon: "refresh", primary: true }] : [];
         const play = { id: "resume", label: live?.cta ?? qsTr("Play"), primary: true };
+        // On another device: it's only played from here.
+        if (root.show?.source === "device")
+            return [play];
         if (root.remote) {
             // Nothing left to download: no button for it.
             const dl = Object.keys(root.downloads).length ? [{ id: "stop", label: qsTr("Stop downloads"), icon: "stop_circle" }] : Media.episodes(root.show).some(e => e.remote && !e.path) ? [{ id: "download", label: qsTr("Download"), icon: "download" }] : [];
@@ -122,6 +125,9 @@ TvPage {
     readonly property var videoButtons: [{ id: "trailer", label: qsTr("Trailer"), icon: "smart_display" }, { id: "intro", label: qsTr("Intro"), icon: "music_video" }].filter(b => Media.videoPlaylist(root.show, b.id, ""))
     // Under the buttons: what's going on with the source (loading, failures).
     readonly property string status: {
+        const why = Link.why(root.live?.upNext?.on);
+        if (why)
+            return why;
         if (!root.remote)
             return "";
         if (root.fetching && !root.seasons.length)
@@ -368,7 +374,7 @@ TvPage {
             }
 
             Chip {
-                text: root.show ? Media.mixedLabel(root.show) : ""
+                text: root.show ? root.live.sourceLabel : ""
                 fontSize: 15
             }
 
@@ -959,6 +965,8 @@ TvPage {
                                         const d = root.downloads[ep.modelData.id];
                                         if (d)
                                             return d.error ? qsTr("FAILED") : d.waiting ? qsTr("WAITING") : d.progress > 0 ? "↓ " + Math.round(d.progress * 100) + "%" : qsTr("DOWNLOADING");
+                                        if (ep.modelData.source === "device")
+                                            return Link.where(ep.modelData.on).name.toUpperCase();
                                         if (ep.modelData.source === "plugin")
                                             return ep.modelData.path ? qsTr("DOWNLOADED") : qsTr("STREAM");
                                         return ep.modelData.source === "link" ? qsTr("STREAM") : qsTr("LOCAL");
@@ -1009,9 +1017,10 @@ TvPage {
                                 }
                             }
 
+                            // (On a device that's away: dimmed too.)
                             Rectangle {
                                 anchors.fill: parent
-                                color: Qt.rgba(0, 0, 0, 0.45 * block.dim)
+                                color: Qt.rgba(0, 0, 0, Math.max(0.45 * block.dim, ep.modelData.on && Link.where(ep.modelData.on).away ? 0.55 : 0))
                             }
                         }
 

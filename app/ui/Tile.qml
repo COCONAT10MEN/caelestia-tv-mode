@@ -18,6 +18,8 @@ Item {
     readonly property bool iconIsFile: icon.includes("/") || icon.includes(".")
     property string badge
     property string tag
+    // On another device only (Media.card): which, and dimmed while that's away.
+    property var from: null
     property real progress: 0
     property bool focused
     // Framed as the last one picked, while the focus is elsewhere (see FocusRing).
@@ -210,6 +212,21 @@ Item {
         }
 
         Rectangle {
+            anchors.fill: parent
+            visible: opacity > 0
+            color: Qt.rgba(0, 0, 0, 0.6)
+            opacity: root.from?.away ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 250
+                }
+            }
+        }
+
+        Rectangle {
+            id: badgePill
+
             visible: root.badge !== "" || root.tag !== ""
             x: root.tag ? 16 : 12
             y: root.tag ? 14 : 12
@@ -227,6 +244,42 @@ Item {
                 font.weight: 700
                 font.letterSpacing: 1.3
                 color: "white"
+            }
+        }
+
+        // The device, under the badge (beside it, the two didn't fit a poster).
+        Rectangle {
+            visible: root.from !== null
+            x: 12
+            y: badgePill.visible ? badgePill.y + badgePill.height + 6 : 12
+            width: fromRow.implicitWidth + 18
+            height: badgeText.implicitHeight + 10
+            radius: height / 2
+            color: Qt.rgba(0, 0, 0, 0.45)
+
+            Row {
+                id: fromRow
+
+                anchors.centerIn: parent
+                spacing: 5
+
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.from?.away ? "cloud_off" : root.from?.icon ?? ""
+                    size: 14
+                    fill: 1
+                    color: "white"
+                }
+
+                TText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    // (By the closed poster's width, so it stays as it is while the tile opens.)
+                    width: Math.min(implicitWidth, Math.round(root.height * 2 / 3) - 24 - 18 - 19)
+                    text: root.from?.name ?? ""
+                    font.pixelSize: 12
+                    font.weight: 600
+                    color: "white"
+                }
             }
         }
 

@@ -220,11 +220,12 @@ TvPage {
         return a + (b - a) * t;
     }
 
+    // (Again when it's back on top: another menu, opened over Settings, may have had the bar.)
     Binding {
         target: Morph
         property: "menuExtent"
         value: root.reach
-        when: !root.barHidden
+        when: !root.barHidden && !root.under
         restoreMode: Binding.RestoreNone
     }
 
@@ -232,7 +233,7 @@ TvPage {
         target: Morph
         property: "menuLength"
         value: root.length
-        when: !root.barHidden
+        when: !root.barHidden && !root.under
         restoreMode: Binding.RestoreNone
     }
 

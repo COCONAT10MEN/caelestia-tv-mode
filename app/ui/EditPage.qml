@@ -41,7 +41,7 @@ TvPage {
     signal removed
 
     readonly property bool typing: editing !== ""
-    readonly property var media: mode === "media" ? Media.view(itemId) : null
+    readonly property var media: mode === "media" ? Media.viewOwn(itemId) : null
     // What's edited: the show it's combined into, if it is.
     readonly property string mediaId: media?.id ?? itemId
     // Its entries: one, unless it's several shows combined.
@@ -350,7 +350,7 @@ TvPage {
     function combine(): void {
         const m = root.media, word = t => (t ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x => x && !["the", "a", "an"].includes(x))[0] ?? "";
         const near = x => m.tmdb && x.tmdb === m.tmdb ? 0 : word(x.title) === word(m.title) ? 1 : 2;
-        const list = Media.shows.filter(x => x.id !== m.id).sort((a, b) => near(a) - near(b) || a.title.localeCompare(b.title));
+        const list = Media.shows.filter(x => x.id !== m.id && x.source !== "device").sort((a, b) => near(a) - near(b) || a.title.localeCompare(b.title));
         root.changeMatch({ choices: list.map(x => ({ id: x.id, title: x.title, sub: [x.year ? String(x.year) : "", x.seasons.length === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(x.seasons.length)].filter(t => t).join(" · "), poster: x.cover, overview: x.description ?? "" })), heading: qsTr("Combine %1 with…").arg(m.title), explain: qsTr("They become one show in Watch, a season after another. Where you stopped stays, and you can separate them again.") }, x => {
             const id = Media.combine(m.id, x.id);
             // Seasons known by the wrong one's names (two of the same show, both "season 1") are looked up.

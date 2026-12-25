@@ -81,7 +81,7 @@ Item {
         description: root.focused?.description ?? (root.items.length ? qsTr("Add a movie, a show, or a game with its own launch command.") : qsTr("Your games, movies, shows and apps, in one place. Games from Steam show up here as soon as you play them; add movies and shows from Watch."))
         primaryText: root.focusedMedia ? qsTr("Open") : (root.focused?.cta ?? qsTr("Add"))
         primaryIcon: root.focused ? "" : ""
-        secondaryText: root.focusedMedia ? qsTr("Edit") : root.focused ? qsTr("Details") : ""
+        secondaryText: root.focused?.from ? "" : root.focusedMedia ? qsTr("Edit") : root.focused ? qsTr("Details") : ""
         onPrimary: root.activate(row.current)
         onSecondary: root.nav("details")
     }

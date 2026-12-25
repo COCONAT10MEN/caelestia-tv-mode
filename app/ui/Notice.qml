@@ -36,6 +36,14 @@ Item {
         }
     }
 
+    Connections {
+        target: Link
+
+        function onSay(text: string, icon: string): void {
+            root.show(text, icon);
+        }
+    }
+
     Timer {
         id: stay
 

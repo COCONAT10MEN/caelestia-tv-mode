@@ -27,7 +27,7 @@ TvPage {
     property var officialMsg: ({})
     property string draft: ""
     property string confirm: ""
-    onConfirmChanged: if (root.confirm !== "") Sounds.play("warn")
+    onConfirmChanged: if (root.confirm !== "" && root.confirm !== "linkCopied") Sounds.play("warn")
     // How adding a source went.
     property string sourceMsg: ""
     readonly property bool typing: editing !== ""
@@ -36,6 +36,9 @@ TvPage {
     signal openProfiles
     signal startTour
     signal browseSettings(var done)
+    // Home Link's pages.
+    signal linkPair
+    signal linkDevices
 
     readonly property var cfg: TvConfig.data
 
@@ -164,6 +167,9 @@ TvPage {
             // Its own settings, under it.
             for (const o of src.addon ? [] : src.settings ?? [])
                 r.push({ kind: "choice", id: "plug:" + src.id + ":" + o.id, label: src.name + " · " + o.label, sub: o.sub, value: SourcePlugins.chosen(o, cfg.pluginSettings?.[src.id]?.[o.id] ?? o.default) });
+            if (src.id === "home-link")
+                for (const x of root.linkRows)
+                    r.push(x);
         };
         group("official", qsTr("Official plugins"));
         const ours = [];
@@ -197,6 +203,37 @@ TvPage {
 
         sec("leave", qsTr("TV mode"));
         action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
+        return r;
+    }
+    // Home Link's own rows, under it.
+    readonly property var linkRows: {
+        const s = Link.status, r = [];
+        const name = t => qsTr("Home Link") + " · " + t;
+        if (!Link.on)
+            return r;
+        if (!s) {
+            r.push({ kind: "info", id: "linkOff", lead: "sync", label: Link.silent ? qsTr("Home Link isn't running") : qsTr("Home Link is starting…"), sub: Link.silent ? qsTr("TV mode keeps trying. If it stays like this, update it or add it again") : "" });
+            return r;
+        }
+        if (s.firewall === "blocked")
+            r.push({ kind: "action", id: "linkFirewall", lead: "gpp_maybe", icon: "content_copy", label: qsTr("This PC's firewall is blocking your phones"), sub: root.confirm === "linkCopied" ? qsTr("Copied. Paste it in a terminal on the desktop") : qsTr("Run this once in a terminal: %1").arg(Link.firewallCommand) });
+        r.push({ kind: "action", id: "linkPair", lead: "add_to_home_screen", icon: "qr_code_2", label: qsTr("Connect a phone"), sub: qsTr("Or a tablet, or another computer: scan a code and it's connected") });
+        const n = Link.devices.length, home = Link.devices.filter(d => d.home).length;
+        r.push({ kind: "action", id: "linkDevices", lead: "devices", icon: "chevron_right", label: name(qsTr("Devices")), sub: n === 0 ? qsTr("None yet") : [home ? qsTr("%1 at home").arg(home) : "", n - home ? qsTr("%1 away").arg(n - home) : ""].filter(t => t).join(" · ") });
+        if (s.wake?.supported)
+            r.push({ kind: "toggle", id: "linkWake", label: name(qsTr("Wake this PC from your phone")), sub: !s.wake.enabled && s.message || qsTr("Over the network, while it sleeps"), on: !!s.wake.enabled, set: on => Link.set("wake", on) });
+        else
+            r.push({ kind: "info", id: "linkWake", label: name(qsTr("Wake this PC from your phone")), sub: s.message || qsTr("This PC's network card can't do it") });
+        // (One row through all of it, so the focus stays.)
+        const e = s.engine ?? {}, conv = name(qsTr("Converting"));
+        const busy = e.state === "starting" ? qsTr("Getting it ready…") : e.state !== "downloading" ? "" : e.progress > 0 ? qsTr("Downloading… %1%").arg(Math.round(e.progress * 100)) : qsTr("Downloading…");
+        if (e.state === "ready")
+            r.push({ kind: "toggle", id: "linkConvert", label: conv, sub: qsTr("Videos a phone can't play are converted for it"), on: !!s.convert, set: on => Link.set("convert", on) });
+        else if (busy)
+            r.push({ kind: "action", id: "linkConvert", icon: "downloading", label: conv, sub: busy });
+        else
+            r.push({ kind: "action", id: "linkConvert", icon: e.state === "error" ? "refresh" : "download", label: conv, sub: e.state === "error" ? (e.message || qsTr("It couldn't be downloaded")) + " · " + qsTr("Press to try again") : qsTr("For videos a phone can't play as they are. Press to download what it needs") });
+        r.push({ kind: "text", id: "linkName", key: "linkName", label: name(qsTr("This PC's name")), sub: qsTr("How it shows on your phones"), value: s.name ?? "" });
         return r;
     }
     readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", leave: "logout" })
@@ -279,7 +316,42 @@ TvPage {
         root.shown = 1;
     }
 
-    onRowsChanged: if (index >= rows.length || !selectable(rows[index])) index = firstFrom(Math.min(index, rows.length - 1), -1)
+    // Rows that come and go above (Home Link's) leave the focus on the row it was on.
+    property string focusId: ""
+    onIndexChanged: root.focusId = root.rows[root.index]?.id ?? ""
+    onRowsChanged: {
+        // (They often change a few times at once: where you were before the first counts.)
+        if (!root.place)
+            root.place = { y: list.contentY, at: (list.itemAtIndex(root.index)?.y ?? 0) - list.contentY, rebuilt: false };
+        if (list.count !== root.rows.length) {
+            root.place.rebuilt = true;
+            list.model = root.rows.length;
+        }
+        const i = root.focusId ? root.rows.findIndex(r => r.id === root.focusId && root.selectable(r)) : -1;
+        if (i >= 0)
+            root.index = i;
+        else if (index >= rows.length || !selectable(rows[index]))
+            index = firstFrom(Math.min(index, rows.length - 1), -1);
+        root.focusId = root.rows[root.index]?.id ?? "";
+        // Another number of rows builds the list again, from its top: the row you were on
+        // stays where it was on screen.
+        Qt.callLater(root.settle);
+    }
+
+    property var place: null
+
+    function settle(): void {
+        const p = root.place;
+        let y = p.y;
+        root.place = null;
+        if (p.rebuilt) {
+            list.positionViewAtIndex(root.index, ListView.Center);
+            const it = list.itemAtIndex(root.index), top = list.originY - list.topMargin;
+            const at = Math.max(20, Math.min(p.at, list.height - (it?.height ?? 0) - 40));
+            y = Math.max(top, Math.min((it?.y ?? 0) - at, list.originY + list.contentHeight + list.bottomMargin - list.height));
+        }
+        list.contentY = y;
+    }
 
     function selectable(r: var): bool {
         return r && r.kind !== "section" && r.kind !== "group" && r.kind !== "info" && r.kind !== "tmdb";
@@ -373,6 +445,9 @@ TvPage {
         if (save && root.editing === "pluginLink" && root.draft.trim()) {
             root.linkMsg = qsTr("Adding…");
             SourcePlugins.install(root.draft.trim(), (ok, msg) => root.linkMsg = msg);
+        } else if (save && root.editing === "linkName") {
+            if (root.draft.trim())
+                Link.set("name", root.draft.trim().slice(0, 40));
         } else if (save && root.editing !== "pluginLink")
             root.setKey(root.editing, root.draft.trim());
         root.editing = "";
@@ -385,13 +460,16 @@ TvPage {
         root.confirm = "";
         switch (r.kind) {
         case "toggle":
-            root.setKey(r.key, !r.on);
+            if (r.set)
+                r.set(!r.on);
+            else
+                root.setKey(r.key, !r.on);
             return;
         case "choice":
             root.cycle(r.id, 1);
             return;
         case "text":
-            root.draft = root.cfg[r.key] ?? "";
+            root.draft = root.cfg[r.key] ?? r.value ?? "";
             keyboard.text = root.draft;
             keyboard.row = 1;
             keyboard.col = 0;
@@ -406,7 +484,17 @@ TvPage {
             root.editing = r.key;
             return;
         }
-        if (r.id === "addFolder") {
+        if (r.id === "linkPair") {
+            root.linkPair();
+        } else if (r.id === "linkDevices") {
+            root.linkDevices();
+        } else if (r.id === "linkConvert") {
+            if (r.icon !== "downloading")
+                Link.send({ t: "engineInstall" });
+        } else if (r.id === "linkFirewall") {
+            Quickshell.clipboardText = Link.firewallCommand;
+            root.confirm = "linkCopied";
+        } else if (r.id === "addFolder") {
             root.browseFolder(path => {
                 if (path && !root.cfg.libraryFolders.includes(path))
                     root.setKey("libraryFolders", Array.from(root.cfg.libraryFolders).concat([path]));
@@ -530,7 +618,7 @@ TvPage {
             if (root.current?.kind === "choice")
                 root.cycle(root.current.id, a === "right" ? 1 : -1);
             else if (root.current?.kind === "toggle" && root.current.on !== (a === "right"))
-                root.setKey(root.current.key, a === "right");
+                root.run(root.current);
             return true;
         case "prevPage":
         case "nextPage":
@@ -637,18 +725,10 @@ TvPage {
                 bottomMargin: 40
                 // A count, not the rows themselves: a change then updates the rows in
                 // place instead of rebuilding the list (which jumped back to the top).
-                model: root.rows.length
+                // (Set by hand when the rows change, to stay where you were.)
+                Component.onCompleted: model = root.rows.length
                 currentIndex: root.index
 
-                // A change rebuilds the rows: stay where you were, not back at the top.
-                Connections {
-                    target: root
-
-                    function onRowsChanged(): void {
-                        const y = list.contentY;
-                        Qt.callLater(() => list.contentY = y);
-                    }
-                }
                 // An invisible highlight, so the list scrolls to keep the focused row in view.
                 highlight: Item {}
                 highlightFollowsCurrentItem: true
@@ -933,6 +1013,7 @@ TvPage {
                 id: keyboard
 
                 text: root.draft
+                secret: root.rows.find(r => r.key === root.editing)?.secret ?? false
                 onEdited: t => root.draft = t
                 onDone: root.finishEdit(true)
             }

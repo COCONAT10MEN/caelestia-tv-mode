@@ -208,6 +208,31 @@ TvPage {
         root.poke();
     }
 
+    // Another video in this same player (Link: a phone picked one while this was on).
+    function swap(list: var): void {
+        root.report();
+        // (Reported: what loads next is another video.)
+        root.loaded = false;
+        root.menu = "";
+        list.autoplayNext = TvConfig.data.autoplayNext;
+        root.playlist = list;
+        root.index = Math.max(0, Math.min(list.index ?? 0, list.items.length - 1));
+        Player.current = root.item;
+        Stats.videoStart(list);
+        if (!root.mpv)
+            return;
+        root.useLanguages();
+        root.applySettings();
+        root.load(root.index, true);
+    }
+
+    // This show's languages.
+    function useLanguages(): void {
+        root.audioLang = root.prefs.audioLang ?? "";
+        root.subLang = root.prefs.subLang ?? "";
+        root.subsOff = !!root.prefs.subsOff;
+    }
+
     // The source says where to play it from, now (also when a download's file is gone).
     property string fellBack: ""
     function streamFrom(it: var, plugin: string): void {
@@ -280,6 +305,13 @@ TvPage {
             root.mpv.command(["seek", String(Math.max(0, Math.min(1, frac)) * root.duration), "absolute"]);
     }
 
+    function seekAt(sec: real): void {
+        if (!root.loaded)
+            return;
+        root.pos = Math.max(0, root.duration > 0 ? Math.min(root.duration, sec) : sec);
+        root.mpv.command(["seek", String(root.pos), "absolute+exact"]);
+    }
+
     // Play / pause pressed: its circle squares up and springs back.
     signal playPressed
 
@@ -294,6 +326,8 @@ TvPage {
         Skips.rest();
         root.report();
         Player.playing = false;
+        if (Player.page === root)
+            Player.page = null;
         Player.closed();
     }
 
@@ -493,7 +527,10 @@ TvPage {
     }
     readonly property int playCol: Math.max(0, controls.findIndex(c => c.id === "play"))
     readonly property string focusedId: row === "controls" ? (controls[col]?.id ?? "") : row
-    Component.onCompleted: col = playCol
+    Component.onCompleted: {
+        col = playCol;
+        Player.page = root;
+    }
 
     function poke(): void {
         root.overlay = true;
@@ -859,16 +896,10 @@ TvPage {
                 root.pickSubtitle(root.folder);
                 break;
             }
-            root.mpv.setProperty("sid", e.key);
-            root.subsOff = e.key === "no";
-            if (!root.subsOff)
-                root.subLang = String(root.subTracks.find(t => String(t.id) === e.key)?.lang ?? "");
-            PlayerPrefs.setShow(root.showId, { subsOff: root.subsOff, subLang: root.subLang });
+            root.pickSub(e.key);
             break;
         case "audio":
-            root.mpv.setProperty("aid", e.key);
-            root.audioLang = String(root.audioTracks.find(t => String(t.id) === e.key)?.lang ?? "");
-            PlayerPrefs.setShow(root.showId, { audioLang: root.audioLang });
+            root.pickAudio(e.key);
             break;
         case "speed":
             root.mpv.setProperty("speed", e.key);
@@ -878,6 +909,21 @@ TvPage {
             break;
         }
         root.poke();
+    }
+
+    // A track by its number ("no": no subtitles), kept for the whole show.
+    function pickSub(id: string): void {
+        root.mpv.setProperty("sid", id);
+        root.subsOff = id === "no";
+        if (!root.subsOff)
+            root.subLang = String(root.subTracks.find(t => String(t.id) === id)?.lang ?? "");
+        PlayerPrefs.setShow(root.showId, { subsOff: root.subsOff, subLang: root.subLang });
+    }
+
+    function pickAudio(id: string): void {
+        root.mpv.setProperty("aid", id);
+        root.audioLang = String(root.audioTracks.find(t => String(t.id) === id)?.lang ?? "");
+        PlayerPrefs.setShow(root.showId, { audioLang: root.audioLang });
     }
 
     function menuNav(a: string): void {
@@ -1165,9 +1211,7 @@ TvPage {
             if (ao)
                 m.setProperty("ao", ao);
             // This show's languages and settings.
-            root.audioLang = root.prefs.audioLang ?? "";
-            root.subLang = root.prefs.subLang ?? "";
-            root.subsOff = !!root.prefs.subsOff;
+            root.useLanguages();
             root.applySettings();
             m.setProperty("sub-pos", root.overlayShown ? 74 : 100);
             root.load(root.index, true);
@@ -1303,7 +1347,7 @@ TvPage {
             width: 1200
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            text: root.errorDetail !== "" ? root.errorDetail : root.item?.plugin ? qsTr("%1 couldn't play it. Try again in a bit.").arg(SourcePlugins.name(root.item.plugin)) : /^https?:/.test(String(root.item?.source ?? "")) ? qsTr("Check the link works, and that yt-dlp is installed for sites like YouTube.") : qsTr("The file may have moved or been deleted.")
+            text: root.errorDetail !== "" ? root.errorDetail : root.item?.on ? Link.why(root.item.on) || qsTr("%1 didn't send it. Is it still on and at home?").arg(Link.where(root.item.on).name) : root.item?.plugin ? qsTr("%1 couldn't play it. Try again in a bit.").arg(SourcePlugins.name(root.item.plugin)) : /^https?:/.test(String(root.item?.source ?? "")) ? qsTr("Check the link works, and that yt-dlp is installed for sites like YouTube.") : qsTr("The file may have moved or been deleted.")
             font.pixelSize: 22
             color: Qt.alpha(root.fg, 0.7)
         }

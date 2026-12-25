@@ -35,6 +35,37 @@ Singleton {
         save.restart();
     }
 
+    // Progress made on another device (Link): { id: { position, duration, watched, at } }.
+    // Only what's newer than ours counts. Returns the ids it changed.
+    function merge(fresh: var): var {
+        // The file isn't read yet: writing now would lose what's in it.
+        if (!root.loaded) {
+            root.early = Object.assign({}, root.early, fresh);
+            return [];
+        }
+        const now = Math.floor(Date.now() / 1000), all = Object.assign({}, root.items), got = [];
+        for (const id in fresh) {
+            const p = fresh[id], at = Math.min(now, Math.floor(p?.at ?? 0));
+            if (!(at > root.lastPlayed(id)))
+                continue;
+            all[id] = Object.assign({}, all[id] ?? {}, { lastPlayed: at, position: Number(p.position) || 0, duration: Number(p.duration) || 0, watched: !!p.watched });
+            got.push(id);
+        }
+        if (got.length) {
+            root.items = all;
+            save.restart();
+        }
+        return got;
+    }
+
+    property bool loaded: false
+    property var early: ({})
+    onLoadedChanged: if (root.loaded) {
+        const e = root.early;
+        root.early = ({});
+        root.merge(e);
+    }
+
     // Write now (before switching profiles).
     function flush(): void {
         if (!save.running)
@@ -73,7 +104,11 @@ Singleton {
         path: Profiles.historyPath
         printErrors: false
         watchChanges: true
-        onPathChanged: root.items = ({})
+        onPathChanged: {
+            root.loaded = false;
+            root.early = ({});
+            root.items = ({});
+        }
         onFileChanged: reload()
         onLoaded: {
             try {
@@ -81,6 +116,8 @@ Singleton {
                 if (j && typeof j === "object")
                     root.items = j;
             } catch (e) {}
+            root.loaded = true;
         }
+        onLoadFailed: root.loaded = true
     }
 }

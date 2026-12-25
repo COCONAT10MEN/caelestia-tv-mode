@@ -136,7 +136,9 @@ Item {
         return { icon: "", text: "", bad: false };
     }
 
-    readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.view(root.focused.id)
+    readonly property bool focusedRemote: !!root.focused?.item?.plugin && !Media.viewOwn(root.focused.id)
+    // Only on another device: nothing to edit here.
+    readonly property bool focusedAway: !!root.focused?.from
 
     // (The hero's buttons, Search and New / Filter carry their own.)
     readonly property var hints: root.menuOpen ? (root.plugin ? [
@@ -146,9 +148,8 @@ Item {
         { button: "accept", label: qsTr("Choose") },
         { button: "back", label: qsTr("Close") }
     ]) : root.focused && !root.home ? [
-        { button: "accept", label: qsTr("Open") },
-        { button: "details", label: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit") }
-    ] : []
+        { button: "accept", label: qsTr("Open") }
+    ].concat(root.focusedAway ? [] : [{ button: "details", label: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit") }]) : []
 
     // The top row has the focus because you went there (not just because nothing was
     // loaded yet), so a list that fills in later doesn't pull the focus away.
@@ -852,7 +853,7 @@ Item {
         meta: root.focused?.meta ?? ""
         description: root.focused?.description ?? ""
         primaryText: root.focused?.cta ?? qsTr("Play")
-        secondaryText: root.focusedRemote ? qsTr("Add to library") : qsTr("Edit")
+        secondaryText: root.focusedAway ? "" : root.focusedRemote ? qsTr("Add to library") : qsTr("Edit")
         onPrimary: root.activate(root.focused)
         onSecondary: root.nav("details")
 

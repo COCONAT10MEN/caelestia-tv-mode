@@ -32,6 +32,8 @@ Singleton {
     property bool playing: false
     property var current: null
     property int serial: 0
+    // The player page itself, while it's up (Link reads and controls it).
+    property Item page: null
 
     // TvRoot opens the player page for this.
     signal requested(var playlist)
@@ -56,6 +58,12 @@ Singleton {
         // shortcut: plain mpv gets only the chosen video from an online source, without
         // the source's headers; fine while the video module is the normal way to play.
         const first = playlist.items[playlist.index ?? 0];
+        // On a device that's away.
+        const why = Link.why(first.on);
+        if (why) {
+            Link.say(why, "cloud_off");
+            return;
+        }
         if (!root.embedded && !first.source && first.plugin) {
             SourcePlugins.stream(first.plugin, first.remoteKind, first.remote, s => {
                 if (s)

@@ -50,7 +50,37 @@ Singleton {
     //   gone: seasons removed from the library while others of the entry stay
     // A season of a combined or separated show says whose it is: part (the entry's id)
     // and own (its number there).
-    readonly property var library: root.items.some(m => m.into || m.apart || m.gone) ? root.combined(root.pieces) : root.items
+    readonly property var mine: root.items.some(m => m.into || m.apart || m.gone) ? root.combined(root.pieces) : root.items
+    // With what's only on your other devices (Home Link).
+    readonly property var library: Link.entries.length ? root.withShared(root.mine, Link.entries) : root.mine
+
+    // A title that's here too stays one card, with the episodes only they have added to it.
+    function withShared(mine: var, shared: var): var {
+        const out = mine.slice();
+        for (const x of shared) {
+            const i = out.findIndex(m => m.id === x.id || (m.parts ?? []).some(p => p.id === x.id));
+            if (i < 0) {
+                out.push(x);
+                continue;
+            }
+            const m = out[i];
+            if (m.kind !== "show" || x.kind !== "show")
+                continue;
+            const seasons = m.seasons.slice(), have = new Set(root.episodes(m).map(e => e.id));
+            for (const s of x.seasons) {
+                const add = s.episodes.filter(e => !have.has(e.id));
+                if (!add.length)
+                    continue;
+                const k = seasons.findIndex(o => (o.own ?? o.number) === s.number && (o.part ?? x.id) === x.id);
+                if (k >= 0)
+                    seasons[k] = Object.assign({}, seasons[k], { episodes: seasons[k].episodes.concat(add).sort((a, b) => a.number - b.number) });
+                else
+                    seasons.push(Object.assign({}, s, { episodes: add, number: seasons.some(o => o.number === s.number) ? Math.max(...seasons.map(o => o.number)) + 1 : s.number }));
+            }
+            out[i] = Object.assign({}, m, { seasons: seasons.sort((a, b) => a.number - b.number) });
+        }
+        return out;
+    }
 
     readonly property var pieces: {
         const out = [];
@@ -113,14 +143,30 @@ Singleton {
 
     // The show (or movie) an id belongs to in Watch: a combined one for any of its parts.
     function view(id: string): var {
-        return root.library.find(m => m.id === id) ?? root.library.find(m => (m.parts ?? []).some(p => p.id === id)) ?? null;
+        return root.pickFrom(root.library, id);
+    }
+
+    // The same, only if it's on this PC (what can be edited and removed).
+    function viewOwn(id: string): var {
+        return root.pickFrom(root.mine, id);
+    }
+
+    function pickFrom(list: var, id: string): var {
+        return list.find(m => m.id === id) ?? list.find(m => (m.parts ?? []).some(p => p.id === id)) ?? null;
+    }
+
+    // What a card's page shows: a source's own page of a title stays that, even when
+    // another device has it too.
+    function shown(card: var): var {
+        const m = root.view(card?.id ?? "");
+        return m?.source === "device" && card.item?.source === "plugin" ? null : m;
     }
 
     // A source's titles as cards: one already in your library shows as it is there, and
     // two that are one combined show there come once.
     function cardsOf(list: var): var {
         const seen = new Set();
-        return list.map(e => root.card(root.view(e.id) ?? e)).filter(c => !seen.has(c.id) && seen.add(c.id));
+        return list.map(e => root.card((root.viewOwn(e.id) ? root.view(e.id) : null) ?? e)).filter(c => !seen.has(c.id) && seen.add(c.id));
     }
 
     // The entries a show's episodes come from: itself, unless it's combined or separated.
@@ -263,7 +309,11 @@ Singleton {
     }
 
     function mixedLabel(show: var): string {
-        const eps = root.episodes(show);
+        const all = root.episodes(show), eps = all.filter(e => e.source !== "device");
+        if (eps.length < all.length) {
+            const names = [...new Set(all.filter(e => e.source === "device").map(e => Link.where(e.on).name))];
+            return (eps.length ? [root.mixedLabel(Object.assign({}, show, { seasons: show.seasons.filter(s => s.part || s.episodes.some(e => e.source !== "device")).map(s => Object.assign({}, s, { episodes: s.episodes.filter(e => e.source !== "device") })) }))] : []).concat(names).join(" + ");
+        }
         const from = root.sources(show);
         if (from.some(p => p.source !== show.source || p.plugin !== show.plugin))
             return [...new Set(from.map(p => p.source === "plugin" ? SourcePlugins.name(p.plugin) : p.source === "link" ? qsTr("Stream links") : qsTr("Local files")))].join(" + ");
@@ -288,6 +338,7 @@ Singleton {
 
     function card(m: var): var {
         const isShow = m.kind === "show";
+        const from = m.source === "device" ? Link.where(m.on) : null;
         const seasons = m.seasons?.length ?? 0;
         const eps = isShow ? root.episodes(m) : [];
         const up = isShow ? root.nextUp(m) : null;
@@ -315,7 +366,7 @@ Singleton {
         for (const g of m.genres ?? [])
             meta.push(g);
         // (A plugin's show from its list: its seasons aren't known yet.)
-        const sub = isShow && m.partial ? [qsTr("Show")].concat(m.year ? [String(m.year)] : []).concat([SourcePlugins.name(m.plugin)]) : isShow ? [qsTr("Show"), seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons)] : [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).concat([m.source === "plugin" ? SourcePlugins.name(m.plugin) : m.source === "link" ? qsTr("stream") : qsTr("local")]);
+        const sub = isShow && m.partial ? [qsTr("Show")].concat(m.year ? [String(m.year)] : []).concat([SourcePlugins.name(m.plugin)]) : isShow ? [qsTr("Show"), seasons === 1 ? qsTr("1 season") : qsTr("%1 seasons").arg(seasons)] : [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).concat([m.source === "plugin" ? SourcePlugins.name(m.plugin) : m.source === "link" ? qsTr("stream") : from ? from.name : qsTr("local")]);
         return {
             id: m.id,
             type: "media",
@@ -326,9 +377,11 @@ Singleton {
             // Covers are online art only (TMDB's poster, or its backdrop for landscape
             // covers), never a frame from the video; without one the tile shows an icon.
             cover: m.cover || "",
-            wideCover: m.source === "plugin" ? (m.backdrop || "") : root.onlineBackdrop(m),
+            wideCover: m.source === "plugin" || from ? (m.backdrop || "") : root.onlineBackdrop(m),
             hero: m.backdrop || "",
-            sourceLabel: isShow ? root.mixedLabel(m) : m.source === "plugin" ? SourcePlugins.name(m.plugin) + (m.path ? qsTr(" · downloaded") : "") : (m.source === "link" ? qsTr("Stream link") : qsTr("Local file")),
+            // On another device only: which, and whether it's away.
+            from: from,
+            sourceLabel: from ? (from.away ? qsTr("On %1 · away") : qsTr("On %1")).arg(from.name) : isShow ? root.mixedLabel(m) : m.source === "plugin" ? SourcePlugins.name(m.plugin) + (m.path ? qsTr(" · downloaded") : "") : (m.source === "link" ? qsTr("Stream link") : qsTr("Local file")),
             meta: meta.join(" · "),
             sub: sub.join(" · "),
             description: m.description || "",
@@ -395,6 +448,7 @@ Singleton {
                         title: m.title,
                         subtitle: [qsTr("Movie")].concat(m.year ? [String(m.year)] : []).join(" · "),
                         source: root.sourceOf(m),
+                        on: m.source === "device" ? m.on : undefined,
                         // From an online source and not downloaded: asked for when played.
                         plugin: m.path ? "" : (m.plugin ?? ""),
                         // Its file is gone: played from its source instead.
@@ -426,6 +480,7 @@ Singleton {
                     number: e.number,
                     show: m.title,
                     source: root.sourceOf(e),
+                    on: e.on,
                     plugin: e.path ? "" : plugin,
                     // Its file is gone: played from its source instead.
                     backup: e.path ? plugin : "",

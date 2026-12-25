@@ -20,7 +20,7 @@ TvPage {
     property string confirm: ""
 
     readonly property bool typing: editing !== ""
-    readonly property var show: Media.view(showId)
+    readonly property var show: Media.viewOwn(showId)
     readonly property var rows: {
         const out = [];
         for (const s of root.show?.seasons ?? []) {

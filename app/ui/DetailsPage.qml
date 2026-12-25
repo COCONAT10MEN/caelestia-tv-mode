@@ -16,7 +16,7 @@ TvPage {
         if (!root.card)
             return null;
         if (root.card.type === "media") {
-            const m = Media.view(root.card.id);
+            const m = Media.shown(root.card);
             return m ? Object.assign(Media.card(m), { type: "media" }) : root.card;
         }
         const g = Library.find(root.card.id);
@@ -38,8 +38,8 @@ TvPage {
 
     readonly property bool isMedia: card?.type === "media"
     // The movie (as in your library when it's there).
-    readonly property var movie: root.isMedia ? (Media.view(card?.id ?? "") ?? card?.item ?? null) : null
-    readonly property bool inLibrary: root.isMedia && Media.view(card?.id ?? "") !== null
+    readonly property var movie: root.isMedia ? (Media.shown(card) ?? card?.item ?? null) : null
+    readonly property bool inLibrary: root.isMedia && Media.viewOwn(card?.id ?? "") !== null
     // A plugin's movie in full (for its options), when it isn't in your library.
     property var fetched: null
     readonly property var full: root.inLibrary ? root.movie : root.fetched ?? root.movie
@@ -60,6 +60,9 @@ TvPage {
     Component.onCompleted: root.refreshMovie()
     // Downloading it, or why that or adding it failed.
     readonly property string status: {
+        const why = root.isMedia ? Link.why(root.movie?.on) : "";
+        if (why)
+            return why;
         if (root.movie?.source !== "plugin")
             return "";
         const d = SourcePlugins.downloads[root.movie.id];
@@ -101,6 +104,9 @@ TvPage {
         if (root.isMedia) {
             if ((card?.progress ?? 0) > 0)
                 a.push({ id: "restart", label: qsTr("Start over"), icon: "restart_alt" });
+            // On another device: it's only played from here.
+            if (root.movie?.source === "device")
+                return a;
             a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
             a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
             return a;
@@ -287,6 +293,7 @@ TvPage {
             title: root.c?.title ?? ""
             cover: root.c?.cover ?? ""
             icon: root.c?.icon ?? ""
+            from: root.c?.from ?? null
             pixelScale: root.pixelScale
             anchors.top: parent.top
         }

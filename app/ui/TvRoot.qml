@@ -485,7 +485,7 @@ FocusScope {
             return;
         }
         if (card.type === "media") {
-            const m = Media.view(card.id) ?? card.item;
+            const m = Media.shown(card) ?? card.item;
             if (m)
                 Player.play(Media.playlistFor(m, card.upNext ?? null, false));
             return;
@@ -525,7 +525,7 @@ FocusScope {
     }
 
     function playFromStart(card: var): void {
-        const m = card ? (Media.view(card.id) ?? card.item) : null;
+        const m = card ? (Media.shown(card) ?? card.item) : null;
         if (m)
             Player.play(Media.playlistFor(m, card.upNext ?? null, true));
     }
@@ -554,6 +554,9 @@ FocusScope {
     // Edit page for any card.
     function edit(card: var): void {
         if (!card)
+            return;
+        // (On another device: nothing of its own here to edit.)
+        if (card.item?.source === "device")
             return;
         const mode = card.type === "media" ? "media" : "game";
         root.openPage(editPage, { mode: mode, itemId: card.id });
@@ -592,6 +595,22 @@ FocusScope {
             const page = root.openPage(playerPage, { playlist: playlist });
             if (!page)
                 Player.closed();
+        }
+    }
+
+    // Home Link: what a phone types into, and a game picked on it.
+    Binding {
+        target: Link
+        property: "typer"
+        value: root.topPage ? root.topPage : root.currentScreen
+    }
+
+    Connections {
+        target: Link
+
+        function onGameWanted(game: var): void {
+            TvState.background = false;
+            root.play(Shared.gameCard(game));
         }
     }
 
@@ -1641,6 +1660,22 @@ FocusScope {
             onOpenProfiles: root.openPage(profilesPage, {})
             onStartTour: root.startTour()
             onBrowseSettings: done => root.browse("settings", qsTr("Choose a settings file"), Quickshell.env("HOME"), done, null)
+            onLinkPair: root.openPage(linkPairPage, {})
+            onLinkDevices: root.openPage(linkDevicesPage, {})
+        }
+    }
+
+    Component {
+        id: linkPairPage
+
+        LinkPairPage {}
+    }
+
+    Component {
+        id: linkDevicesPage
+
+        LinkDevicesPage {
+            onConnect: root.openPage(linkPairPage, {})
         }
     }
 
