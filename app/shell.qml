@@ -183,7 +183,9 @@ ShellRoot {
 
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: TvState.steppedAside ? WlrLayer.Bottom : WlrLayer.Overlay
-        WlrLayershell.namespace: "caelestia-tv"
+        // A name KWin knows as an on-screen display: as a "normal" window, desktop effects
+        // that round windows would cut its corners off and show the desktop there.
+        WlrLayershell.namespace: "on-screen-display"
         WlrLayershell.keyboardFocus: TvState.steppedAside ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
         TvRoot {
