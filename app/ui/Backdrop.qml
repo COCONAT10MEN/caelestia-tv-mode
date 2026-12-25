@@ -179,7 +179,8 @@ Item {
         }
     }
 
-    // From the top too, lightly: the header's hints and clock stay readable over bright art.
+    // From the top too, held as far as the line with the tips and the clock (they sit there on
+    // every screen, over any art), then fading out.
     // A header that took a second line (Fit) gets the shade reaching down past it too.
     property real shadeTo: 194
 
@@ -195,14 +196,14 @@ Item {
         gradient: Gradient {
             GradientStop {
                 position: 0
-                color: Qt.alpha(root.tint, 0.6)
+                color: Qt.alpha(root.tint, 0.78)
             }
             GradientStop {
-                position: root.shadeTo > 194 ? (root.shadeTo - 120) / 1080 : 0
-                color: Qt.alpha(root.tint, root.shadeTo > 194 ? 0.5 : 0.6)
+                position: (root.shadeTo - 104) / 1080
+                color: Qt.alpha(root.tint, 0.62)
             }
             GradientStop {
-                position: root.shadeTo / 1080
+                position: (root.shadeTo + 46) / 1080
                 color: Qt.alpha(root.tint, 0)
             }
         }

@@ -19,8 +19,6 @@ TvPage {
     property string tab: "queue"
     // "deck" | "side"
     property string zone: "deck"
-    // TvRoot: no clock and downloads top right (the cover reaches up there).
-    readonly property bool noCorner: true
     // In the side: -1 the tab chips, else the line / row.
     property int sideIndex: 0
     property bool follow: true
@@ -733,7 +731,8 @@ TvPage {
 
         x: root.tabs.length ? 1000 : (1920 - width) / 2
         anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -10
+        // Clear of the tips and the clock above it.
+        anchors.verticalCenterOffset: 26
         width: 820
         pixelScale: root.pixelScale
         active: root.zone === "deck"

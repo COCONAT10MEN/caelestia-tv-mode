@@ -31,8 +31,8 @@ FocusScope {
     // they shift over whole pixels beside a side bar and stop short of a bottom one.
     readonly property string navPosition: navBar.position
     readonly property real contentShift: navPosition === "left" ? 40 : navPosition === "right" ? -40 : 0
-    // The tab's own tips sit by the clock; a bar at the top takes that room, so there they
-    // go to the bottom right, where full pages have theirs.
+    // Tips sit by the clock on every screen; on the tabs, a navigation bar at the top takes
+    // that room, so there they go on a second line right under it.
     readonly property var tabHints: currentScreen?.typing && !Input.usingPad ? [] : root.plainHints(currentScreen?.hints ?? [])
     readonly property string backdrop: TvState.booting ? "" : (topPage && (topPage.backdrop || !(topPage.overlay ?? false)) ? (topPage.backdrop ?? "") : coverPage ? (coverPage.backdrop ?? "") : (currentScreen?.backdrop ?? ""))
 
@@ -586,7 +586,7 @@ FocusScope {
         scrim: root.pageCovers ? ((root.topPage.overlay ? root.coverPage : root.topPage).scrim ?? "page") : "hero"
         soft: (root.pageCovers ? (root.topPage.overlay ? root.coverPage : root.topPage).softBackdrop : root.currentScreen?.softBackdrop) ?? false
         pixelScale: root.pixelScale
-        shadeTo: root.pageCovers ? 194 : root.currentScreen?.shadeTo ?? 194
+        shadeTo: root.pageCovers ? 194 : Math.max(root.currentScreen?.shadeTo ?? 194, root.navPosition === "top" ? 244 : 194)
         opacity: TvState.booting ? 0 : 1
         visible: blackout.opacity < 1
     }
@@ -764,19 +764,11 @@ FocusScope {
                 width: parent.width
                 onOpenNotifications: root.openNotifications()
                 onOpenDownloads: root.openDownloads()
-                // The tab's tips, by the bell and the clock.
-                tipsShown: !root.topPage
-                hints: root.currentScreen?.typing && !Input.usingPad ? [] : (root.navPosition === "top" ? [] : root.tabHints).concat([{ button: "quick", label: qsTr("Menu") }])
-            }
-
-            Hints {
-                anchors.right: parent.right
-                anchors.rightMargin: 96
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 34
-                visible: root.navPosition === "top" && !root.topPage
-                showHome: false
-                hints: root.tabHints
+                // The tab's tips, by the bell and the clock. With something open over the tab,
+                // only Hold Home: Desktop, which never leaves its place.
+                tipsShown: true
+                hints: root.topPage || root.currentScreen?.typing && !Input.usingPad ? [] : root.tabHints.concat([{ button: "quick", label: qsTr("Menu") }])
+                secondLine: root.navPosition === "top"
             }
 
             NavBar {
@@ -817,42 +809,18 @@ FocusScope {
             onOpen: root.openNotifications()
         }
 
-        // A full page's tips, bottom right (tabs have theirs by the clock); on a soft pill
-        // where the page's pictures run under them.
-        Rectangle {
-            anchors.fill: pageHints
-            anchors.margins: -12
-            anchors.leftMargin: -20
-            anchors.rightMargin: -20
-            visible: pageHints.visible && pageHints.width > 0
-            radius: height / 2
-            color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.95)
-            opacity: root.topPage?.tipsOver ?? false ? 1 : 0
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: 200
-                }
-            }
-        }
-
-        Hints {
-            id: pageHints
-
-            anchors.right: parent.right
-            anchors.rightMargin: 96
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 34
-            visible: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !root.topPage.leaving
-            // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
-            hints: root.plainHints(root.topPage?.typing && !Input.usingPad ? [] : (root.topPage?.hints ?? []))
-        }
-
-        // The clock, downloads and the bell stay up over full pages (the tabs' own copy fades with them).
+        // Over full pages: their tips, and the clock, downloads and the bell, in the same place
+        // as the tabs' (whose own copy fades with them).
         TopCorners {
+            readonly property var page: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !root.topPage.leaving ? root.topPage : null
+
             width: parent.width
-            statusOnly: true
-            opacity: root.coverPage !== null && root.topPage === root.coverPage && !(root.topPage.bare ?? false) && !(root.topPage.forced ?? false) && !(root.topPage.noCorner ?? false) && !root.topPage.leaving ? 1 : 0
+            brandShown: false
+            statusShown: !(page?.forced ?? false)
+            tipsShown: true
+            // Typing on a real keyboard: the entry itself says Enter / Esc / Ctrl+V.
+            hints: root.plainHints(page?.typing && !Input.usingPad ? [] : (page?.hints ?? []))
+            opacity: page ? 1 : 0
             visible: opacity > 0
             onOpenNotifications: root.openNotifications()
             onOpenDownloads: root.openDownloads()

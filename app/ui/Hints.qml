@@ -3,7 +3,8 @@ import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// Button hints, bottom right: the screen's own, then Hold Home: Desktop. With the
+// Button hints: the screen's own, then Hold Home: Desktop. TopCorners puts them top right
+// on every screen; popups have their own, on their card. With the
 // keyboard they show keys (Hold Esc), and each one can be clicked. Settings can turn
 // them off: then only the hold-to-leave key shows up, while it is being held.
 Row {
@@ -44,7 +45,7 @@ Row {
                     text: hint.modelData.label
                     font.pixelSize: 18
                     font.underline: hintArea.containsMouse
-                    color: Qt.alpha(Colours.palette.m3onSurface, hintArea.containsMouse ? 1 : 0.75)
+                    color: Qt.alpha(Colours.palette.m3onSurface, hintArea.containsMouse ? 1 : 0.88)
                 }
             }
 
@@ -142,7 +143,7 @@ Row {
                 text: qsTr("Desktop")
                 font.pixelSize: 18
                 font.underline: homeArea.containsMouse
-                color: Qt.alpha(Colours.palette.m3onSurface, homeArea.containsMouse ? 1 : 0.75)
+                color: Qt.alpha(Colours.palette.m3onSurface, homeArea.containsMouse ? 1 : 0.88)
             }
         }
 

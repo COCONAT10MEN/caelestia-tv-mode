@@ -184,9 +184,6 @@ TvPage {
         root.zone = root.live?.lastPlayed > 0 ? 0 : 2;
     }
 
-    // Every season on the page: the rows reach the bottom.
-    readonly property bool tipsOver: root.stacked && root.seasons.length > 1
-
     // Once the page has finished growing: new episodes rebuild the rows, which would
     // make the opening skip.
     Timer {
@@ -538,7 +535,17 @@ TvPage {
             width: 1920
             height: epList.y + epList.height
             // Rows that pass the top (under "Back") fade away.
-            opacity: (1 - TvState.buttonMenu) * (y < 110 ? 0 : !root.stacked || root.zone !== 2 || root.season === index ? 1 : 0.55)
+            opacity: (1 - TvState.buttonMenu) * (y < 110 ? 0 : 1)
+            // Rows you're not on step back: pictures go darker (see-through ones mixed with
+            // the backdrop), words fainter.
+            property real dim: root.stacked && root.zone === 2 && root.season !== index ? 1 : 0
+            readonly property real wordDim: 1 - 0.4 * dim
+
+            Behavior on dim {
+                NumberAnimation {
+                    duration: 240
+                }
+            }
 
             Behavior on opacity {
                 NumberAnimation {
@@ -552,6 +559,7 @@ TvPage {
                 text: root.seasonLabel(root.seasons[block.si] ?? { number: block.si + 1 })
                 font.pixelSize: 24
                 font.weight: 700
+                opacity: block.wordDim
             }
 
             // The season's poster, as tall as an episode's picture: a little stack of
@@ -689,6 +697,11 @@ TvPage {
                             color: "white"
                         }
                     }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Qt.rgba(0, 0, 0, 0.45 * block.dim)
+                    }
                 }
 
                 // A fine edge, so a dark poster still shows where it starts and ends.
@@ -703,6 +716,7 @@ TvPage {
                 Column {
                     y: root.thumbH + 14
                     width: root.posterW + 40
+                    opacity: block.wordDim
                     spacing: 4
 
                     TText {
@@ -752,6 +766,7 @@ TvPage {
                         text: "chevron_left"
                         size: 30
                         color: Colours.palette.m3onSurface
+                        opacity: block.wordDim
                     }
                 }
             }
@@ -760,7 +775,7 @@ TvPage {
                 id: epList
 
                 // Episodes scrolled away under the poster.
-                readonly property int earlier: root.posterCol ? Math.max(0, Math.round((contentX - originX + leftMargin) / (root.thumbW + 28))) : 0
+                readonly property int earlier: root.posterCol ? Math.max(0, Math.round((contentX - originX + leftMargin) / per)) : 0
 
                 // Beside a poster the row starts after it (and scrolls under its edge).
                 x: root.posterCol ? 96 + root.posterW + 16 + 28 - 40 : 0
@@ -770,7 +785,12 @@ TvPage {
                 orientation: ListView.Horizontal
                 spacing: 28
                 leftMargin: root.posterCol ? 40 : 96
-                rightMargin: 96
+                // Beside a poster the row moves a whole episode at a time, so the one next to
+                // the poster is always whole. The margin takes up what's left over: with a plain
+                // one the end of a season stopped between two episodes, leaving a hole there.
+                readonly property real per: root.thumbW + 28
+                readonly property int fit: Math.max(1, Math.floor((width - leftMargin - 96 + 28) / per))
+                rightMargin: root.posterCol ? width - leftMargin - fit * per + 28 : 96
                 // Beside a poster the row is clipped: room above for the focused one to grow.
                 readonly property real headroom: root.posterCol ? 20 : 0
                 clip: root.posterCol
@@ -778,9 +798,7 @@ TvPage {
                 currentIndex: 0
                 highlightRangeMode: ListView.ApplyRange
                 preferredHighlightBegin: leftMargin
-                // Beside a poster the row moves a whole episode at a time, so the one
-                // next to the poster is always whole.
-                preferredHighlightEnd: root.posterCol ? leftMargin + Math.max(1, Math.floor((width - leftMargin - 96 + 28) / (root.thumbW + 28))) * (root.thumbW + 28) - 28 : width - 96
+                preferredHighlightEnd: width - rightMargin
                 highlightMoveDuration: 380
                 model: block.list
 
@@ -814,8 +832,6 @@ TvPage {
                         // Your episode first, right next to the poster (whole episodes from
                         // its edge: a part-hidden one there would leave a gap), unless the
                         // season ends before the row is full.
-                        const per = root.thumbW + 28;
-                        const fit = Math.max(1, Math.floor((width - leftMargin - 96 + 28) / per));
                         contentX = originX - leftMargin + Math.max(0, Math.min(currentIndex, count - fit)) * per;
                     } else {
                         positionViewAtIndex(currentIndex, ListView.Contain);
@@ -992,6 +1008,11 @@ TvPage {
                                     color: Colours.palette.m3primary
                                 }
                             }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: Qt.rgba(0, 0, 0, 0.45 * block.dim)
+                            }
                         }
 
                         Rectangle {
@@ -1014,6 +1035,7 @@ TvPage {
                     Column {
                         y: epList.headroom + root.thumbH + 14
                         width: root.thumbW
+                        opacity: block.wordDim
                         spacing: 4
 
                         TText {

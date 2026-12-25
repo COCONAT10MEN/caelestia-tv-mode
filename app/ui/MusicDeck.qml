@@ -33,7 +33,7 @@ Item {
     readonly property var now: Music.now
     readonly property bool ours: now?.ours ?? false
     readonly property var shown: now ?? preview
-    readonly property real coverSize: compact ? 390 : 460
+    readonly property real coverSize: compact ? 390 : 400
 
     // The everyday ones always in view: previous, play / pause, next, loop, heart.
     // Loop · previous · play · next · heart: play in the middle.

@@ -178,7 +178,8 @@ FocusScope {
 
     Row {
         x: 96
-        y: 48
+        // On one line with the tips and the clock (TopCorners).
+        y: 70 - height / 2
         spacing: 12
         z: 10
         visible: root.backLabel !== "" && TvConfig.data.showHints

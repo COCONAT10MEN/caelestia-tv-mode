@@ -9,11 +9,14 @@ import qs.components
 Item {
     id: root
 
-    // The button tips, beside the clock (when the bar is at the bottom).
+    // The button tips, beside the clock: always here, on tabs and full pages alike.
     property var hints: []
     property bool tipsShown: false
-    // Over a full page: only the right side (battery, downloads, bell, clock).
-    property bool statusOnly: false
+    // The navigation bar is up here too: the tips go under the clock instead of beside it.
+    property bool secondLine: false
+    // The Caelestia TV mark (tabs only), and the battery, downloads, bell and clock.
+    property bool brandShown: true
+    property bool statusShown: true
 
     // The desktop's notifications (the bell beside the clock).
     signal openNotifications
@@ -24,7 +27,7 @@ Item {
     Row {
         id: brand
 
-        visible: !root.statusOnly
+        visible: root.brandShown
         x: 96
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
@@ -77,6 +80,14 @@ Item {
         }
     }
 
+    Hints {
+        anchors.right: parent.right
+        anchors.rightMargin: 96
+        y: root.height / 2 + 34
+        visible: root.tipsShown && root.secondLine
+        hints: root.hints
+    }
+
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 96
@@ -85,13 +96,13 @@ Item {
 
         Hints {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.tipsShown
+            visible: root.tipsShown && !root.secondLine
             hints: root.hints
         }
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.tipsShown && TvConfig.data.showHints && root.hints.length > 0
+            visible: root.tipsShown && !root.secondLine && root.statusShown && TvConfig.data.showHints
             width: 2
             height: 26
             radius: 1
@@ -102,6 +113,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             // The controller: its battery when one is connected, crossed out when none is.
             spacing: 8
+            visible: root.statusShown
 
             Symbol {
                 anchors.verticalCenter: parent.verticalCenter
@@ -122,7 +134,7 @@ Item {
         // Something downloading: how many, and how far the first one is.
         Item {
             anchors.verticalCenter: parent.verticalCenter
-            visible: Downloads.count > 0
+            visible: root.statusShown && Downloads.count > 0
             width: 34
             height: 34
 
@@ -166,7 +178,7 @@ Item {
         // The desktop's notifications: a bell with how many are waiting.
         Item {
             anchors.verticalCenter: parent.verticalCenter
-            visible: DesktopNotifs.count > 0
+            visible: root.statusShown && DesktopNotifs.count > 0
             width: 34
             height: 34
 
@@ -211,6 +223,7 @@ Item {
         Row {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
+            visible: root.statusShown
 
             SystemClock {
                 id: clock
