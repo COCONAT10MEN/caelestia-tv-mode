@@ -296,6 +296,11 @@ TvPage {
             height: parent.height - y
             visible: root.tab === "queue"
             clip: true
+            layer.enabled: true
+            layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+            layer.effect: EdgeFade {
+                view: queueList
+            }
             leftMargin: 12
             rightMargin: 12
             topMargin: 6
@@ -425,6 +430,11 @@ TvPage {
             rightMargin: 6
             visible: root.tab === "lyrics" && root.synced !== null
             clip: true
+            layer.enabled: true
+            layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+            layer.effect: EdgeFade {
+                view: lyricList
+            }
             spacing: 4
             model: root.tab === "lyrics" ? (root.synced ?? []) : []
             currentIndex: Math.max(0, root.sideIndex)
@@ -512,6 +522,11 @@ TvPage {
             height: parent.height - y
             visible: root.tab === "lyrics" && root.synced === null && !!Music.lyrics?.plain
             clip: true
+            layer.enabled: true
+            layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
+            layer.effect: EdgeFade {
+                view: plain
+            }
             contentHeight: plainText.implicitHeight + 40
 
             Behavior on contentY {
