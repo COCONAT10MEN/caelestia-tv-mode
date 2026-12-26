@@ -42,7 +42,8 @@ Singleton {
             name: TvState.userName || qsTr("You"),
             colour: root.meData.colour ?? 0,
             icon: root.meData.icon ?? "",
-            picture: Os.enabled && !root.meData.picture ? "" : "file://" + (root.meData.picture || root.face),
+            // (Caelestia TV OS has no account picture.)
+            picture: root.meData.picture || !Os.enabled ? "file://" + (root.meData.picture || root.face) : "",
             steam: root.meData.steam ?? "all",
             locked: !!root.meData.locked
         })
