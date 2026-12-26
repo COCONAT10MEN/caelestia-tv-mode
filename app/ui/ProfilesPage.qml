@@ -248,7 +248,8 @@ TvPage {
                 required property int index
                 readonly property bool on: root.index === index
                 readonly property bool isAdd: modelData.id === "add"
-                readonly property bool isCurrent: modelData.id === Profiles.current
+                readonly property var watching: Link.watching.filter(w => w.profile === modelData.id)
+                readonly property string where: watching.length > 1 ? qsTr("Watching on %1 devices").arg(watching.length) : !watching.length ? "" : watching[0].device === "pc" ? qsTr("Watching here") : qsTr("Watching on %1").arg(watching[0].name)
                 readonly property Item picItem: pic
 
                 width: 200
@@ -347,9 +348,13 @@ TvPage {
                     TText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: !tile.isAdd
-                        text: (tile.modelData.locked ? "🔒 " : "") + (tile.isCurrent ? qsTr("Watching now") : tile.modelData.session ? qsTr("Your account") : "")
+                        width: tile.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        text: (tile.modelData.locked ? "🔒 " : "") + (tile.where ? tile.where : tile.modelData.session ? qsTr("Your account") : "")
                         font.pixelSize: 17
-                        color: tile.isCurrent ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.55)
+                        color: tile.where ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.55)
                     }
                 }
 

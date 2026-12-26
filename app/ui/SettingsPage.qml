@@ -106,7 +106,7 @@ TvPage {
         r.push({ kind: "choice", id: "idleSleep", label: qsTr("Sleep when idle"), sub: (cfg.screensaver ?? 10) === 0 ? qsTr("Needs the screensaver on") : qsTr("The PC sleeps once the screensaver has run this long, unless music plays or something downloads"), value: mins(cfg.idleSleep ?? 0) });
 
         sec("profile", qsTr("Profile"));
-        action("profiles", qsTr("Profiles"), qsTr("Watching now: %1. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
+        action("profiles", qsTr("Profiles"), qsTr("This TV is on %1's profile. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
         if (Profiles.steamAccounts.length > 1 || Array.isArray(Profiles.steamAccess(Profiles.active)))
             r.push({ kind: "choice", id: "steamPick", label: qsTr("Steam account on Play"), value: root.steamPickLabel });
         toggle("recapTeaser", qsTr("Recap in December"), qsTr("Your year in TV mode, offered on Home when it's ready. It's always in Stats too."));
@@ -225,6 +225,8 @@ TvPage {
             r.push({ kind: "toggle", id: "linkWake", label: name(qsTr("Wake this PC from your phone")), sub: !s.wake.enabled && s.message || qsTr("Over the network, while it sleeps"), on: !!s.wake.enabled, set: on => Link.set("wake", on) });
         else
             r.push({ kind: "info", id: "linkWake", label: name(qsTr("Wake this PC from your phone")), sub: s.message || qsTr("This PC's network card can't do it") });
+        if (s.start)
+            r.push({ kind: "toggle", id: "linkStart", label: name(qsTr("Start with the PC")), sub: s.start.message || qsTr("Off: your phone only reaches this PC while TV mode is open"), on: !!s.start.enabled, set: on => Link.set("autostart", on) });
         // (One row through all of it, so the focus stays.)
         const e = s.engine ?? {}, conv = name(qsTr("Converting"));
         const busy = e.state === "starting" ? qsTr("Getting it ready…") : e.state !== "downloading" ? "" : e.progress > 0 ? qsTr("Downloading… %1%").arg(Math.round(e.progress * 100)) : qsTr("Downloading…");

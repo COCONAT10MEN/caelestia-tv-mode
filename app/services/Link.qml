@@ -15,10 +15,12 @@ Singleton {
     readonly property bool on: root.plugin !== null && !root.removing
     property bool removing: false
 
-    // { engine: { state, progress, message }, wake: { supported, enabled }, convert, message, name, firewall, port }
+    // { engine: { state, progress, message }, wake: { supported, enabled }, convert, start: { enabled, message }, message, name, firewall, port }
     property var status: null
     // [{ id, name, kind: web|android|pc, home, shares, seen }]
     property var devices: []
+    // Who is watching something now, on any device: [{ profile, device ("pc": here), name, kind }]
+    property var watching: []
     // The code on screen while a phone is being connected: { code, urls, until }, and the
     // one that just connected.
     property var pair: null
@@ -52,6 +54,7 @@ Singleton {
         bridge.running = false;
         root.status = null;
         root.devices = [];
+        root.watching = [];
         root.sharedText = "[]";
     }
     Component.onCompleted: if (root.on) bridge.running = true
@@ -85,6 +88,7 @@ Singleton {
         onExited: {
             root.status = null;
             root.pair = null;
+            root.watching = [];
             if (root.on)
                 restart.start();
         }
@@ -180,6 +184,9 @@ Singleton {
             break;
         case "devices":
             root.devices = (m.items ?? []).filter(d => d?.id && !d.me);
+            break;
+        case "watching":
+            root.watching = m.items ?? [];
             break;
         case "shared":
             root.sharedText = JSON.stringify(m.items ?? []);
