@@ -179,7 +179,7 @@ MOVIE_DIRS = {"movies", "movie", "films", "film"}
 
 def generic(name):
     n = re.sub(r"[^a-z ]", "", spaced(name).lower()).strip()
-    return n in GENERIC or not norm(name)
+    return n in GENERIC or not norm(name) or bool(re.fullmatch(r"0\d*", name.strip()))  # ("000": only there to sort by)
 
 
 def folder_info(name):
@@ -1066,7 +1066,7 @@ def place_shows(files, roots, subs):
         elif plain_folder:
             show, source = plain_folder, "plain"
         else:
-            show, source = fi["show"] or os.path.basename(root), "file"
+            show, source = (fi["title"] if re.fullmatch(r"0\d*", fi["show"]) else "") or fi["show"] or os.path.basename(root), "file"
         eps.append({"path": f, "show": show, "source": source, "plain": plain_folder, "season": season or 0,
                     "seasonGiven": bool(season), "part": part, "episode": fi["episode"], "title": fi["title"],
                     "explicit": fi["explicit"], "year": year, "size": size_of(f)})
