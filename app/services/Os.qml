@@ -54,6 +54,30 @@ Singleton {
         });
     }
 
+    readonly property string tvName: TvConfig.data.tvName || (info.hostname ?? "") || "Caelestia TV"
+
+    /// Name this TV: shown as typed, "Living room" is living-room on the network.
+    function nameTv(name: string, done: var): void {
+        const host = name.normalize("NFD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "caelestia-tv";
+        root.run(["hostname", "set", host], r => {
+            if (r.ok) {
+                TvConfig.data.tvName = name;
+                TvConfig.save();
+                Link.set("name", name.slice(0, 40));
+                root.info = Object.assign({}, root.info, { hostname: host });
+            }
+            done?.(r);
+        });
+    }
+
+    readonly property var languages: [{ id: "en_US", label: "English" }, { id: "ar_EG", label: "العربية" }]
+    readonly property string language: Qt.locale().name.startsWith("ar") ? "ar_EG" : "en_US"
+
+    /// "500 GB", "1 TB".
+    function gb(n: real): string {
+        return n >= 1000 ? qsTr("%1 TB").arg(Math.round(n / 100) / 10) : qsTr("%1 GB").arg(Math.round(n));
+    }
+
     function refresh(): void {
         root.run(["info"], r => {
             if (r.ok)

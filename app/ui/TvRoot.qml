@@ -143,6 +143,10 @@ FocusScope {
         Input.held = repeat;
         if (TvState.leaving)
             return;
+        // Caelestia TV OS: nothing gets past the first setup, and nothing turns it off
+        // while it installs itself or an update.
+        if ((a === "homeHold" && Os.busy) || (Os.needsSetup && (a === "homeTap" || a === "quick" || a === "view")))
+            return;
         // Plain mpv (the fallback player) has the screen.
         if (Player.external)
             return;
@@ -1172,11 +1176,8 @@ FocusScope {
         scale: 1
         onFinished: {
             TvState.booting = false;
-            if (Profiles.askAtStart)
-                root.openPage(profilesPage, { atStart: true });
-            else
-                Morph.arrive(); // Home settles in and the bar rises as the logo goes
-
+            if (!osRoot.begin())
+                root.enter();
         }
 
         Behavior on opacity {
@@ -1237,7 +1238,24 @@ FocusScope {
         anchors.fill: parent
         z: 300
         s: root.s
-        allowed: !TvState.booting && !TvState.steppedAside && !Player.running && !Launcher.covering
+        allowed: !TvState.booting && !Os.busy && !TvState.steppedAside && !Player.running && !Launcher.covering
+    }
+
+    // Past the boot animation (and the first setup): who's watching, or straight in.
+    function enter(): void {
+        if (Profiles.askAtStart)
+            root.openPage(profilesPage, { atStart: true });
+        else
+            Morph.arrive(); // Home settles in and the bar rises as the logo goes
+    }
+
+    // Caelestia TV OS's own pages.
+    readonly property bool resting: screensaver.on
+
+    OsRoot {
+        id: osRoot
+
+        tv: root
     }
 
     // ------------------------------------------------------------------ components
@@ -1478,7 +1496,7 @@ FocusScope {
         // (Also once at start, for when there is no boot screen.)
         running: true
         onTriggered: {
-            if (TvState.booting || !root.present)
+            if (TvState.booting || !root.present || Os.needsSetup || (Os.enabled && !Os.infoLoaded))
                 return;
             if (!root.topPage && !TvConfig.data.toured && (TvConfig.data.asked ?? "") === "" && !Player.running) {
                 // New here: the tour, which asks the look questions as it goes.
@@ -1713,6 +1731,7 @@ FocusScope {
             onBrowseSettings: done => root.browse("settings", qsTr("Choose a settings file"), Quickshell.env("HOME"), done, null)
             onLinkPair: root.openPage(linkPairPage, {})
             onLinkDevices: root.openPage(linkDevicesPage, {})
+            onOpenSystem: id => osRoot.open(id)
         }
     }
 
