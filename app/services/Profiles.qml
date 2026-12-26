@@ -42,11 +42,11 @@ Singleton {
             name: TvState.userName || qsTr("You"),
             colour: 0,
             icon: "",
-            picture: "file://" + root.face,
+            picture: "file://" + (root.meData.picture || root.face),
             steam: root.meData.steam ?? "all",
             locked: !!root.meData.locked
         })
-    readonly property var all: [root.me].concat(root.others)
+    readonly property var all: [root.me].concat(root.others.map(p => p.picture ? Object.assign({}, p, { picture: "file://" + p.picture }) : p))
     readonly property var active: root.all.find(p => p.id === root.current) ?? root.me
 
     // Where the active profile's watch history lives (yours: history.json, as before).
@@ -126,6 +126,8 @@ Singleton {
                 TvConfig.data.profileName = fields.name;
                 TvConfig.save();
             }
+            if (fields.picture !== undefined)
+                root.meData = Object.assign({}, root.meData, { picture: fields.picture });
             if (fields.steam !== undefined)
                 root.meData = Object.assign({}, root.meData, { steam: fields.steam });
             if (fields.locked !== undefined)
@@ -179,13 +181,16 @@ Singleton {
 
         path: root.dir + "/profiles.json"
         printErrors: false
+        // (a phone changes profiles too; who is watching here stays)
+        watchChanges: true
+        onFileChanged: reload()
         onLoaded: {
             try {
                 const j = JSON.parse(text());
                 root.others = Array.isArray(j.profiles) ? j.profiles.filter(p => p && p.id && p.id !== "me") : [];
                 root.meData = j.me ?? {};
                 root.defaultProfile = root.all.some(p => p.id === j.defaultProfile) ? j.defaultProfile : "";
-                const start = root.defaultProfile || j.current;
+                const start = root.loaded ? root.current : root.defaultProfile || j.current;
                 root.current = root.all.some(p => p.id === start) ? start : "me";
             } catch (e) {}
             root.loaded = true;

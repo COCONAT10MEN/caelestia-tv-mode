@@ -529,7 +529,8 @@ MUSICAL = re.compile(r"\b(band|singer|rapper|musician|duo|trio|group|dj|producer
 def wikipedia(name):
     for title in (name, f"{name} (band)", f"{name} (musician)", f"{name} (singer)", f"{name} (rapper)"):
         j = get("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_")), tries=1)
-        if not j or j.get("type") == "disambiguation":
+        # (a singer without a page can lead to the page of a song)
+        if not j or j.get("type") == "disambiguation" or not same(re.sub(r"\s*\(.*", "", j.get("title") or ""), name):
             continue
         if MUSICAL.search(j.get("description") or "") or MUSICAL.search((j.get("extract") or "")[:200]):
             return {"bio": j.get("extract", ""), "about": j.get("description", ""),
