@@ -39,6 +39,8 @@ TvPage {
     // Home Link's pages.
     signal linkPair
     signal linkDevices
+    // Caelestia TV OS: a page of the System tab.
+    signal openSystem(string id)
 
     readonly property var cfg: TvConfig.data
 
@@ -90,6 +92,23 @@ TvPage {
         const coverSub = v => v === "mixed" ? qsTr("Portrait, the focused one landscape") : "";
         const layoutName = v => v === "home" ? qsTr("Cozy") : qsTr("Compact");
         const layoutSub = v => v === "home" ? qsTr("Like Home: details on top, covers in a row at the bottom") : qsTr("Covers in a grid beside the details");
+
+        if (Os.enabled) {
+            sec("system", qsTr("System"));
+            const page = (id, icon, label, sub) => r.push({ kind: "action", id: "system:" + id, system: id, lead: icon, icon: "chevron_right", label: label, sub: sub ?? "" });
+            if (Os.live)
+                page("install", "download", qsTr("Install on this device"), qsTr("You're running from the USB stick"));
+            page("wifi", "wifi", qsTr("Wi-Fi"));
+            page("bluetooth", "bluetooth", qsTr("Bluetooth"), qsTr("Controllers, remotes and headphones"));
+            page("screen", "monitor", qsTr("Screen"), qsTr("Resolution"));
+            page("sound", "speaker", qsTr("Sound output"));
+            page("time", "schedule", qsTr("Time and language"));
+            page("updates", "system_update_alt", qsTr("Updates"), Updates.needsRestart ? qsTr("Restart to finish the update") : Updates.available ? qsTr("Version %1 is ready").arg(Updates.found.latest) : "");
+            r[r.length - 1].badge = Updates.available || Updates.needsRestart;
+            page("power", "power_settings_new", qsTr("Power and sleep"));
+            page("about", "info", qsTr("About"), Os.info.version ? qsTr("Version %1").arg(Os.info.version) : "");
+            page("advanced", "terminal", qsTr("Advanced"), qsTr("Admin password, a terminal, the system log"));
+        }
 
         sec("tv", qsTr("TV"));
         if (!Os.enabled || Quickshell.screens.length > 1)
@@ -255,8 +274,8 @@ TvPage {
         r.push({ kind: "text", id: "linkName", key: "linkName", label: name(qsTr("This PC's name")), sub: qsTr("How it shows on your phones"), value: s.name ?? "" });
         return r;
     }
-    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", leave: Os.enabled ? "power_settings_new" : "logout" })
-    readonly property var tabs: allRows.filter(r => r.kind === "section").map(r => ({ id: r.id, label: r.label, icon: root.sectionIcons[r.id] ?? "settings" }))
+    readonly property var sectionIcons: ({ system: "settings", tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", leave: Os.enabled ? "power_settings_new" : "logout" })
+    readonly property var tabs: allRows.filter(r => r.kind === "section").map(r => ({ id: r.id, label: r.label, icon: root.sectionIcons[r.id] ?? "settings", badge: r.id === "system" && (Updates.available || Updates.needsRestart) }))
     property string tab: ""
     readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.id === root.tab))
     // The focus is on the tabs (up from the first row), not a row.
@@ -503,7 +522,9 @@ TvPage {
             root.editing = r.key;
             return;
         }
-        if (r.id === "linkPair") {
+        if (r.system) {
+            root.openSystem(r.system);
+        } else if (r.id === "linkPair") {
             root.linkPair();
         } else if (r.id === "linkDevices") {
             root.linkDevices();
@@ -925,6 +946,18 @@ TvPage {
                                 size: 26
                                 opacity: row.on ? 0.9 : 0.35
                             }
+                        }
+
+                        // Something waiting on that page (an update).
+                        Rectangle {
+                            visible: !!row.modelData.badge
+                            anchors.right: parent.right
+                            anchors.rightMargin: 66
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            height: 14
+                            radius: 7
+                            color: Colours.palette.m3primary
                         }
 
                         Symbol {

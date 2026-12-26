@@ -23,7 +23,7 @@ Singleton {
 
     // Settings → Export / Import: everything but what belongs to this PC (the TMDB key,
     // which screen is the TV, the sound output).
-    readonly property var personal: ["metadataKey", "steamKey", "outputName", "outputEdid", "audioOutput", "updateLater", "updateLaterAt"]
+    readonly property var personal: ["metadataKey", "steamKey", "outputName", "outputEdid", "audioOutput", "tvName", "updateLater", "updateLaterAt"]
     property string transfer: ""
 
     function exportTo(folder: string): void {
@@ -111,6 +111,10 @@ Singleton {
             property int idleSleep: 0
             // Caelestia TV OS: the update answered with "Later", and when (services/Updates.qml).
             property string updateLater: ""
+            // What this TV is called, as typed (its network name is made from it).
+            property string tvName: ""
+            // Its keyboard's layout (Settings → System → Time and language).
+            property string keyboardLayout: "us"
             property real updateLaterAt: 0
             // The version whose "What's new" was shown.
             property string seenVersion: ""

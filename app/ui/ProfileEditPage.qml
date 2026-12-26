@@ -16,6 +16,8 @@ TvPage {
 
     readonly property var p: Profiles.all.find(x => x.id === root.profileId) ?? null
     readonly property bool isMe: profileId === "me"
+    // Yours comes from the KDE account, where there is one (not on Caelestia TV OS).
+    readonly property bool kde: isMe && !Os.enabled
     readonly property bool typing: editing
 
     // The one account this profile always uses, if it is set to exactly one.
@@ -31,7 +33,7 @@ TvPage {
 
     readonly property var rows: {
         const r = [{ id: "name", kind: "text", label: qsTr("Name"), value: p?.name ?? "" }];
-        if (root.isMe)
+        if (root.kde)
             r.push({ id: "picture", kind: "action", label: qsTr("Picture"), sub: root.own ? qsTr("Your own") : qsTr("From your KDE account"), icon: "image" });
         else if (root.own)
             r.push({ id: "picture", kind: "action", label: qsTr("Picture"), sub: qsTr("Your own"), icon: "image" });
@@ -41,7 +43,7 @@ TvPage {
             r.push({ id: "picture", kind: "action", label: qsTr("Use a picture of your own"), icon: "image" });
         }
         if (root.own)
-            r.push({ id: "unpicture", kind: "action", label: root.isMe ? qsTr("Use the KDE account's picture") : qsTr("Take the picture out"), icon: "hide_image" });
+            r.push({ id: "unpicture", kind: "action", label: root.kde ? qsTr("Use the KDE account's picture") : qsTr("Take the picture out"), icon: "hide_image" });
         if (Profiles.steamAccounts.length > 0)
             r.push({ id: "steam", kind: "choice", label: qsTr("Steam accounts"), sub: qsTr("Which accounts this profile can play on"), value: Profiles.steamSummary(root.p) });
         if (!root.isNew)
@@ -98,7 +100,7 @@ TvPage {
         if (save) {
             const t = keyboard.text.trim();
             // Your own profile with an empty name goes back to the KDE name.
-            if (t || root.isMe)
+            if (t || root.kde)
                 Profiles.update(root.profileId, { name: t });
         }
         root.editing = false;
@@ -203,7 +205,7 @@ TvPage {
         y: 222
         width: 1000
         wrapMode: Text.Wrap
-        text: root.isMe ? qsTr("Your KDE account. Its own Continue watching and history.") : qsTr("Its own Continue watching and history.")
+        text: root.kde ? qsTr("Your KDE account. Its own Continue watching and history.") : qsTr("Its own Continue watching and history.")
         font.pixelSize: 19
         color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
     }
@@ -431,7 +433,7 @@ TvPage {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 48
                     elide: Text.ElideLeft
-                    text: keyboard.text !== "" ? keyboard.text : (root.isMe ? qsTr("Empty: your KDE name") : qsTr("Type a name"))
+                    text: keyboard.text !== "" ? keyboard.text : (root.kde ? qsTr("Empty: your KDE name") : qsTr("Type a name"))
                     font.pixelSize: 22
                     color: keyboard.text !== "" ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, 0.5)
                 }

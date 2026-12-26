@@ -74,6 +74,18 @@ Row {
                     }
                 }
 
+                // Something new in it.
+                Rectangle {
+                    visible: !!pill.modelData.badge
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    y: 8
+                    width: 10
+                    height: 10
+                    radius: 5
+                    color: pill.on ? Colours.palette.m3onPrimary : Colours.palette.m3primary
+                }
+
                 MouseArea {
                     id: area
 
