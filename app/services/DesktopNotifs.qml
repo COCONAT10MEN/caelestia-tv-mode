@@ -7,7 +7,7 @@ import Quickshell.Io
 // The desktop's notifications, so nobody on the couch is cut off from them. Caelestia
 // keeps its list in ~/.local/state/caelestia/notifs.json (written a few seconds after
 // each change); dismissing here dismisses on the desktop too. There is no "open": that
-// would take you out of TV mode.
+// would take you out of TV mode. (On Caelestia TV OS there are none.)
 Singleton {
     id: root
 
@@ -27,7 +27,7 @@ Singleton {
     readonly property bool quiet: TvState.onScreen && !TvState.leaving
     onQuietChanged: root.hold(root.quiet)
     function hold(on: bool): void {
-        if (!Quickshell.env("TV_DRY_RUN"))
+        if (!Quickshell.env("TV_DRY_RUN") && !Os.enabled)
             Quickshell.execDetached(["qs", "-c", "caelestia", "ipc", "call", "notifs", "setDndHold", "tv-mode", on ? "true" : "false"]);
     }
 
@@ -82,7 +82,7 @@ Singleton {
     }
 
     FileView {
-        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/caelestia/notifs.json"
+        path: Os.enabled ? "" : (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/caelestia/notifs.json"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()

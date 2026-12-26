@@ -77,7 +77,7 @@ Singleton {
 
     // Runs helpers/steam_ctl.py ARGS; done({ok, error} or status).
     function steamCtl(args: var, done: var): void {
-        if (!root.pluginDir)
+        if (!root.pluginDir || !Launchers.present)
             return;
         const p = ctl.createObject(root, { command: ["python3", "-I", root.pluginDir + "/helpers/steam_ctl.py"].concat(args) });
         p.finished.connect(j => {
@@ -220,7 +220,8 @@ Singleton {
     property var last: ({})
 
     function refresh(): void {
-        if (proc.running || !root.pluginDir)
+        // (Only Steam's are read: TV mode's own come from SourcePlugins.)
+        if (proc.running || !root.pluginDir || !Launchers.present)
             return;
         const was = root.steam.map(s => s.appid).join(",");
         proc.command = ["python3", "-I", root.pluginDir + "/helpers/library.py", "downloads"].concat(was ? ["--was", was] : []);

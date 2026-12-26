@@ -78,7 +78,7 @@ Item {
         source: root.focused?.sourceLabel ?? ""
         title: root.focused?.title ?? (root.items.length ? qsTr("Add to library") : qsTr("Welcome to TV mode"))
         meta: root.focused?.meta ?? ""
-        description: root.focused?.description ?? (root.items.length ? qsTr("Add a movie, a show, or a game with its own launch command.") : qsTr("Your games, movies, shows and apps, in one place. Games from Steam show up here as soon as you play them; add movies and shows from Watch."))
+        description: root.focused?.description ?? (Launchers.none ? (root.items.length ? qsTr("Add a movie or a show.") : qsTr("Your movies and shows, in one place. What you're in the middle of shows up here; add movies and shows from Watch.")) : root.items.length ? qsTr("Add a movie, a show, or a game with its own launch command.") : qsTr("Your games, movies, shows and apps, in one place. Games from Steam show up here as soon as you play them; add movies and shows from Watch."))
         primaryText: root.focusedMedia ? qsTr("Open") : (root.focused?.cta ?? qsTr("Add"))
         primaryIcon: root.focused ? "" : ""
         secondaryText: root.focused?.from ? "" : root.focusedMedia ? qsTr("Edit") : root.focused ? qsTr("Details") : ""

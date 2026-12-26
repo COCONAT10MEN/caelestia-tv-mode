@@ -241,7 +241,8 @@ Singleton {
     }
 
     Process {
-        running: true
+        // (Not on Caelestia TV OS: it's ~/Music there.)
+        running: !Os.enabled
         command: ["xdg-user-dir", "MUSIC"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -257,6 +258,7 @@ Singleton {
         }
     }
 
+    Component.onCompleted: if (Os.enabled) Qt.callLater(root.rescan)
     onFolderChanged: if (scanned) rescan()
 
     // New songs in the folder show up on their own (cheap: unchanged files aren't read).

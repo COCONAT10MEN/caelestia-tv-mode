@@ -87,8 +87,14 @@ Singleton {
         source: Qt.resolvedUrl("../assets/fonts/MaterialSymbolsRoundedFilled.ttf")
     }
 
+    // Rubik, for when it isn't installed (Arch has no package of it).
+    FontLoader {
+        source: Os.enabled ? Qt.resolvedUrl("../assets/fonts/Rubik.ttf") : ""
+    }
+
     signal exitRequested
-    // Leaving with downloads going: ask first (ui/LeavePage.qml).
+    // Leaving with downloads going: ask first (ui/LeavePage.qml). On Caelestia TV OS there
+    // is nowhere to leave to: always asked, and it's sleep, restart or power off.
     signal askLeave
 
     function pushPage(page: var): void {
@@ -109,6 +115,10 @@ Singleton {
     // "asking" (downloads going: the choice is on screen), "background" (hidden, still
     // downloading: left that way) or "leaving". force: stop the downloads and go.
     function exit(force: bool): string {
+        if (Os.enabled) {
+            root.askLeave();
+            return "asking";
+        }
         if (root.leaving)
             return "leaving";
         if (!force && root.background)
@@ -125,6 +135,8 @@ Singleton {
     }
 
     function toBackground(): void {
+        if (Os.enabled)
+            return;
         if (Player.running)
             Player.send("quit");
         if (Music.playing)

@@ -278,7 +278,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - x - 24
             elide: Text.ElideLeft
-            text: root.query !== "" ? root.query : qsTr("Shows, movies, episodes, games, music")
+            text: root.query !== "" ? root.query : Launchers.none ? qsTr("Shows, movies, episodes, music") : qsTr("Shows, movies, episodes, games, music")
             font.pixelSize: 24
             color: root.query !== "" ? Colours.palette.m3onSurface : Qt.alpha(Colours.palette.m3onSurface, 0.5)
         }
@@ -476,7 +476,7 @@ Item {
         y: root.home ? grid.y + 80 : 300
         width: root.home ? implicitWidth : 1000
         wrapMode: Text.Wrap
-        text: root.query.trim() === "" ? root.searchers.length ? qsTr("Type to search your shows, movies, episodes, games and music, and %1 online.").arg(root.searchers.map(p => p.name).join(", ")) : qsTr("Type to search your shows, movies, episodes, games and music.") : root.results.length === 0 ? qsTr("Nothing matches “%1”").arg(root.query.trim()) : ""
+        text: root.query.trim() === "" ? root.searchers.length ? (Launchers.none ? qsTr("Type to search your shows, movies, episodes and music, and %1 online.") : qsTr("Type to search your shows, movies, episodes, games and music, and %1 online.")).arg(root.searchers.map(p => p.name).join(", ")) : Launchers.none ? qsTr("Type to search your shows, movies, episodes and music.") : qsTr("Type to search your shows, movies, episodes, games and music.") : root.results.length === 0 ? qsTr("Nothing matches “%1”").arg(root.query.trim()) : ""
         font.pixelSize: 26
         color: Qt.alpha(Colours.palette.m3onSurface, 0.65)
     }

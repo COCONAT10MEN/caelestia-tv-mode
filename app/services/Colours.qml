@@ -7,6 +7,8 @@ import Quickshell.Io
 // TV mode's colours. Same names and API as Caelestia's own Colours service (so its logo
 // and animation components work unchanged), but self-contained: it reads the scheme
 // Caelestia writes (~/.local/state/caelestia/scheme.json) and never talks to KWin.
+// (Without one, on Caelestia TV OS say, TvPalette's own colours are the scheme, and
+// helpers/palette.py makes the palettes.)
 //
 //   palette  - what the UI draws with: the desktop scheme, or, with dynamic colour on,
 //              a palette generated from the focused item's backdrop (Caelestia's own
@@ -66,7 +68,7 @@ Singleton {
         if (!gen.running) {
             root.running = path;
             gen.environment = ({ TV_ART: path });
-            gen.command = key === path ? ["caelestia", "wallpaper", "-p", path, "-N"] : ["sh", "-c", 'f=$(mktemp --suffix=.jpg) && printf "url = \\"%s\\"\\n" "$TV_ART" | curl -sf -m 10 -K - -o "$f" && caelestia wallpaper -p "$f" -N; rm -f "$f"'];
+            gen.command = Os.enabled ? ["python3", "-I", (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/palette.py"] : key === path ? ["caelestia", "wallpaper", "-p", path, "-N"] : ["sh", "-c", 'f=$(mktemp --suffix=.jpg) && printf "url = \\"%s\\"\\n" "$TV_ART" | curl -sf -m 10 -K - -o "$f" && caelestia wallpaper -p "$f" -N; rm -f "$f"'];
             gen.running = true;
         }
     }

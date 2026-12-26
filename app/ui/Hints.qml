@@ -3,7 +3,7 @@ import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// Button hints: the screen's own, then Hold Home: Desktop. TopCorners puts them top right
+// Button hints: the screen's own, then Hold Home: Desktop (Power, on Caelestia TV OS). TopCorners puts them top right
 // on every screen; popups have their own, on their card. With the
 // keyboard they show keys (Hold Esc), and each one can be clicked. Settings can turn
 // them off: then only the hold-to-leave key shows up, while it is being held.
@@ -140,7 +140,7 @@ Row {
 
             TText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Desktop")
+                text: Os.enabled ? qsTr("Power") : qsTr("Desktop")
                 font.pixelSize: 18
                 font.underline: homeArea.containsMouse
                 color: Qt.alpha(Colours.palette.m3onSurface, homeArea.containsMouse ? 1 : 0.88)

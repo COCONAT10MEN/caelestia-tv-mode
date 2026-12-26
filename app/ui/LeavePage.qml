@@ -5,6 +5,8 @@ import qs.components
 // Leaving TV mode while something of its own is downloading (Steam's games carry on by
 // themselves): keep downloading in the background (TV mode hides, the desktop works as
 // usual, and it closes itself when they're done), stay, or stop them and leave.
+// On Caelestia TV OS (nothing to leave to) it's the Power menu: sleep, restart or power
+// off, asking again when that would stop a download.
 TvPage {
     id: root
 
@@ -14,10 +16,21 @@ TvPage {
     property real shown: 0
     readonly property int count: Downloads.own.filter(o => o.state !== "failed").length
 
-    readonly property var rows: [
+    readonly property bool power: Os.enabled
+    // Restart or power off, waiting for a second press.
+    property string armed: ""
+    readonly property string countText: root.count === 1 ? qsTr("1 download") : qsTr("%1 downloads").arg(root.count)
+    onIndexChanged: root.armed = ""
+    onArmedChanged: if (root.armed !== "") Sounds.play("warn")
+
+    readonly property var rows: root.power ? [
+        { id: "sleep", icon: "bedtime", label: qsTr("Sleep"), sub: root.count ? qsTr("Downloads wait until it wakes up") : "" },
+        { id: "restart", icon: "restart_alt", label: root.armed === "restart" ? qsTr("Press again to restart") : qsTr("Restart"), sub: root.count ? qsTr("Stops %1").arg(root.countText) : "" },
+        { id: "shutdown", icon: "power_settings_new", label: root.armed === "shutdown" ? qsTr("Press again to power off") : qsTr("Power off"), sub: root.count ? qsTr("Stops %1").arg(root.countText) : "" }
+    ] : [
         { id: "background", icon: "download", label: qsTr("Keep downloading in the background"), sub: "" },
         { id: "stay", icon: "tv", label: qsTr("Stay in TV mode"), sub: "" },
-        { id: "stop", icon: "stop_circle", label: qsTr("Stop downloads and leave"), sub: root.count === 1 ? qsTr("1 download") : qsTr("%1 downloads").arg(root.count) }
+        { id: "stop", icon: "stop_circle", label: qsTr("Stop downloads and leave"), sub: root.countText }
     ]
 
     scrim: "none"
@@ -29,7 +42,7 @@ TvPage {
     Component.onCompleted: root.shown = 1
     onLeave: shown = 0
     // They finished while it asked: nothing left to ask about.
-    onCountChanged: if (root.count === 0) root.pick("stop")
+    onCountChanged: if (root.count === 0 && !root.power) root.pick("stop")
 
     Behavior on shown {
         NumberAnimation {
@@ -40,11 +53,21 @@ TvPage {
     }
 
     function pick(id: string): void {
+        if ((id === "restart" || id === "shutdown") && root.count > 0 && root.armed !== id) {
+            root.armed = id;
+            return;
+        }
         root.closed();
         if (id === "background")
             TvState.toBackground();
         else if (id === "stop")
             TvState.exit(true);
+        else if (id === "sleep")
+            Power.sleep();
+        else if (id === "restart")
+            Power.restart();
+        else if (id === "shutdown")
+            Power.shutdown();
     }
 
     function nav(a: string): bool {
@@ -101,15 +124,16 @@ TvPage {
             spacing: 18
 
             TText {
-                text: qsTr("Downloads are still going")
+                text: root.power ? qsTr("Power") : qsTr("Downloads are still going")
                 font.pixelSize: 30
                 font.weight: 700
             }
 
             TText {
                 width: parent.width
+                visible: !root.power || root.count > 0
                 wrapMode: Text.WordWrap
-                text: qsTr("Leaving stops them. Or keep them going: TV mode hides, the desktop works as usual, and it closes by itself when they're done. Steam's downloads carry on either way.")
+                text: root.power ? qsTr("Downloads are still going. Restarting or powering off stops them.") : qsTr("Leaving stops them. Or keep them going: TV mode hides, the desktop works as usual, and it closes by itself when they're done. Steam's downloads carry on either way.")
                 font.pixelSize: 20
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
             }
@@ -174,7 +198,10 @@ TvPage {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onEntered: if (TvConfig.data.hoverFocus) root.index = row.index
-                            onClicked: root.pick(row.modelData.id)
+                            onClicked: {
+                                root.index = row.index;
+                                root.pick(row.modelData.id);
+                            }
                         }
                     }
                 }
@@ -183,7 +210,7 @@ TvPage {
             Hints {
                 anchors.right: parent.right
                 showHome: false
-                hints: [{ button: "accept", label: qsTr("Choose") }, { button: "back", label: qsTr("Stay") }]
+                hints: [{ button: "accept", label: qsTr("Choose") }, { button: "back", label: root.power ? qsTr("Close") : qsTr("Stay") }]
             }
         }
     }
