@@ -37,6 +37,14 @@ Item {
     }
 
     Connections {
+        target: Power
+
+        function onFailed(message: string): void {
+            root.show(message, "error");
+        }
+    }
+
+    Connections {
         target: Link
 
         function onSay(text: string, icon: string): void {

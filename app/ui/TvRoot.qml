@@ -152,6 +152,14 @@ FocusScope {
             return;
         }
         if (a === "homeHold") {
+            if (Os.enabled) {
+                // The Power menu, over whatever is on screen (a terminal stays open under it).
+                if (TvState.booting || Launcher.starting)
+                    return;
+                TvState.steppedAside = false;
+                if (Launcher.playing)
+                    Launcher.browse();
+            }
             TvState.exit(false);
             return;
         }
@@ -233,7 +241,7 @@ FocusScope {
         }
         // R3: the tab's own search (Games, Watch, Music), or the Search tab from elsewhere.
         if (a === "search") {
-            if (root.currentScreen?.search && TvState.tab !== 4) {
+            if (root.currentScreen?.search && TvState.tab !== 4 && !(Launchers.none && TvState.tab === 1)) {
                 TvState.zone = "content";
                 root.currentScreen.search();
             } else {
@@ -300,7 +308,7 @@ FocusScope {
             return;
         }
         // / or Ctrl+F: the tab's search.
-        if (!root.topPage && root.currentScreen?.search && (event.key === Qt.Key_Slash || (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)))) {
+        if (!root.topPage && !(Launchers.none && TvState.tab === 1) && root.currentScreen?.search && (event.key === Qt.Key_Slash || (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)))) {
             root.currentScreen.search();
             event.accepted = true;
             return;
@@ -1482,7 +1490,7 @@ FocusScope {
                 // Updated since last time: what's new, once.
                 root.openPage(whatsNewPage, {});
             } else if (!root.topPage) {
-                const set = ({ 0: "home", 1: "games", 2: "watch", 3: "music" })[TvState.tab];
+                const set = ({ 0: "home", 1: Launchers.none ? "" : "games", 2: "watch", 3: "music" })[TvState.tab];
                 if (set && !root.askOnce(set) && TvState.tab === 0)
                     root.teaseRecap();
             } else if (root.topPage.objectName === "showPage" && !root.topPage.leaving) {

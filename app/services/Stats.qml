@@ -196,7 +196,7 @@ Singleton {
 
         function onSteppedAsideChanged(): void {
             if (TvState.steppedAside && Launcher.current) {
-                root.game = { id: Launcher.current.id, title: Launcher.current.title, source: Launcher.current.source };
+                root.game = Launcher.current.source === "system" ? null : { id: Launcher.current.id, title: Launcher.current.title, source: Launcher.current.source };
                 root.gameSince = Date.now();
             } else if (!TvState.steppedAside) {
                 root.gameStopped();

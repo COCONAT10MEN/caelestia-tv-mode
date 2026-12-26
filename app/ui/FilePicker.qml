@@ -349,7 +349,7 @@ TvPage {
 
     readonly property var defaultPlaces: [
         { label: qsTr("Home"), path: root.home, icon: "home" },
-        { label: qsTr("Desktop"), path: root.home + "/Desktop", icon: "desktop_windows" },
+        ...(Os.enabled ? [] : [{ label: qsTr("Desktop"), path: root.home + "/Desktop", icon: "desktop_windows" }]),
         { label: qsTr("Documents"), path: root.home + "/Documents", icon: "description" },
         { label: qsTr("Downloads"), path: root.home + "/Downloads", icon: "download" },
         { label: qsTr("Music"), path: root.home + "/Music", icon: "music_note" },

@@ -661,6 +661,10 @@ def apply_details(games):
 
 def main():
     args = sys.argv[1:]
+    # library.py present: is Steam or ATLauncher on this device at all?
+    if args[:1] == ["present"]:
+        emit({"present": bool(shutil.which("steam") or steam_root() or atlauncher_cmd() or atlauncher_dir(""))})
+        return
     # library.py downloads [--root STEAM] [--was ID,ID]: see downloads().
     if args[:1] == ["downloads"]:
         root = args[args.index("--root") + 1] if "--root" in args[:-1] else os.environ.get("TV_STEAM_ROOT") or steam_root()

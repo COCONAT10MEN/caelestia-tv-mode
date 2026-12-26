@@ -10,6 +10,8 @@ import qs.ui
 
 // Caelestia TV Mode: its own Quickshell process (see bin/tv-mode), so nothing here can
 // take the desktop shell down. One full-screen overlay on the TV output.
+// On Caelestia TV OS (Os.enabled) TV mode is the whole system: no desktop behind it to
+// claim the screen from or tell anything, and it never closes by itself.
 ShellRoot {
     id: shell
 
@@ -18,7 +20,8 @@ ShellRoot {
     property string wanted: Quickshell.env("TV_SCREEN") || TvConfig.data.outputName || ""
     readonly property var target: {
         const screens = Quickshell.screens;
-        return screens.find(s => s.name === shell.wanted) ?? (shell.wanted === "" ? screens[0] : null) ?? null;
+        // (Caelestia TV OS: whichever screen there is, and the wanted one as soon as it's back.)
+        return screens.find(s => s.name === shell.wanted) ?? (shell.wanted === "" || Os.enabled ? screens[0] : null) ?? null;
     }
     property bool sawTarget: false
 
@@ -29,12 +32,14 @@ ShellRoot {
     // The TV's screen is TV mode's while it is open: Caelestia's bar, wallpaper and pop-ups
     // step off it (helpers/tvscreen.py; given back on quit, or at the desktop's next start).
     function claimScreen(): void {
-        if (shell.target)
+        if (shell.target && !Os.enabled)
             Quickshell.execDetached(["python3", "-I", shell.screenHelper, "claim", shell.target.name]);
     }
 
     // A desktop notification (not in the test harness: TV_DRY_RUN).
     function notify(title: string, body: string): void {
+        if (Os.enabled)
+            return;
         if (!Quickshell.env("TV_DRY_RUN"))
             Quickshell.execDetached(["notify-send", "-a", "TV mode", "-i", "folder-download", "-h", "boolean:suppress-sound:true", title].concat(body ? [body] : []));
         else
@@ -42,6 +47,8 @@ ShellRoot {
     }
 
     function quit(): void {
+        if (Os.enabled)
+            return;
         Stats.flush();
         DesktopNotifs.hold(false);
         Quickshell.execDetached(["python3", "-I", shell.audioHelper, "restore"]);
@@ -57,7 +64,7 @@ ShellRoot {
             TvState.screenModel = target.model ?? "";
             TvState.readMode();
             shell.claimScreen();
-        } else if (sawTarget && TvConfig.data.exitOnDisconnect) {
+        } else if (sawTarget && !Os.enabled && TvConfig.data.exitOnDisconnect) {
             // The TV was turned off or unplugged: back to the desktop (downloads carry on
             // hidden; there's no screen to ask on).
             if (TvState.downloading)
@@ -68,6 +75,9 @@ ShellRoot {
     }
 
     Component.onCompleted: {
+        // A system update replaces these files while TV mode runs: they're for its next start.
+        if (Os.enabled)
+            Quickshell.watchFiles = false;
         if (target) {
             sawTarget = true;
             TvState.screenName = target.name;
@@ -178,12 +188,13 @@ ShellRoot {
         // A game or Steam window TV mode opened goes on top of it (TV mode drops below
         // windows meanwhile, still on screen and frozen: onScreen is false, so nothing
         // animates or redraws). Plain mpv (the fallback player) still hides it.
-        visible: shell.target !== null && !(TvState.steppedAside && Player.external) && !(TvState.background && TvState.presence === 0)
+        visible: shell.target !== null && !(TvState.steppedAside && Player.external && !Os.enabled) && !(TvState.background && TvState.presence === 0)
         readonly property bool live: visible && !TvState.steppedAside
         onLiveChanged: TvState.onScreen = live
         Component.onCompleted: TvState.onScreen = live
-        // See-through, so TV mode fades in over the desktop and out to it.
-        color: "transparent"
+        // See-through, so TV mode fades in over the desktop and out to it. (Black when
+        // there is no desktop, so nothing else ever shows.)
+        color: Os.enabled ? "black" : "transparent"
 
         anchors {
             top: true

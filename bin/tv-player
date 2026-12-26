@@ -13,6 +13,9 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/caelestia-tv-mode
 BUILD=$CACHE/player-qml
 BIN=$BUILD/qml/TvMpv/libtvmpv.so
+# Caelestia TV OS (TV_OS=1) installs the module already built.
+SYSTEM=${TV_PLAYER_QML:-/usr/lib/caelestia-tv/qml}
+system() { [ "${TV_OS:-}" = 1 ] && [ -d "$SYSTEM/TvMpv" ]; }
 
 stamp() {
     { cat "$HERE"/player/*; qmake6 -query QT_VERSION 2>/dev/null || true; } | sha1sum | cut -c1-16
@@ -42,9 +45,13 @@ build() {
 
 case "${1:-}" in
     build)
-        build
+        system || build
         ;;
     qml)
+        if system; then
+            echo "$SYSTEM"
+            exit 0
+        fi
         [ -f "$BIN" ] && [ "$(cat "$BUILD/.stamp" 2>/dev/null)" = "$(stamp)" ] && echo "$BUILD/qml"
         ;;
     run)

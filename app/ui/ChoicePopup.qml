@@ -38,7 +38,7 @@ TvPage {
                     ] },
                 { key: "dynamicColour", title: qsTr("Where should colours come from?"), options: [
                         { value: true, label: qsTr("The artwork"), preview: "colour:on" },
-                        { value: false, label: qsTr("Your desktop"), preview: "colour:off" }
+                        { value: false, label: Os.enabled ? qsTr("Always the same") : qsTr("Your desktop"), preview: "colour:off" }
                     ] }
             ],
             watch: [

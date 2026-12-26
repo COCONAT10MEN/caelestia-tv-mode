@@ -6,6 +6,8 @@
 # missing, keeps it updated and running, and gives it TV mode's chord, which simply runs
 # TV mode's own shortcut (so changing that one in Settings changes nothing here).
 # Prints READY, INSTALLED or FAILED:<why>.
+# (Caelestia TV OS has no Plasma to add them to.)
+[ "${TV_OS:-}" = 1 ] && exit 0
 REPO=https://github.com/COCONAT10MEN/kde-key-chords.git
 APP="${XDG_DATA_HOME:-$HOME/.local/share}/kde-key-chords"
 CHORDS="${XDG_CONFIG_HOME:-$HOME/.config}/key-chords/chords.d"

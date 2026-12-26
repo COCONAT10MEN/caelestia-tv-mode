@@ -23,6 +23,9 @@ Item {
     // "" (every source) | steam | atlauncher | shortcut
     property string source: ""
 
+    // No launcher on this device (Caelestia TV OS): the tab only says so.
+    readonly property bool none: Launchers.none
+
     readonly property var favorites: TvConfig.data.favorites ?? []
 
     function card(g: var): var {
@@ -50,6 +53,8 @@ Item {
 
     readonly property var rows: {
         const out = [];
+        if (root.none)
+            return out;
         const recent = Library.recentGames.filter(keep).slice(0, 20);
         if (recent.length)
             out.push({ key: "recent", title: qsTr("Recently played"), size: root.coverSize, items: recent.map(g => root.card(g)) });
@@ -100,7 +105,7 @@ Item {
     ].concat(root.home ? [] : [{ id: "add", type: "chip", icon: "add", label: qsTr("Add a game"), selected: false }])
 
     // Home: the hero's own buttons say what A and Y do.
-    readonly property var hints: root.home ? [] : root.focused ? [
+    readonly property var hints: root.home || root.none ? [] : root.focused ? [
         { button: "accept", label: root.focused.cta },
         { button: "details", label: root.focused.secondary?.label ?? qsTr("Details") },
         { button: "options", label: qsTr("More") }
@@ -125,6 +130,8 @@ Item {
     }
 
     function nav(a: string): bool {
+        if (root.none)
+            return false;
         // LT / RT: through the tabs (All, Installed, Favorites), from anywhere on the tab.
         // Source and Search come after them, with their own buttons.
         if (a === "prevPage" || a === "nextPage") {
@@ -233,7 +240,7 @@ Item {
 
         // A search open over the tab: its bar takes this row's place.
         opacity: TvState.searching ? 0 : 1
-        visible: opacity > 0
+        visible: opacity > 0 && !root.none
 
         Behavior on opacity {
             NumberAnimation {
@@ -343,7 +350,7 @@ Item {
     readonly property real lift: TvState.bottomInset > 0 ? 44 : 0
 
     Hero {
-        visible: root.home
+        visible: root.home && !root.none
         x: 96
         // Where Home has it, moved up only if a long description would reach the row.
         y: Math.min(236, viewport.y + 16 - 38 - height)
@@ -381,7 +388,7 @@ Item {
     Item {
         id: viewport
 
-        visible: root.home
+        visible: root.home && !root.none
         // The focused row's bottom, inside the viewport.
         readonly property real rowEnd: 16 + (root.currentRowItem?.height ?? 0)
 
@@ -391,7 +398,7 @@ Item {
         // peeks in under it; otherwise the next row shows below, fading out.
         height: TvState.bottomInset > 0 ? rowEnd + 12 : parent.height - y
         clip: true
-        layer.enabled: root.home
+        layer.enabled: root.home && !root.none
         layer.textureSize: Qt.size(Math.ceil(width * TvState.pixelScale), Math.ceil(height * TvState.pixelScale))
         layer.effect: ShaderEffect {
             property real fadeTop: Math.min(1, 16 / Math.max(1, viewport.height))
@@ -494,12 +501,41 @@ Item {
 
     // Grid, nothing kept by the filters.
     TText {
-        visible: !root.home && root.gridCards.length === 0
+        visible: !root.home && root.gridCards.length === 0 && !root.none
         x: root.coversX
         y: 300
         text: qsTr("No games here yet")
         font.pixelSize: 48
         font.weight: 700
+    }
+
+    // Nothing to play games with.
+    Column {
+        x: 96
+        y: 300
+        spacing: 14
+        visible: root.none
+
+        Symbol {
+            text: "sports_esports"
+            size: 64
+            color: Colours.palette.m3primary
+        }
+
+        TText {
+            text: qsTr("Games aren't available on this device")
+            font.pixelSize: 48
+            font.weight: 700
+        }
+
+        TText {
+            width: 960
+            wrapMode: Text.Wrap
+            lineHeight: 1.3
+            text: qsTr("Your movies, shows and music are in Watch and Music.")
+            font.pixelSize: 22
+            color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
+        }
     }
 
     function rowOffset(i: int): real {

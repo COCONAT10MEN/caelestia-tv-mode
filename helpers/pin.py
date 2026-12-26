@@ -7,7 +7,8 @@
 
 The hash goes into your KDE Wallet ("caelestia-tv-mode" folder) when the wallet is
 open, so nothing ever asks for the wallet's password; otherwise into a file only you
-can read (~/.local/share/caelestia-tv-mode/pins.json).
+can read (~/.local/share/caelestia-tv-mode/pins.json). On Caelestia TV OS (TV_OS=1)
+there is no wallet: always the file, in ~/.local/state/caelestia-tv-mode/.
 """
 import hashlib
 import hmac
@@ -18,7 +19,9 @@ import subprocess
 import sys
 
 FOLDER = "caelestia-tv-mode"
-FILE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "caelestia-tv-mode", "pins.json")
+OS = os.environ.get("TV_OS") == "1"
+BASE = (os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")) if OS else (os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"))
+FILE = os.path.join(BASE, "caelestia-tv-mode", "pins.json")
 ROUNDS = 300_000
 
 
@@ -31,6 +34,8 @@ def run(args, data=None):
 
 def wallet():
     """The open KDE wallet's name, or None (never opens one: that would ask)."""
+    if OS:
+        return None
     for svc, path in (("org.kde.kwalletd6", "/modules/kwalletd6"), ("org.kde.kwalletd5", "/modules/kwalletd5")):
         r = run(["qdbus6", svc, path, "org.kde.KWallet.localWallet"])
         name = r.stdout.strip() if r and r.returncode == 0 else ""

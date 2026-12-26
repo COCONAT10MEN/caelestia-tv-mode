@@ -155,7 +155,8 @@ Singleton {
             // Online changes to stored shows/movies: "ask" (review them) or "off".
             property string libraryUpdates: "ask"
             // Intros no database knows are found by the sound two episodes share.
-            property bool skipListen: true
+            // (Off at first on Caelestia TV OS: a lot of work for an old laptop.)
+            property bool skipListen: !Os.enabled
             // Where the sound goes while TV mode is open: "display" (the TV), "default", or a sink.
             property string audioOutput: "display"
             property string profileName: ""

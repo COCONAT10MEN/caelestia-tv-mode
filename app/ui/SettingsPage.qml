@@ -92,21 +92,25 @@ TvPage {
         const layoutSub = v => v === "home" ? qsTr("Like Home: details on top, covers in a row at the bottom") : qsTr("Covers in a grid beside the details");
 
         sec("tv", qsTr("TV"));
-        r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
+        if (!Os.enabled || Quickshell.screens.length > 1)
+            r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: Os.enabled ? qsTr("When more than one is connected") : qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
         r.push({ kind: "choice", id: "audioOutput", label: qsTr("Sound"), sub: qsTr("Where the sound plays while TV mode is open"), value: root.audioChoices[root.audioIndex]?.label ?? "" });
         toggle("opening", qsTr("Opening"), qsTr("The logo plays as TV mode opens. Off: straight in"));
-        toggle("sounds", qsTr("Sound effects"), qsTr("Clicks and chimes as you move around, like the desktop's. Never over a video or a game"));
+        toggle("sounds", qsTr("Sound effects"), Os.enabled ? qsTr("Clicks and chimes as you move around. Never over a video") : qsTr("Clicks and chimes as you move around, like the desktop's. Never over a video or a game"));
         toggle("rumble", qsTr("Controller vibration"), qsTr("A light buzz as you move and pick, growing as you hold Home. Never during a game"));
-        toggle("autoStart", qsTr("Start when the TV connects"));
-        toggle("exitOnDisconnect", qsTr("Close when the TV disconnects"));
-        toggle("padStart", qsTr("Start when a controller turns on"), qsTr("On the TV, when it's connected"));
-        toggle("guideOpens", qsTr("Controller's logo button opens TV mode"), qsTr("The Xbox / PS button. Turn off \"Guide button focuses Steam\" in Steam's controller settings first"));
+        // (Starting and closing are the desktop's business: on Caelestia TV OS it's always up.)
+        if (!Os.enabled) {
+            toggle("autoStart", qsTr("Start when the TV connects"));
+            toggle("exitOnDisconnect", qsTr("Close when the TV disconnects"));
+            toggle("padStart", qsTr("Start when a controller turns on"), qsTr("On the TV, when it's connected"));
+            toggle("guideOpens", qsTr("Controller's logo button opens TV mode"), qsTr("The Xbox / PS button. Turn off \"Guide button focuses Steam\" in Steam's controller settings first"));
+        }
         const mins = n => n === 0 ? qsTr("Never") : n >= 60 ? qsTr("%1 h").arg(n / 60) : qsTr("%1 min").arg(n);
         r.push({ kind: "choice", id: "screensaver", label: qsTr("Screensaver"), sub: qsTr("After this long with nothing pressed. Never over a video or a game"), value: mins(cfg.screensaver ?? 10) });
         r.push({ kind: "choice", id: "idleSleep", label: qsTr("Sleep when idle"), sub: (cfg.screensaver ?? 10) === 0 ? qsTr("Needs the screensaver on") : qsTr("The PC sleeps once the screensaver has run this long, unless music plays or something downloads"), value: mins(cfg.idleSleep ?? 0) });
 
         sec("profile", qsTr("Profile"));
-        action("profiles", qsTr("Profiles"), qsTr("This TV is on %1's profile. Each profile has its own history and Steam account.").arg(Profiles.active.name), "group");
+        action("profiles", qsTr("Profiles"), (Launchers.present ? qsTr("This TV is on %1's profile. Each profile has its own history and Steam account.") : qsTr("This TV is on %1's profile. Each profile has its own history.")).arg(Profiles.active.name), "group");
         if (Profiles.steamAccounts.length > 1 || Array.isArray(Profiles.steamAccess(Profiles.active)))
             r.push({ kind: "choice", id: "steamPick", label: qsTr("Steam account on Play"), value: root.steamPickLabel });
         toggle("recapTeaser", qsTr("Recap in December"), qsTr("Your year in TV mode, offered on Home when it's ready. It's always in Stats too."));
@@ -126,6 +130,8 @@ TvPage {
         action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Games, Watch, Search, Music and shows ask again next time"), "restart_alt");
 
+        // (No launcher on this device: nothing here would do anything.)
+        const gamesFrom = r.length;
         sec("games", qsTr("Games"));
         r.push({ kind: "choice", id: "gamesLayout", label: qsTr("Layout"), value: layoutName(cfg.gamesLayout), sub: layoutSub(cfg.gamesLayout) });
         r.push({ kind: "choice", id: "gamesCovers", label: qsTr("Covers"), value: coverName(cfg.gamesCovers), sub: coverSub(cfg.gamesCovers) });
@@ -140,6 +146,9 @@ TvPage {
         r.push({ kind: "text", id: "steamKey", key: "steamKey", secret: true, label: qsTr("Steam Web API key"), sub: qsTr("Optional, free: friends, every game you own, all achievements. Get one at steamcommunity.com/dev/apikey"), value: root.cfg.steamKey });
         toggle("steamFriends", qsTr("Friends playing, on Home"), !Steam.hasKey ? qsTr("Needs the Steam Web API key") : Steam.friendsError === "private" ? qsTr("Your friends list is private: make it public in Steam to see them here") : qsTr("Who's online and what they're playing"));
         toggle("steamWishlist", qsTr("Wishlist, in Games"), qsTr("With sale prices. Your Steam wishlist needs to be public"));
+
+        if (!Launchers.present)
+            r.length = gamesFrom;
 
         sec("watch", qsTr("Watch"));
         action("showsFolder", qsTr("TV shows folder"), root.cfg.showsFolder ? root.cfg.showsFolder : qsTr("Not set"), "folder_open", { folderKey: "showsFolder" });
@@ -161,7 +170,11 @@ TvPage {
         sec("plugins", qsTr("Plugins"));
         const group = (id, label) => r.push({ kind: "group", id: "group:" + id, label: label });
         const plugin = src => {
-            action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? (src.addon ? qsTr("Press again to remove it (it goes to the trash).") : qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.")) : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
+            // Comes with the system, and is updated with it: nothing to remove.
+            if (src.builtin)
+                r.push({ kind: "info", id: "source:" + src.id, label: src.name + (src.version ? "  " + src.version : ""), sub: src.description ? qsTr("Built in · %1").arg(src.description) : qsTr("Built in"), lead: src.icon });
+            else
+                action("source:" + src.id, src.name + (src.version ? "  " + src.version : ""), root.confirm === "source:" + src.id ? (src.addon ? qsTr("Press again to remove it (it goes to the trash).") : qsTr("Press again to remove it (it goes to the trash). What you added from it stays in your library.")) : (src.description || qsTr("No description")), "delete", { source: src.id, lead: src.icon });
             // Added from a link: the newest copy from there.
             if (src.origin)
                 action("update:" + src.id, src.name + " · " + qsTr("Update"), root.updateMsg[src.id] || qsTr("From %1").arg(src.origin), "update", { update: src.id, lead: "sync" });
@@ -202,8 +215,11 @@ TvPage {
         r.push({ kind: "choice", id: "searchLayout", label: qsTr("Layout"), value: layoutName(cfg.searchLayout), sub: cfg.searchLayout === "home" ? qsTr("The search bar in the middle, results in a row at the bottom") : qsTr("Results in a grid, the search bar above the details") });
         r.push({ kind: "choice", id: "searchCovers", label: qsTr("Covers"), value: coverName(cfg.searchCovers), sub: coverSub(cfg.searchCovers) });
 
-        sec("leave", qsTr("TV mode"));
-        action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
+        sec("leave", Os.enabled ? qsTr("Power") : qsTr("TV mode"));
+        if (Os.enabled)
+            action("exit", qsTr("Sleep, restart or power off"), qsTr("Holding Home does this too."), "power_settings_new");
+        else
+            action("exit", qsTr("Exit TV mode"), qsTr("Back to the desktop. Holding Home does this too."), "logout");
         return r;
     }
     // Home Link's own rows, under it.
@@ -217,7 +233,7 @@ TvPage {
             return r;
         }
         if (s.firewall === "blocked")
-            r.push({ kind: "action", id: "linkFirewall", lead: "gpp_maybe", icon: "content_copy", label: qsTr("This PC's firewall is blocking your phones"), sub: root.confirm === "linkCopied" ? qsTr("Copied. Paste it in a terminal on the desktop") : qsTr("Run this once in a terminal: %1").arg(Link.firewallCommand) });
+            r.push({ kind: "action", id: "linkFirewall", lead: "gpp_maybe", icon: "content_copy", label: qsTr("This PC's firewall is blocking your phones"), sub: root.confirm === "linkCopied" ? (Os.enabled ? qsTr("Copied. Paste it in a terminal") : qsTr("Copied. Paste it in a terminal on the desktop")) : qsTr("Run this once in a terminal: %1").arg(Link.firewallCommand) });
         r.push({ kind: "action", id: "linkPair", lead: "add_to_home_screen", icon: "qr_code_2", label: qsTr("Connect a phone"), sub: qsTr("Or a tablet, or another computer: scan a code and it's connected") });
         const n = Link.devices.length, home = Link.devices.filter(d => d.home).length;
         r.push({ kind: "action", id: "linkDevices", lead: "devices", icon: "chevron_right", label: name(qsTr("Devices")), sub: n === 0 ? qsTr("None yet") : [home ? qsTr("%1 at home").arg(home) : "", n - home ? qsTr("%1 away").arg(n - home) : ""].filter(t => t).join(" · ") });
@@ -239,7 +255,7 @@ TvPage {
         r.push({ kind: "text", id: "linkName", key: "linkName", label: name(qsTr("This PC's name")), sub: qsTr("How it shows on your phones"), value: s.name ?? "" });
         return r;
     }
-    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", leave: "logout" })
+    readonly property var sectionIcons: ({ tv: "tv", profile: "account_circle", look: "palette", games: "sports_esports", watch: "movie", plugins: "extension", music: "music_note", search: "search", leave: Os.enabled ? "power_settings_new" : "logout" })
     readonly property var tabs: allRows.filter(r => r.kind === "section").map(r => ({ id: r.id, label: r.label, icon: root.sectionIcons[r.id] ?? "settings" }))
     property string tab: ""
     readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.id === root.tab))

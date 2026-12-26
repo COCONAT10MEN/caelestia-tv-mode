@@ -47,6 +47,8 @@ def screen_file(name):
 
 
 def claim(name):
+    if os.environ.get("TV_OS") == "1":
+        return  # (no desktop on it)
     if not name or "/" in name:
         return
     claimed = read_json(STATE, {})
@@ -89,6 +91,9 @@ def factor(name):
         cfg = read_json(os.path.join(os.path.dirname(CONF), "tv-mode.json"), {})
         name = cfg.get("outputName", "") if isinstance(cfg, dict) else ""
     o = next((o for o in outputs if o.get("name") == name), None)
+    # Caelestia TV OS always has a screen to be on: the first one, whichever was wanted.
+    if not o and outputs and os.environ.get("TV_OS") == "1":
+        o = outputs[0]
     if not o:
         return None
     mode = next((m for m in o.get("modes", []) if m.get("id") == o.get("currentModeId")), None)

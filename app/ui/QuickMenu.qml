@@ -8,7 +8,8 @@ import qs.components
 // picture stays where it is). Opened from the picture or with Home / Guide over
 // whatever is on screen (a video keeps playing behind it); Home again closes it.
 // Volume of where TV mode's sound goes, that output, the desktop's notifications,
-// switching profile, Settings, and back to the desktop.
+// switching profile, Settings, and back to the desktop. On Caelestia TV OS there is no
+// desktop: Power opens the Power menu (LeavePage) instead of picking on its row.
 TvPage {
     id: root
 
@@ -67,14 +68,14 @@ TvPage {
     readonly property var rows: [
         { id: "volume", icon: root.vol.muted || root.vol.volume === 0 ? "volume_off" : "volume_up", label: qsTr("Volume") },
         { id: "output", icon: "speaker", label: qsTr("Sound") },
-        { id: "notifs", icon: "notifications", label: qsTr("Notifications"), count: DesktopNotifs.count },
+        ...(Os.enabled ? [] : [{ id: "notifs", icon: "notifications", label: qsTr("Notifications"), count: DesktopNotifs.count }]),
         { id: "downloads", icon: "download", label: qsTr("Downloads"), count: Downloads.count },
         ...(Link.on ? [{ id: "phones", icon: "devices", label: Link.devices.length ? qsTr("Phones and sharing") : qsTr("Connect a phone") }] : []),
         { id: "user", icon: "switch_account", label: qsTr("Switch user") },
         { id: "stats", icon: "insights", label: Stats.recapSeason && Stats.recapReady() ? qsTr("Stats · your %1 recap").arg(Stats.thisYear) : qsTr("Stats") },
         { id: "settings", icon: "settings", label: qsTr("Settings") },
         { id: "power", icon: "power_settings_new", label: qsTr("Power") },
-        { id: "exit", icon: "desktop_windows", label: qsTr("Switch to desktop") }
+        ...(Os.enabled ? [] : [{ id: "exit", icon: "desktop_windows", label: qsTr("Switch to desktop") }])
     ]
     readonly property string current: root.rows[root.index]?.id ?? ""
 
@@ -121,7 +122,10 @@ TvPage {
             root.openPhones();
             break;
         case "power":
-            root.power();
+            if (Os.enabled)
+                TvState.exit(false);
+            else
+                root.power();
             break;
         case "exit":
             TvState.exit(false);
@@ -146,7 +150,7 @@ TvPage {
                 Volume.step(a === "right" ? 1 : -1);
             else if (root.current === "output")
                 root.cycleOutput(a === "right" ? 1 : -1);
-            else if (root.current === "power") {
+            else if (root.current === "power" && !Os.enabled) {
                 root.powerConfirm = "";
                 root.powerIndex = (root.powerIndex + (a === "right" ? 1 : root.powerActions.length - 1)) % root.powerActions.length;
             }
@@ -403,7 +407,7 @@ TvPage {
 
                         // The button for the focused row, on the row itself.
                         ButtonGlyph {
-                            visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs", "downloads"].indexOf(row.modelData.id) >= 0
+                            visible: row.on && Input.mode !== "mouse" && ["user", "settings", "exit", "notifs", "downloads"].concat(Os.enabled ? ["power"] : []).indexOf(row.modelData.id) >= 0
                             anchors.right: parent.right
                             anchors.rightMargin: (row.modelData.count ?? 0) > 0 ? 64 : 22
                             anchors.verticalCenter: parent.verticalCenter
@@ -523,7 +527,7 @@ TvPage {
 
                         // Power: which one (left / right), or "Press again ...".
                         Row {
-                            visible: row.modelData.id === "power"
+                            visible: row.modelData.id === "power" && !Os.enabled
                             anchors.right: parent.right
                             anchors.rightMargin: 16
                             anchors.verticalCenter: parent.verticalCenter

@@ -54,7 +54,7 @@ Singleton {
 
     // ---------------------------------------------------------------- profiles
 
-    // PINs (helpers/pin.py: a hash in your KDE Wallet, asked for in TV mode itself).
+    // PINs (helpers/pin.py: a hash in your KDE Wallet, or a private file, asked for in TV mode itself).
     function pin(cmd: string, id: string, value: string, done: var): void {
         pinRun.createObject(root, { command: ["python3", "-I", root.pluginDir + "/helpers/pin.py", cmd, id], value: value, done: done });
     }
@@ -210,7 +210,7 @@ Singleton {
     property bool steamRunning: false
 
     function refreshSteam(): void {
-        if (!root.pluginDir || steamList.running)
+        if (!root.pluginDir || steamList.running || !Launchers.present)
             return;
         steamList.command = ["python3", "-I", root.pluginDir + "/helpers/steam_accounts.py", "list"].concat(root.testArgs);
         steamList.running = true;
@@ -299,6 +299,14 @@ Singleton {
     }
 
     Component.onCompleted: refreshSteam()
+
+    Connections {
+        target: Launchers
+
+        function onPresentChanged(): void {
+            root.refreshSteam();
+        }
+    }
 
     // Cheap (two small files): keeps "signed in" right if Steam is switched elsewhere.
     // (Paused while a game has the screen.)

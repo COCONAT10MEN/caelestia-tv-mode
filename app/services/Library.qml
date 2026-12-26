@@ -132,7 +132,7 @@ Singleton {
     readonly property bool anyUpdating: root.scanned.some(g => g.update && g.update.state !== "required")
 
     function rescan(): void {
-        if (scan.running || !root.pluginDir)
+        if (scan.running || !root.pluginDir || !Launchers.present)
             return;
         const args = ["python3", "-I", root.pluginDir + "/helpers/library.py"];
         if (!TvConfig.data.steam)
@@ -192,6 +192,14 @@ Singleton {
     // Rescan on start, when the sources change in Settings, and every few minutes
     // (cheap: it only reads a few files).
     Component.onCompleted: Qt.callLater(rescan)
+
+    Connections {
+        target: Launchers
+
+        function onPresentChanged(): void {
+            root.rescan();
+        }
+    }
 
     Connections {
         target: TvConfig.data

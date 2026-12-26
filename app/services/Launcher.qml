@@ -41,7 +41,8 @@ Singleton {
             return;
         }
         opts = opts ?? {};
-        Stats.launched(item);
+        if (item.source !== "system")
+            Stats.launched(item);
         root.error = "";
         comeBack.stop();
         settle.stop();
@@ -173,6 +174,17 @@ Singleton {
             source: "steam-client",
             launch: ["xdg-open", url]
         }, { cls: "steam", maximize: true, existing: true, noHistory: true });
+    }
+
+    // Caelestia TV OS's terminal: TV mode steps aside until it's closed. (Not only
+    // Os.run(["terminal"]): it would open under TV mode.)
+    function openTerminal(): void {
+        root.launch({
+            id: "os:terminal",
+            title: qsTr("Terminal"),
+            source: "system",
+            launch: [Os.helper, "terminal"]
+        }, { loose: true, cls: "foot", fullscreen: true, noHistory: true });
     }
 
     function play(): void {
