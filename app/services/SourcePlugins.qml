@@ -162,6 +162,9 @@ Singleton {
 
     // ------------------------------------------------------------------ filters
 
+    // The library's own tabs keep their filter beside the plugins'.
+    readonly property string mine: ":library"
+
     // What a plugin's tab is narrowed to: "kind" ("" | "movie" | "show") is TV mode's own,
     // the rest are the plugin's filters (source.json), told to it with lists and search.
     function filtersFor(plugin: string): var {
@@ -170,6 +173,15 @@ Singleton {
 
     // The rows of the tab's Filter menu: [{ id, label, choices: [{ id, label }], default }].
     function filterRows(plugin: string): var {
+        // Your own library's tabs (All, TV shows, Movies).
+        if (plugin === root.mine) {
+            const n = {};
+            for (const m of Media.library)
+                for (const g of m.genres ?? [])
+                    n[g] = (n[g] ?? 0) + 1;
+            return [{ id: "genre", label: qsTr("Genre"), default: "", choices: [{ id: "", label: qsTr("All genres") }].concat(Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).map(g => ({ id: g, label: g }))) },
+                { id: "sort", label: qsTr("Sort"), default: "", choices: [{ id: "", label: qsTr("A to Z") }, { id: "new", label: qsTr("Newest first") }] }];
+        }
         const s = root.source(plugin);
         if (!s)
             return [];

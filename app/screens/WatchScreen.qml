@@ -42,18 +42,25 @@ Item {
     readonly property var sourceTabs: SourcePlugins.list.map(s => ({ id: "src:" + s.id, plugin: s.id, icon: s.icon, label: s.name, count: 0 }))
     readonly property var tabs: filters.concat(sourceTabs)
     // On a source's tab the right-hand button is Filter (if it has any), not New.
-    readonly property var topRow: tabs.map(f => f.id).concat(["search"]).concat(Media.review.length ? ["review"] : []).concat(root.hasAction ? ["new"] : [])
+    readonly property var topRow: tabs.map(f => f.id).concat(["search"]).concat(Media.review.length ? ["review"] : []).concat(root.canFilter ? ["filter"] : []).concat(root.hasAction ? ["new"] : [])
+    // Whose filter this tab has: a source's, or your library's.
+    readonly property string filterOf: root.plugin || (root.filter === "continue" ? "" : SourcePlugins.mine)
+    // Your library's tabs have it beside New.
+    readonly property bool canFilter: !root.plugin && root.filterOf !== "" && Media.library.length > 0
+    // The open menu: Filter's, or New's.
+    property string menuFor: "new"
+    readonly property bool filterMenu: root.plugin !== "" || root.menuFor === "filter"
     readonly property var filterRows: {
         const _ = TvConfig.data.pluginFilters;
-        return root.plugin ? SourcePlugins.filterRows(root.plugin) : [];
+        return root.filterOf ? SourcePlugins.filterRows(root.filterOf) : [];
     }
     readonly property int filtersOn: {
         const _ = TvConfig.data.pluginFilters;
-        return root.plugin ? SourcePlugins.filtersOn(root.plugin) : 0;
+        return root.filterOf ? SourcePlugins.filtersOn(root.filterOf) : 0;
     }
     readonly property string filterSummary: {
         const _ = TvConfig.data.pluginFilters;
-        return root.plugin ? SourcePlugins.filterSummary(root.plugin) : "";
+        return root.filterOf ? SourcePlugins.filterSummary(root.filterOf) : "";
     }
     readonly property bool hasAction: !root.plugin || root.filterRows.length > 0
 
@@ -84,7 +91,7 @@ Item {
         if (root.rowList[r]?.all && c >= root.rowList[r].cards.length - 12 && root.catalog?.more)
             SourcePlugins.loadCatalog(root.plugin, true);
     }
-    readonly property var menu: root.plugin ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : ["sort", "order", "tvsort"].includes(r.id) ? "sort" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.plugin, r))?.label ?? "", stepper: true })) : [
+    readonly property var menu: root.filterMenu ? root.filterRows.map(r => ({ id: r.id, icon: r.id === "kind" ? "category" : ["sort", "order", "tvsort"].includes(r.id) ? "sort" : "tune", label: r.label, sub: r.choices.find(c => c.id === SourcePlugins.filterValue(root.filterOf, r))?.label ?? "", stepper: true })) : [
         { id: "show", icon: "live_tv", label: qsTr("TV show"), sub: qsTr("A show's folder, with all its seasons") },
         { id: "movie", icon: "movie", label: qsTr("Movie"), sub: qsTr("A movie, or a folder of movies") }
     ]
@@ -108,9 +115,13 @@ Item {
         }
         if (root.filter === "continue")
             return Media.continueItems;
-        if (root.filter === "all")
-            return Media.library.slice().sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "")).map(m => Media.card(m));
-        return (root.filter === "show" ? Media.shows : Media.movies).map(m => Media.card(m));
+        const set = SourcePlugins.filtersFor(SourcePlugins.mine);
+        const list = (root.filter === "all" ? Media.library : root.filter === "show" ? Media.shows : Media.movies).filter(m => !set.genre || (m.genres ?? []).includes(set.genre));
+        if (set.sort === "new")
+            list.sort((a, b) => (b.added ?? 0) - (a.added ?? 0));
+        else if (root.filter === "all")
+            list.sort((a, b) => (a.title ?? "").localeCompare(b.title ?? ""));
+        return list.map(m => Media.card(m));
     }
     // The card last picked: it stays framed (and its picture behind) while the chips or
     // the bar have the focus; the first one if none was, or it's gone.
@@ -141,7 +152,7 @@ Item {
     readonly property bool focusedAway: !!root.focused?.from
 
     // (The hero's buttons, Search and New / Filter carry their own.)
-    readonly property var hints: root.menuOpen ? (root.plugin ? [
+    readonly property var hints: root.menuOpen ? (root.filterMenu ? [
         { button: "accept", label: qsTr("Next choice") },
         { button: "back", label: qsTr("Done") }
     ] : [
@@ -198,9 +209,18 @@ Item {
         }
     }
 
+    function openMenu(which: string): void {
+        root.index = -1;
+        root.inTop = true;
+        root.topFocus = which;
+        root.menuFor = which;
+        root.menuIndex = 0;
+        root.menuOpen = true;
+    }
+
     function choose(id: string): void {
-        if (root.plugin) {
-            SourcePlugins.stepFilter(root.plugin, id, 1);
+        if (root.filterMenu) {
+            SourcePlugins.stepFilter(root.filterOf, id, 1);
             return;
         }
         root.menuOpen = false;
@@ -237,8 +257,8 @@ Item {
                 return true;
             case "left":
             case "right":
-                if (root.plugin) {
-                    SourcePlugins.stepFilter(root.plugin, root.menu[root.menuIndex].id, a === "left" ? -1 : 1);
+                if (root.filterMenu) {
+                    SourcePlugins.stepFilter(root.filterOf, root.menu[root.menuIndex].id, a === "left" ? -1 : 1);
                     return true;
                 }
                 root.menuOpen = false;
@@ -264,11 +284,7 @@ Item {
         if (a === "x") {
             if (!root.hasAction)
                 return true;
-            root.index = -1;
-            root.inTop = true;
-            root.topFocus = "new";
-            root.menuIndex = 0;
-            root.menuOpen = true;
+            root.openMenu("new");
             return true;
         }
         if (root.index < 0) {
@@ -289,9 +305,8 @@ Item {
                     root.index = 0;
                 return true;
             case "accept":
-                if (root.topFocus === "new") {
-                    root.menuIndex = 0;
-                    root.menuOpen = true;
+                if (root.topFocus === "new" || root.topFocus === "filter") {
+                    root.openMenu(root.topFocus);
                 } else if (root.topFocus === "search") {
                     root.search();
                 } else if (root.topFocus === "review") {
@@ -501,6 +516,89 @@ Item {
         }
     }
 
+    component Act: Rectangle {
+        id: btn
+
+        property string which: "new"
+        property bool tonal
+        readonly property bool open: root.menuOpen && root.menuFor === btn.which
+        readonly property color ink: btn.tonal ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onPrimary
+
+        width: btnRow.implicitWidth + 44
+        height: 54
+        radius: 27
+        color: btn.tonal ? Colours.palette.m3secondaryContainer : Colours.palette.m3primary
+
+        FocusRing {
+            anchors.fill: parent
+            radius: height / 2
+            shown: root.topActive && root.topFocus === btn.which && !root.menuOpen
+        }
+
+        Row {
+            id: btnRow
+
+            anchors.centerIn: parent
+            spacing: 8
+
+            // Its own shortcut, from anywhere on the tab.
+            ButtonGlyph {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: btn.which === "new"
+                tint: btn.ink
+                button: "x"
+                keyText: "X"
+                filled: false
+                size: 24
+            }
+
+            Symbol {
+                anchors.verticalCenter: parent.verticalCenter
+                text: btn.tonal ? "filter_list" : "add"
+                size: 26
+                weight: 600
+                color: btn.ink
+            }
+
+            // What the filters are set to, once any is.
+            TText {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 420)
+                elide: Text.ElideRight
+                text: !btn.tonal ? qsTr("New") : root.filterSummary || qsTr("Filter")
+                font.pixelSize: 19
+                font.weight: 600
+                color: btn.ink
+            }
+
+            Symbol {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "expand_more"
+                size: 24
+                color: btn.ink
+                rotation: btn.open ? 180 : 0
+
+                Behavior on rotation {
+                    Anim {
+                        type: Anim.FastSpatial
+                    }
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                TvState.zone = "content";
+                if (root.menuOpen)
+                    root.menuOpen = false;
+                else
+                    root.openMenu(btn.which);
+            }
+        }
+    }
+
     Row {
         id: actions
 
@@ -522,86 +620,22 @@ Item {
         spacing: 12
         layoutDirection: Qt.RightToLeft
 
-        // New, or on a source's tab: Filter (tonal, with how many are set).
-        Rectangle {
+        // New, or on a source's tab: Filter (tonal, with what's set).
+        Act {
             id: newBtn
 
-            readonly property color ink: root.plugin ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onPrimary
-
+            which: "new"
             visible: root.hasAction
-            width: newRow.implicitWidth + 44
-            height: 54
-            radius: 27
-            color: root.plugin ? Colours.palette.m3secondaryContainer : Colours.palette.m3primary
+            tonal: root.plugin !== ""
+        }
 
-            FocusRing {
-                anchors.fill: parent
-                radius: height / 2
-                shown: root.topActive && root.topFocus === "new" && !root.menuOpen
-            }
+        // Your library's own filter.
+        Act {
+            id: filterBtn
 
-            Row {
-                id: newRow
-
-                anchors.centerIn: parent
-                spacing: 8
-
-                // Its own shortcut, from anywhere on the tab.
-                ButtonGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    tint: newBtn.ink
-                    button: "x"
-                    keyText: "X"
-                    filled: false
-                    size: 24
-                }
-
-                Symbol {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.plugin ? "filter_list" : "add"
-                    size: 26
-                    weight: 600
-                    color: newBtn.ink
-                }
-
-                // On a source's tab: what the filters are set to, once any is.
-                TText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, 420)
-                    elide: Text.ElideRight
-                    text: !root.plugin ? qsTr("New") : root.filterSummary || qsTr("Filter")
-                    font.pixelSize: 19
-                    font.weight: 600
-                    color: newBtn.ink
-                }
-
-                Symbol {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "expand_more"
-                    size: 24
-                    color: newBtn.ink
-                    rotation: root.menuOpen ? 180 : 0
-
-                    Behavior on rotation {
-                        Anim {
-                            type: Anim.FastSpatial
-                        }
-                    }
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    root.index = -1;
-                    root.inTop = true;
-                    root.topFocus = "new";
-                    root.menuIndex = 0;
-                    root.menuOpen = !root.menuOpen;
-                    TvState.zone = "content";
-                }
-            }
+            which: "filter"
+            visible: root.canFilter
+            tonal: true
         }
 
         Rectangle {
@@ -955,7 +989,7 @@ Item {
 
         TText {
             visible: root.plugin === ""
-            text: root.filter === "continue" ? qsTr("Nothing to pick up") : root.filter === "all" ? qsTr("Nothing to watch yet") : root.filter === "show" ? qsTr("No TV shows yet") : qsTr("No movies yet")
+            text: root.canFilter && root.filtersOn ? qsTr("Nothing matches the filter") : root.filter === "continue" ? qsTr("Nothing to pick up") : root.filter === "all" ? qsTr("Nothing to watch yet") : root.filter === "show" ? qsTr("No TV shows yet") : qsTr("No movies yet")
             font.pixelSize: 48
             font.weight: 700
         }
@@ -965,7 +999,7 @@ Item {
             width: 960
             wrapMode: Text.Wrap
             lineHeight: 1.3
-            text: root.filter === "continue" ? qsTr("Movies and shows you stop in the middle of show up here.") : root.filter === "all" ? qsTr("Press New and pick a TV show's folder or a movie. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set TV shows and Movies folders in Settings: new videos there appear by themselves.") : root.filter === "show" ? qsTr("Press New → TV show and pick the show's folder. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set a TV shows folder in Settings: new shows there appear by themselves.") : qsTr("Press New → Movie and pick a movie, or a folder of them. You check the matches before anything is added.\n\nOr set a Movies folder in Settings: new movies there appear by themselves.")
+            text: root.canFilter && root.filtersOn ? qsTr("Pick another genre in Filter.") : root.filter === "continue" ? qsTr("Movies and shows you stop in the middle of show up here.") : root.filter === "all" ? qsTr("Press New and pick a TV show's folder or a movie. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set TV shows and Movies folders in Settings: new videos there appear by themselves.") : root.filter === "show" ? qsTr("Press New → TV show and pick the show's folder. Seasons and episodes are worked out from the folders and file names, and you check everything before it's added.\n\nOr set a TV shows folder in Settings: new shows there appear by themselves.") : qsTr("Press New → Movie and pick a movie, or a folder of them. You check the matches before anything is added.\n\nOr set a Movies folder in Settings: new movies there appear by themselves.")
             font.pixelSize: 22
             color: Qt.alpha(Colours.palette.m3onSurface, 0.75)
         }
@@ -990,10 +1024,11 @@ Item {
 
     // The New (or Filter) menu opens out of its button (ButtonMenuShape), in its fill.
     property real menuT: root.menuOpen ? 1 : 0
-    property rect menuFrom: Qt.rect(1600, 100, 160, 54)
-    onMenuOpenChanged: if (menuOpen) {
-        const p = newBtn.mapToItem(root, 0, 0);
-        root.menuFrom = Qt.rect(p.x, p.y, newBtn.width, newBtn.height);
+    readonly property Item menuBtn: root.menuFor === "filter" ? filterBtn : newBtn
+    // (Kept while it's open: a filter's new name makes the button longer.)
+    readonly property rect menuFrom: {
+        const p = root.menuBtn.mapToItem(root, 0, 0), _ = [actions.x, actions.y, root.menuBtn.x];
+        return Qt.rect(p.x, p.y, root.menuBtn.width, root.menuBtn.height);
     }
 
     Behavior on menuT {
@@ -1011,7 +1046,7 @@ Item {
         z: 20
         visible: root.menuT > 0.001
         btn: root.menuFrom
-        fill: newBtn.color
+        fill: root.menuBtn.color
         t: root.menuT
         endW: 460
         // Its right edge under the button's.
@@ -1027,7 +1062,7 @@ Item {
         y: root.menuFrom.y
         width: root.menuFrom.width
         height: root.menuFrom.height
-        sourceItem: newBtn
+        sourceItem: root.menuBtn
         live: true
     }
 
@@ -1043,7 +1078,7 @@ Item {
         Item {
             id: menuBox
 
-            readonly property color ink: newBtn.ink
+            readonly property color ink: root.menuBtn.ink
 
             x: menuShape.endX - parent.x
             y: root.menuFrom.y + root.menuFrom.height + menuShape.curve - parent.y
@@ -1098,7 +1133,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: opt.modelData.icon
                                 size: 28
-                                color: opt.on ? newBtn.color : menuBox.ink
+                                color: opt.on ? root.menuBtn.color : menuBox.ink
                             }
                         }
 

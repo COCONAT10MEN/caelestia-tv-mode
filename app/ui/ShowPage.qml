@@ -178,7 +178,7 @@ TvPage {
     backLabel: qsTr("Back to Watch")
     hints: [
         { button: "accept", label: zone === 2 ? qsTr("Play") : qsTr("Select") }
-    ].concat(root.remote && root.seasons.length && zone === 2 ? [{ button: "details", label: qsTr("Download episode") }, { button: "options", label: qsTr("Download season") }] : root.remote && zone === 1 ? [{ button: "details", label: qsTr("Download season") }] : []).concat([{ button: "back", label: qsTr("Back") }])
+    ].concat(root.remote && root.seasons.length && zone === 2 ? [{ button: "details", label: qsTr("Download episode") }] : root.remote && zone === 1 ? [{ button: "details", label: qsTr("Download season") }] : []).concat([{ button: "back", label: qsTr("Back") }])
 
     Component.onCompleted: {
         // From a source: in your library, brought up to date; otherwise fetched in full.
@@ -222,6 +222,45 @@ TvPage {
         if (!root.show || !e)
             return;
         root.play(Media.playlistFor(root.show, Object.assign({ season: root.seasons[root.season].number }, e), fromStart));
+    }
+
+    // Everything you can do with the episode you're on: a menu out of its Options button.
+    function episodeMenu(): void {
+        const s = root.seasons[root.season], e = root.eps[root.episode];
+        if (!e || e.on || root.show?.source === "device")
+            return;
+        const seen = id => History.get(id)?.watched === true, h = History.get(e.id);
+        const flat = Media.episodes(root.show), before = flat.slice(0, flat.findIndex(x => x.id === e.id)).filter(x => !seen(x.id));
+        const all = root.eps.every(x => seen(x.id)), of = x => Object.assign({ season: s.number }, x);
+        const items = [];
+        if (h && !h.watched && (h.position ?? 0) > 0)
+            items.push({ id: "restart", icon: "restart_alt", label: qsTr("Play from the start") });
+        items.push(seen(e.id) ? { id: "unseen", icon: "visibility_off", label: qsTr("Mark as not watched") } : { id: "seen", icon: "check", label: qsTr("Mark as watched") });
+        if (before.length)
+            items.push({ id: "upto", icon: "done_all", label: qsTr("Watched up to here"), sub: before.length === 1 ? qsTr("With the 1 episode before it") : qsTr("With the %1 episodes before it").arg(before.length) });
+        items.push(all ? { id: "seasonUnseen", icon: "visibility_off", label: qsTr("Season not watched") } : { id: "seasonSeen", icon: "playlist_add_check", label: qsTr("Season watched") });
+        if (e.remote && !e.path)
+            items.push({ id: "get", icon: "download", label: qsTr("Download episode") });
+        if (root.eps.some(x => x.remote && !x.path))
+            items.push({ id: "getAll", icon: "download", label: qsTr("Download season") });
+        root.openMenu("episode", {
+            title: qsTr("EPISODE %1").arg(e.number),
+            items: items,
+            choose: pick => {
+                if (pick === "restart")
+                    root.playEpisode(e, true);
+                else if (pick === "seen" || pick === "unseen")
+                    History.mark([e.id], pick === "seen");
+                else if (pick === "upto")
+                    History.mark(before.map(x => x.id).concat([e.id]), true);
+                else if (pick === "seasonSeen" || pick === "seasonUnseen")
+                    History.mark(root.eps.map(x => x.id), pick === "seasonSeen");
+                else if (pick === "get")
+                    root.download([of(e)]);
+                else if (pick === "getAll")
+                    root.download(root.eps.map(of));
+            }
+        });
     }
 
     function run(id: string): void {
@@ -338,9 +377,9 @@ TvPage {
                 root.download(root.eps.map(e => Object.assign({ season: root.seasons[root.season].number }, e)));
             return root.remote;
         case "options":
-            if (root.remote && root.zone === 2)
-                root.download(root.eps.map(e => Object.assign({ season: root.seasons[root.season].number }, e)));
-            return root.remote;
+            if (root.zone === 2)
+                root.episodeMenu();
+            return true;
         case "prevTab":
             if (root.season > 0) {
                 root.season--;
@@ -1043,7 +1082,7 @@ TvPage {
 
                     Column {
                         y: epList.headroom + root.thumbH + 14
-                        width: root.thumbW
+                        width: root.thumbW - (more.opacity > 0 ? more.width + 14 : 0)
                         opacity: block.wordDim
                         spacing: 4
 
@@ -1077,6 +1116,31 @@ TvPage {
                         onClicked: {
                             root.season = block.si;
                             root.playEpisode(ep.modelData, false);
+                        }
+                    }
+
+                    // What else you can do with it (only by the one you're on).
+                    PillButton {
+                        id: more
+
+                        // (The menu keeps the one it came out of.)
+                        readonly property bool here: ep.on && !ep.modelData.on && root.show?.source !== "device"
+
+                        anchors.right: parent.right
+                        y: epList.headroom + root.thumbH + 18
+                        text: qsTr("Options")
+                        button: "options"
+                        fontSize: 16
+                        opacity: more.here ? 1 : 0
+                        visible: opacity > 0
+                        onHereChanged: if (more.here) Morph.mark("episode", more)
+                        Component.onCompleted: if (more.here) Morph.mark("episode", more)
+                        onClicked: root.episodeMenu()
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 160
+                            }
                         }
                     }
                 }

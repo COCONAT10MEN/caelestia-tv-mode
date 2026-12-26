@@ -87,6 +87,15 @@ Singleton {
         file.setText(JSON.stringify(root.items, null, 1));
     }
 
+    // Watched, or not any more. In order: what's up next is after the last one watched, or
+    // the first one that isn't any more.
+    function mark(ids: var, watched: bool): void {
+        const now = Math.floor(Date.now() / 1000), all = Object.assign({}, root.items);
+        ids.forEach((id, i) => all[id] = Object.assign({}, all[id] ?? {}, { lastPlayed: watched ? now - (ids.length - 1 - i) : now - i, position: 0, watched: watched }));
+        root.items = all;
+        save.restart();
+    }
+
     function played(id: string): void {
         update(id, { lastPlayed: Math.floor(Date.now() / 1000) });
     }

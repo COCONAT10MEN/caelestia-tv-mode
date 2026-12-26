@@ -78,6 +78,8 @@ TvPage {
     readonly property bool softBackdrop: !!c && !c.hero && !!c.cover
     backLabel: qsTr("Back")
 
+    readonly property bool watched: History.items[root.movie?.id ?? ""]?.watched === true
+    readonly property var watchedAction: root.watched ? { id: "watched", label: qsTr("Not watched"), icon: "visibility_off" } : { id: "watched", label: qsTr("Watched"), icon: "check" }
     readonly property var actions: {
         const a = [{ id: "play", label: card?.cta ?? qsTr("Play"), primary: true, button: "accept" }];
         // On your wishlist: just its store page (its trailers and news are below).
@@ -97,8 +99,10 @@ TvPage {
                 a.push({ id: "addLib", label: qsTr("Add to library"), icon: "library_add" });
             if (!root.movie.path)
                 a.push(SourcePlugins.downloads[root.movie.id] ? { id: "stop", label: qsTr("Stop download"), icon: "stop_circle" } : { id: "download", label: qsTr("Download"), icon: "download" });
-            if (root.inLibrary)
+            if (root.inLibrary) {
+                a.push(root.watchedAction);
                 a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
+            }
             return a;
         }
         if (root.isMedia) {
@@ -108,6 +112,7 @@ TvPage {
             if (root.movie?.source === "device")
                 return a;
             a.push({ id: "favorite", label: root.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites"), icon: root.favorite ? "favorite" : "favorite_border" });
+            a.push(root.watchedAction);
             a.push({ id: "edit", label: qsTr("Edit"), icon: "edit" });
             return a;
         }
@@ -186,6 +191,8 @@ TvPage {
             });
         else if (id === "edit")
             root.edit(root.card);
+        else if (id === "watched")
+            History.mark([root.movie.id], !root.watched);
         else if (id === "restart")
             root.playFromStart(root.card);
         else if (id === "trailer" || id === "intro")
