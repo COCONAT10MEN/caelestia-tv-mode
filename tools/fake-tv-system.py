@@ -25,7 +25,7 @@ VERSION, NEXT = "4.0.0", "4.0.1"
 DEFAULTS = {
     "setupDone": "setup" in SCENE, "hostname": "caelestia-tv", "wifi": True, "ssid": "", "saved": ["Upstairs"],
     "bt": True, "paired": ["E4:17:D8:00:00:01"], "btConnected": [], "mode": [1366, 768, 60.0], "sink": 47,
-    "zone": "UTC", "ntp": True, "locale": "en_US", "keyboard": "us", "applied": False, "acked": False,
+    "zone": "UTC", "ntp": True, "locale": "en_US", "keyboard": "us", "applied": False, "acked": False, "admin": "",
 }
 NETWORKS = [("Home Wi-Fi", 88, True), ("Upstairs", 63, True), ("Cafe Guest", 41, False), ("Neighbour 5G", 18, True), ("Home Wi-Fi", 35, True)]
 DEVICES = [
@@ -84,7 +84,7 @@ def main(a):
 
     if a[:1] == ["info"]:
         finish(os="Caelestia TV", version=VERSION, snapshot="2026-12-20", live="live" in SCENE, installed="live" not in SCENE,
-               hostname=s["hostname"], setupDone=s["setupDone"], cpu="Intel Core i3-3110M", gpu="Intel HD Graphics 4000", ram="4 GB")
+               hostname=s["hostname"], setupDone=s["setupDone"], adminPassword=bool(s["admin"]), cpu="Intel Core i3-3110M", gpu="Intel HD Graphics 4000", ram="4 GB")
     if two in ("setup done", "setup reset"):
         save(s, setupDone=a[1] == "done")
         finish()
@@ -196,9 +196,17 @@ def main(a):
               "The disk stopped answering." if "failinstall" in SCENE else None)
         finish(needsRestart=True)
 
-    if two == "admin-password set":
-        finish(None if sys.stdin.readline().strip() else "Type a password first.")
-    if two == "admin-password clear" or a == ["terminal"]:
+    if two in ("admin-password set", "admin-password clear"):
+        given = sys.stdin.read().removesuffix("\n").split("\n")
+        setting = a[1] == "set"
+        current = given[0] if len(given) == (2 if setting else 1) else ""
+        if s["admin"] and current != s["admin"]:
+            finish("That isn't the current admin password" if current else "Enter the current admin password")
+        if setting and len(given[-1]) < 4:
+            finish("Use at least 4 characters")
+        save(s, admin=given[-1] if setting else "")
+        finish()
+    if a == ["terminal"]:
         finish()
     if a == ["logs"]:
         finish(lines=[f"Dec 26 16:{i // 60:02}:{i % 60:02} caelestia-tv systemd[1]: Line {i} of the journal" for i in range(200)])

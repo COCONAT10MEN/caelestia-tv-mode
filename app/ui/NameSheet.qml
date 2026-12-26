@@ -31,6 +31,7 @@ Item {
         root.title = title;
         root.text = name;
         keyboard.text = name;
+        keyboard.revealed = false;
         keyboard.row = 1;
         keyboard.col = 0;
         root.open = true;

@@ -56,15 +56,14 @@ Singleton {
 
     readonly property string tvName: TvConfig.data.tvName || (info.hostname ?? "") || "Caelestia TV"
 
-    /// Name this TV: shown as typed, "Living room" is living-room on the network.
+    /// Name this TV: shown as typed, the helper makes living-room of "Living room" for the network.
     function nameTv(name: string, done: var): void {
-        const host = name.normalize("NFD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "caelestia-tv";
-        root.run(["hostname", "set", host], r => {
+        root.run(["hostname", "set", name], r => {
             if (r.ok) {
                 TvConfig.data.tvName = name;
                 TvConfig.save();
                 Link.set("name", name.slice(0, 40));
-                root.info = Object.assign({}, root.info, { hostname: host });
+                root.info = Object.assign({}, root.info, { hostname: name });
             }
             done?.(r);
         });
