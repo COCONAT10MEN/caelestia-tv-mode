@@ -29,7 +29,8 @@ SysPage {
     rows: root.outputs.map(o => ({ id: String(o.id), lead: root.icons[o.kind] ?? "speaker", leadFill: !!o.default, label: o.name, sub: root.kinds[o.kind] ?? "", icon: o.default ? "check" : "" }))
 
     onPicked: r => root.call(["sound", "set", r.id], () => {
-        root.outputs = root.outputs.map(o => Object.assign({}, o, { default: String(o.id) === r.id }));
+        // (Read again: turning on a card's HDMI side changes what the card has.)
+        root.read();
         // TV mode's own sound goes to the system's output then, not one of its own choosing.
         if (TvConfig.data.audioOutput !== "default") {
             TvConfig.data.audioOutput = "default";
