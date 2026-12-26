@@ -181,4 +181,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # (On Caelestia TV OS there is no Caelestia shell to change.)
+    sys.exit(0 if os.environ.get("TV_OS") == "1" else main())

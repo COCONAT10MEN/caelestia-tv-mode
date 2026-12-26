@@ -27,6 +27,8 @@
 #   blocked   a release already announced as needing a newer Caelestia
 set -uo pipefail
 
+# On Caelestia TV OS, TV mode is updated with the system.
+[ "${TV_OS:-}" = 1 ] && exit 0
 CMD=${1:-}
 DIR=${2:-}
 SHELL_DIR=${3:-}
