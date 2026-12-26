@@ -9,6 +9,11 @@
 #   tv-mode toggle [SCREEN]   open, or close it when it is already open
 #   tv-mode close             leave TV mode (back to the desktop)
 #   tv-mode running           exit status 0 while TV mode is open
+#   tv-mode run    [SCREEN]   open, but stay in the foreground until TV mode ends (its
+#                             log on stderr too): for a session that waits on it
+#
+# With TV_OS=1 TV mode is the whole system (Caelestia TV OS): there is no desktop to give
+# anything back to, and close only stops it (the session starts it again).
 #
 # Environment: CAELESTIA_SHELL_DIR overrides where the Caelestia shell lives.
 
@@ -21,8 +26,14 @@ ROOT=$RUNTIME/root
 ENTRY=$ROOT/shell.qml
 
 qs_bin() { command -v quickshell || command -v qs; }
+os() { [ "${TV_OS:-}" = 1 ]; }
 
 running() {
+    # (A frozen TV mode never answers: that's not running.)
+    if os; then
+        timeout 5 "$(qs_bin)" ipc -p "$ENTRY" call tv ping >/dev/null 2>&1
+        return
+    fi
     "$(qs_bin)" ipc -p "$ENTRY" call tv ping >/dev/null 2>&1
 }
 
@@ -54,12 +65,9 @@ build_root() {
     mv "$ROOT.new" "$ROOT"
 }
 
-open() {
-    local screen=${1:-}
-    if running; then
-        "$(qs_bin)" ipc -p "$ENTRY" call tv show "$screen" >/dev/null 2>&1
-        return 0
-    fi
+# Fills CMD: what starts TV mode on a screen.
+prepare() {
+    local screen=$1
     mkdir -p "$RUNTIME" "${XDG_CACHE_HOME:-$HOME/.cache}/caelestia-tv-mode"
     build_root
     # Videos play inside TV mode through the TvMpv module; it's built in the background
@@ -76,9 +84,38 @@ open() {
     [ -n "${WAYLAND_DISPLAY:-}" ] && export QT_QPA_PLATFORM=wayland
     # libmpv draws through OpenGL.
     # (env first: with no factor, the settings below must still be settings, not the command.)
-    env ${factor:+QT_SCALE_FACTOR="$factor"} TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR" \
-        QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QSG_RHI_BACKEND=opengl \
-        setsid -f "$(qs_bin)" -n -p "$ENTRY" >"$RUNTIME/tv.log" 2>&1 </dev/null
+    CMD=(env ${factor:+QT_SCALE_FACTOR="$factor"} TV_SCREEN="$screen" TV_PLUGIN_DIR="$HERE" CAELESTIA_SHELL_DIR="$SHELL_DIR"
+        QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QSG_RHI_BACKEND=opengl)
+    # The whole system: a crash ends it, so the session can start it again (no crash
+    # window), and files an update replaces under it don't make it load again.
+    os && CMD+=(QS_DISABLE_CRASH_HANDLER=1 QS_NO_RELOAD_POPUP=1)
+    CMD+=("$(qs_bin)" -n -p "$ENTRY")
+}
+
+show() {
+    "$(qs_bin)" ipc -p "$ENTRY" call tv show "$1" >/dev/null 2>&1
+}
+
+open() {
+    local screen=${1:-}
+    if running; then
+        show "$screen"
+        return 0
+    fi
+    prepare "$screen"
+    setsid -f "${CMD[@]}" >"$RUNTIME/tv.log" 2>&1 </dev/null
+}
+
+run() {
+    local screen=${1:-}
+    # Already up: shown, and waited for.
+    if running; then
+        show "$screen"
+        while running; do sleep 5; done
+        return 0
+    fi
+    prepare "$screen"
+    exec "${CMD[@]}" > >(exec tee "$RUNTIME/tv.log" >&2) 2>&1 </dev/null
 }
 
 hidden() {
@@ -86,6 +123,10 @@ hidden() {
 }
 
 close() {
+    if os; then
+        "$(qs_bin)" kill -p "$ENTRY" >/dev/null 2>&1
+        return 0
+    fi
     if running; then
         # Downloads going: TV mode asks on screen, or keeps finishing them hidden.
         case "$("$(qs_bin)" ipc -p "$ENTRY" call tv exit 2>/dev/null)" in
@@ -109,11 +150,12 @@ close() {
 
 case "${1:-}" in
     open) open "${2:-}" ;;
-    toggle) if running && ! hidden; then close; else open "${2:-}"; fi ;;
+    run) run "${2:-}" ;;
+    toggle) if ! os && running && ! hidden; then close; else open "${2:-}"; fi ;;
     close) close ;;
     running) running ;;
     *)
-        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac
