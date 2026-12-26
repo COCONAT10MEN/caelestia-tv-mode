@@ -195,7 +195,7 @@ TvPage {
             TText {
                 x: 68
                 y: 104
-                text: qsTr("Only on this computer, only for %1").arg(Profiles.active.name || qsTr("you"))
+                text: (Stats.phones.length ? qsTr("This computer and your phones, only for %1") : qsTr("Only on this computer, only for %1")).arg(Profiles.active.name || qsTr("you"))
                 font.pixelSize: 18
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
             }
