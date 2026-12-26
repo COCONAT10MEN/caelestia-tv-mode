@@ -199,8 +199,9 @@ TvPage {
         root.streamQualities = [];
         // (Lists go through commands: a JS array handed to setProperty crashes libmpv's thread.)
         root.mpv.command(["change-list", "http-header-fields", "clr", ""]);
+        root.phoneTried = "";
         if (!root.item.source && root.item.plugin) {
-            root.streamFrom(root.item, root.item.plugin);
+            root.streamOrPhone(root.item, root.item.plugin);
         } else {
             root.mpv.command(["loadfile", String(root.item.source)]);
         }
@@ -235,6 +236,15 @@ TvPage {
 
     // The source says where to play it from, now (also when a download's file is gone).
     property string fellBack: ""
+    // A phone at home that has the file comes before streaming; the plugin takes over if the phone can't send it.
+    property string phoneTried: ""
+    function streamOrPhone(it: var, plugin: string): void {
+        const phone = Link.fromPhone(it.id);
+        if (!phone)
+            return root.streamFrom(it, plugin);
+        root.phoneTried = it.id;
+        root.mpv.command(["loadfile", phone]);
+    }
     function streamFrom(it: var, plugin: string): void {
         SourcePlugins.stream(plugin, it.remoteKind, it.remote, (s, err) => {
             if (!root || root.leaving || root.item !== it)
@@ -1232,11 +1242,16 @@ TvPage {
 
         function onEndFile(reason: string): void {
             if (reason === "error") {
-                // A download whose file was moved or deleted: stream it from its source.
                 const it = root.item;
+                if (it && root.phoneTried === it.id) {
+                    root.phoneTried = "";
+                    root.streamFrom(it, it.plugin || it.backup);
+                    return;
+                }
+                // A download whose file was moved or deleted: stream it from its source.
                 if (it?.backup && it.remote && root.fellBack !== it.id) {
                     root.fellBack = it.id;
-                    root.streamFrom(it, it.backup);
+                    root.streamOrPhone(it, it.backup);
                     return;
                 }
                 root.error = qsTr("This can't be played right now.");

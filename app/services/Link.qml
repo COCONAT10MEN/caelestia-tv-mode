@@ -547,6 +547,16 @@ Singleton {
     // What only they have, as library entries (Media.library adds them).
     readonly property var entries: JSON.parse(root.sharedText).map(it => root.toEntry(it)).filter(e => e)
 
+    // Where a video this PC would otherwise stream plays from: a phone at home that has the file ("" when none does).
+    function fromPhone(id: string): string {
+        for (const e of root.entries) {
+            const v = e.kind === "movie" ? e : e.seasons.reduce((l, s) => l.concat(s.episodes), []).find(x => x.id === id);
+            if (v?.id === id && v.url && !root.where(v.on).away)
+                return v.url;
+        }
+        return "";
+    }
+
     function toEntry(it: var): var {
         const all = it.kind === "movie" ? [it.video] : (it.seasons ?? []).reduce((l, s) => l.concat(s.episodes ?? []), []);
         const mine = v => /^http:\/\/127\.0\.0\.1:\d+\//.test(v?.url ?? "");
