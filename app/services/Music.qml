@@ -448,6 +448,9 @@ Singleton {
         path: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode/music-likes.json"
         printErrors: false
         atomicWrites: true
+        // A phone changes it too (Home Link).
+        watchChanges: true
+        onFileChanged: reload()
         onLoaded: {
             try {
                 root.likes = JSON.parse(text()) ?? {};
@@ -520,6 +523,9 @@ Singleton {
         path: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/caelestia-tv-mode/music-playlists.json"
         printErrors: false
         atomicWrites: true
+        // A phone changes it too (Home Link).
+        watchChanges: true
+        onFileChanged: reload()
         onLoaded: {
             try {
                 root.playlists = JSON.parse(text()) ?? [];
