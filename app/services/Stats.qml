@@ -24,6 +24,12 @@ Singleton {
 
     readonly property int thisYear: new Date().getFullYear()
 
+    // What phones counted for this profile (Home Link keeps it, each phone's whole totals
+    // in a file of its own): added when the numbers are read, never written into ours.
+    // Not from before these were started over here (clear()).
+    property var phoneBooks: ({})
+    readonly property var phones: Object.values(root.phoneBooks).filter(b => b?.years && (b.cleared ?? 0) >= (root.data.cleared ?? 0)).map(b => b.years)
+
     function year(y: var): var {
         const k = String(y ?? new Date().getFullYear());
         let o = root.data.years[k];
@@ -224,7 +230,8 @@ Singleton {
     // Everything for one year ("" = all years together), sorted for the stats page.
     function summary(which: string): var {
         const _ = root.revision;
-        const ys = which ? [root.data.years[which]].filter(y => y) : Object.values(root.data.years);
+        const pick = years => which ? [years[which]].filter(y => y) : Object.values(years);
+        const ys = pick(root.data.years);
         const watch = {}, songs = {}, artists = {}, games = {}, days = {};
         let open = 0;
         const add = (into, k, e) => {
@@ -248,6 +255,24 @@ Singleton {
             for (const k in y.days)
                 days[k] = (days[k] ?? 0) + y.days[k];
             open += y.open ?? 0;
+        }
+        // A phone knows a title by its name only: it goes with the same one here, else with the library's.
+        const same = (a, b) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+        for (const y of [].concat(...root.phones.map(pick))) {
+            for (const k in y.watch) {
+                const e = y.watch[k];
+                const id = Object.keys(watch).find(i => watch[i].k === e.k && same(watch[i].t, e.t)) ?? Media.items.find(m => (m.kind === "show") === (e.k === "show") && same(m.title, e.t))?.id;
+                const v = id && e.k === "show" ? Media.view(id) : null;
+                add(watch, v?.id ?? id ?? k, v ? Object.assign({}, e, { t: v.title }) : e);
+            }
+            for (const k in y.songs) {
+                const e = y.songs[k];
+                add(songs, Object.keys(songs).find(i => same(songs[i].t, e.t) && same(songs[i].a, e.a)) ?? Music.tracks.find(t => same(t.title, e.t) && same(t.artist, e.a))?.path ?? k, e);
+            }
+            for (const k in y.artists)
+                artists[k] = (artists[k] ?? 0) + y.artists[k];
+            for (const k in y.days)
+                days[k] = (days[k] ?? 0) + y.days[k];
         }
         const list = (o, by) => Object.keys(o).map(k => Object.assign({ id: k }, o[k])).sort((a, b) => b[by] - a[by] || b.s - a.s);
         const w = list(watch, "s");
@@ -281,11 +306,12 @@ Singleton {
 
     readonly property var years: {
         const _ = root.revision;
-        return Object.keys(root.data.years).sort().reverse();
+        return [...new Set([].concat(...[root.data.years, ...root.phones].map(y => Object.keys(y))))].sort().reverse();
     }
 
     function refresh(): void {
         root.countShown();
+        phoneFile.reload();
         root.revision++;
     }
 
@@ -305,22 +331,18 @@ Singleton {
     // The recap: in December, this year's is ready (once you've done enough for one).
     readonly property bool recapSeason: new Date().getMonth() === 11
     function recapReady(): bool {
-        const y = root.data.years[String(root.thisYear)];
-        if (!y)
-            return false;
         let secs = 0;
-        for (const k in y.watch)
-            secs += y.watch[k].s;
-        for (const k in y.songs)
-            secs += y.songs[k].s;
-        for (const k in y.games)
-            secs += y.games[k].s;
+        for (const y of [root.data.years, ...root.phones].map(ys => ys[String(root.thisYear)]).filter(y => y))
+            for (const part of [y.watch, y.songs, y.games])
+                for (const k in part ?? {})
+                    secs += part[k].s;
         return secs >= 1800;
     }
 
     // Settings: start this profile's numbers over.
     function clear(): void {
-        root.data = { v: 1, years: {} };
+        // (When: the phones start theirs over too, the next time they're here.)
+        root.data = { v: 1, cleared: Date.now(), years: {} };
         root.video = null;
         root.game = null;
         root.revision++;
@@ -361,6 +383,21 @@ Singleton {
         printErrors: false
         // (Also used on quit: done before TV mode closes.)
         blockWrites: true
+    }
+
+    FileView {
+        id: phoneFile
+
+        path: Profiles.dir + "/link/stats-" + Profiles.active.id + ".json"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onPathChanged: root.phoneBooks = {}
+        onLoaded: {
+            try {
+                root.phoneBooks = JSON.parse(text()).books ?? {};
+            } catch (e) {}
+        }
     }
 
     FileView {
