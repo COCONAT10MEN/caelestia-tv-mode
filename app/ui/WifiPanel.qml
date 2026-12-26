@@ -60,12 +60,16 @@ Item {
             return;
         root.scanning = true;
         Os.run(["wifi", "state"], s => {
+            if (!root) // The page has closed meanwhile.
+                return;
             root.enabled_ = s.ok ? (s.enabled ?? true) : true;
             if (!root.enabled_) {
                 root.scanning = false;
                 return;
             }
             Os.run(["wifi", "list"], r => {
+                if (!root) // The page has closed meanwhile.
+                    return;
                 root.scanning = false;
                 root.scanned = true;
                 if (!r.ok) {
@@ -94,6 +98,8 @@ Item {
         root.error = "";
         root.connecting = ssid;
         Os.run(["wifi", "connect", ssid], r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             root.connecting = "";
             if (r.ok) {
                 root.networks = root.networks.map(n => Object.assign({}, n, { connected: n.ssid === ssid, saved: n.saved || n.ssid === ssid }));
@@ -120,6 +126,8 @@ Item {
             root.enabled_ = on;
             root.error = "";
             Os.run(["wifi", "enable", on ? "on" : "off"], x => {
+                if (!root) // The page has closed meanwhile.
+                    return;
                 if (!x.ok) {
                     root.enabled_ = !on;
                     root.error = x.error ?? "";
@@ -206,7 +214,7 @@ Item {
             if (id === "join")
                 root.join(sheet.ssid, "");
             else if (id === "forget")
-                Os.run(["wifi", "forget", sheet.ssid], () => root.scan());
+                Os.run(["wifi", "forget", sheet.ssid], () => root?.scan());
         }
     }
 }

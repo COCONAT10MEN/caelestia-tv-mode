@@ -33,6 +33,8 @@ TvPage {
         root.looking = true;
         root.error = "";
         Os.run(["install", "disks"], r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             root.looking = false;
             root.error = r.ok ? "" : r.error || qsTr("Couldn't look for disks.");
             // (A USB drive last: the device's own disk is the likely one.)

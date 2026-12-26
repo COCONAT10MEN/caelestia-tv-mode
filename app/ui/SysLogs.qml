@@ -12,6 +12,8 @@ LinkPanel {
     hints: [{ button: "up", label: qsTr("Older") }, { button: "down", label: qsTr("Newer") }, { button: "back", label: qsTr("Close") }]
 
     Component.onCompleted: Os.run(["logs"], r => {
+        if (!root) // The page has closed meanwhile.
+            return;
         const l = r.lines ?? r.logs ?? r.text ?? r.error ?? "";
         root.lines = Array.isArray(l) ? l : String(l).split("\n");
         Qt.callLater(view.positionViewAtEnd);

@@ -18,6 +18,8 @@ SysPage {
 
     Component.onCompleted: {
         Os.run(["bt", "state"], r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             root.available = r.ok && (r.available ?? true);
             root.on = !!r.enabled;
             if (!root.available)
@@ -41,6 +43,8 @@ SysPage {
         root.scanning = true;
         root.say(qsTr("Looking for devices. Put the controller or headphones in pairing mode"), false);
         root.job = Os.run(["bt", "scan", "20"], r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             root.job = null;
             root.scanning = false;
             if (r.ok) {
@@ -77,6 +81,8 @@ SysPage {
             root.say(r.error || qsTr("Couldn't connect to %1").arg(d.name), true);
         };
         const connect = () => Os.run(["bt", "connect", d.mac], r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             if (!r.ok) {
                 fail(r);
                 return;
@@ -88,7 +94,10 @@ SysPage {
         if (d.paired)
             connect();
         else
-            Os.run(["bt", "pair", d.mac], r => r.ok ? connect() : fail(r));
+            Os.run(["bt", "pair", d.mac], r => {
+                if (root)
+                    r.ok ? connect() : fail(r);
+            });
     }
 
     onPicked: r => {
@@ -103,6 +112,8 @@ SysPage {
                 root.say("", false);
             }
             Os.run(["bt", "enable", on ? "on" : "off"], x => {
+                if (!root) // The page has closed meanwhile.
+                    return;
                 if (!x.ok) {
                     root.on = !on;
                     root.say(x.error, true);

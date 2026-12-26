@@ -53,6 +53,8 @@ LinkPanel {
     /// Runs a command and says what went wrong; `then` only when it worked.
     function call(args: var, then: var, input: var): void {
         Os.run(args, r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             if (r.ok)
                 then?.(r);
             else

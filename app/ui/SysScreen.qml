@@ -72,6 +72,8 @@ SysPage {
         root.before = null;
         if (b?.mode)
             Os.run(["display", "set", b.output, root.modeText(b.mode)], r => {
+                if (!root) // The page has closed meanwhile.
+                    return;
                 if (!r.ok)
                     root.say(r.error, true);
                 root.read();

@@ -86,7 +86,10 @@ TvPage {
         return true;
     }
 
-    Component.onCompleted: Os.run(["ethernet", "state"], r => root.wired = !!r.connected)
+    Component.onCompleted: Os.run(["ethernet", "state"], r => {
+        if (root)
+            root.wired = !!r.connected;
+    })
 
     // ---------------------------------------------------------------- the clock
 
@@ -96,6 +99,8 @@ TvPage {
 
     function readZones(): void {
         Os.run(["time", "zones"], r => {
+            if (!root) // The page has closed meanwhile.
+                return;
             root.zones = r.zones ?? [];
             root.zone = r.current ?? "";
         });
@@ -294,12 +299,16 @@ TvPage {
                 root.waiting = true;
                 // (The cable may have been plugged in meanwhile.)
                 Os.run(["ethernet", "state"], e => {
+                    if (!root) // The page has closed meanwhile.
+                        return;
                     root.wired = !!e.connected;
                     if (r.id === root.language) {
                         root.settled({ ok: true });
                         return;
                     }
                     Os.run(["locale", "set", r.id], x => {
+                        if (!root) // The page has closed meanwhile.
+                            return;
                         if (x.ok)
                             root.language = r.id;
                         root.settled(x);
@@ -375,6 +384,8 @@ TvPage {
                 onPicked: z => {
                     root.waiting = true;
                     Os.run(["time", "set-zone", z], r => {
+                        if (!root) // The page has closed meanwhile.
+                            return;
                         root.waiting = false;
                         root.error = r.ok ? "" : r.error || qsTr("That didn't work.");
                         if (r.ok) {
