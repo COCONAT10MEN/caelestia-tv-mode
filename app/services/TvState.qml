@@ -87,11 +87,6 @@ Singleton {
         source: Qt.resolvedUrl("../assets/fonts/MaterialSymbolsRoundedFilled.ttf")
     }
 
-    // Rubik, for when it isn't installed (Arch has no package of it).
-    FontLoader {
-        source: Os.enabled ? Qt.resolvedUrl("../assets/fonts/Rubik.ttf") : ""
-    }
-
     signal exitRequested
     // Leaving with downloads going: ask first (ui/LeavePage.qml). On Caelestia TV OS there
     // is nowhere to leave to: always asked, and it's sleep, restart or power off.
