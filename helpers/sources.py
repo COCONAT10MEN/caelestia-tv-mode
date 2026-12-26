@@ -22,7 +22,8 @@ plugin can have both without a movie and a show, or a movie and an episode, mixi
     sources.py remove <id>                   {"ok", "error"}
 
 Plugins live in ~/.local/share/caelestia-tv-mode/sources/<id>/ (source.json + whatever
-they run). Every call has a time limit, and every failure comes back as an error with a
+they run). On Caelestia TV OS (TV_OS=1) the ones that come with the system are in
+/usr/share/caelestia-tv/plugins/<id>/ ("builtin": updated with it, never removed). Every call has a time limit, and every failure comes back as an error with a
 code TV mode can explain (offline, timeout, auth ...). The catalog and item pages are
 cached: when a source can't be reached, the last copy comes back marked stale.
 """
@@ -45,6 +46,9 @@ import urllib.request
 PROTOCOL = 1
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "caelestia-tv-mode")
 SOURCES = os.path.join(DATA, "sources")
+# Caelestia TV OS: the plugins that come with the system, read-only.
+OS = os.environ.get("TV_OS") == "1"
+BUILTIN = os.environ.get("TV_BUILTIN_PLUGINS") or "/usr/share/caelestia-tv/plugins"
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "caelestia-tv-mode", "sources")
 UA = "caelestia-tv-mode/2.7"
 TIMEOUT = {"movies": 40, "shows": 40, "movie": 40, "show": 40, "search": 40, "rows": 40, "stream": 60}
@@ -111,7 +115,7 @@ def manifest(folder):
             "version": str(m.get("version") or "")[:20], "description": str(m.get("description") or "")[:200],
             "kinds": [k for k in ("show", "movie") if k in kinds], "search": m.get("search") is True, "rows": m.get("rows") is True,
             "settings": choices(m.get("settings")), "filters": choices(m.get("filters")), "command": cmd, "dir": folder,
-            "origin": origin(folder)}, None
+            "origin": origin(folder), "builtin": False}, None
 
 
 def origin(folder):
@@ -126,13 +130,18 @@ def origin(folder):
 
 def plugins():
     found, problems = {}, []
-    if os.path.isdir(SOURCES):
-        for d in sorted(os.listdir(SOURCES)):
-            folder = os.path.join(SOURCES, d)
+    # The system's own first: one you added with the same id doesn't take its place.
+    for base in ([BUILTIN] if OS else []) + [SOURCES]:
+        if not os.path.isdir(base):
+            continue
+        for d in sorted(os.listdir(base)):
+            folder = os.path.join(base, d)
             if d.startswith(".") or not os.path.isdir(folder):
                 continue
             p, why = manifest(folder)
             if p:
+                if base == BUILTIN:
+                    p.update(builtin=True, origin="")
                 found.setdefault(p["id"], p)
             else:
                 problems.append({"dir": folder, "message": why})
@@ -687,6 +696,44 @@ def cmd_install(src):
     out(install(src))
 
 
+def archive(link):
+    """Where the newest copy behind a git link can be downloaded as a .tar.gz ("" when
+    the site isn't one we know)."""
+    m = re.fullmatch(r"(?:https?://|ssh://git@|git@)(github\.com|gitlab\.com|codeberg\.org)[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?/?", link)
+    if not m:
+        return ""
+    host, owner, repo = m.groups()
+    return {"github.com": f"https://codeload.github.com/{owner}/{repo}/tar.gz/HEAD",
+            "gitlab.com": f"https://gitlab.com/{owner}/{repo}/-/archive/HEAD/{repo}.tar.gz",
+            "codeberg.org": f"https://codeberg.org/api/v1/repos/{owner}/{repo}/archive/HEAD.tar.gz"}[host]
+
+
+def download(link, tmp):
+    """Without git (Caelestia TV OS): the link's newest copy, unpacked. (folder, problem)"""
+    import tarfile
+    url = os.environ.get("TV_PLUGIN_ARCHIVE") or archive(link)
+    if not url:
+        return "", error("failed", "The plugin", "Only plugins on GitHub, GitLab or Codeberg can be added from a link here.")
+    path = os.path.join(tmp, "src.tar.gz")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r, open(path, "wb") as f:
+            got = 0
+            while block := r.read(1 << 20):
+                got += len(block)
+                if got > 100 << 20:
+                    return "", error("failed", "The plugin", "It's too big to be a plugin.")
+                f.write(block)
+        dest = os.path.join(tmp, "src")
+        with tarfile.open(path) as t:
+            t.extractall(dest, filter="data")
+        tops = os.listdir(dest)
+        return (os.path.join(dest, tops[0]) if len(tops) == 1 else dest), None
+    except urllib.error.HTTPError as e:
+        return "", error("failed", "The plugin", "There's nothing at that link." if e.code == 404 else f"The site answered with an error ({e.code}).")
+    except (OSError, tarfile.TarError):
+        return "", error("offline" if not online() else "failed", "The plugin", "" if not online() else "It couldn't be downloaded.")
+
+
 def install(src):
     os.makedirs(SOURCES, exist_ok=True)
     tmp = None
@@ -694,16 +741,24 @@ def install(src):
     try:
         if link:
             tmp = tempfile.mkdtemp(prefix=".incoming-", dir=SOURCES)
-            r = subprocess.run(["git", "clone", "--depth", "1", "--", src, os.path.join(tmp, "src")],
-                               capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
-            if r.returncode != 0:
-                why = (r.stderr.strip().splitlines() or ["git clone failed"])[-1]
-                return {"ok": False, "error": error("offline" if not online() else "failed", "The plugin", why)}
-            src = os.path.join(tmp, "src")
+            if OS and not shutil.which("git"):
+                src, problem = download(link, tmp)
+                if problem:
+                    return {"ok": False, "error": problem}
+            else:
+                r = subprocess.run(["git", "clone", "--depth", "1", "--", src, os.path.join(tmp, "src")],
+                                   capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+                if r.returncode != 0:
+                    why = (r.stderr.strip().splitlines() or ["git clone failed"])[-1]
+                    return {"ok": False, "error": error("offline" if not online() else "failed", "The plugin", why)}
+                src = os.path.join(tmp, "src")
         src = os.path.abspath(os.path.expanduser(src))
         p, why = manifest(src)
         if not p:
             return {"ok": False, "error": {"code": "broken", "title": "That isn't a TV mode source plugin.", "message": why}}
+        if OS and any(x["builtin"] and x["id"] == p["id"] for x in plugins()[0]):
+            return {"ok": False, "error": {"code": "failed", "title": f"{p['name']} is already built in.",
+                                           "message": "It's updated with the system."}}
         dest = os.path.join(SOURCES, p["id"])
         if os.path.realpath(src) != os.path.realpath(dest):
             # Over an older copy: its own files (a login it saved, say) stay.
@@ -741,6 +796,9 @@ def cmd_remove(pid):
     p = find(pid)
     if not p:
         out({"ok": True})
+        return
+    if p["builtin"]:
+        out({"ok": False, "error": {"code": "failed", "title": f"{p['name']} is built in and can't be removed.", "message": ""}})
         return
     # To the trash, not gone: it may hold a login or settings of its own.
     r = subprocess.run(["gio", "trash", p["dir"]], capture_output=True, text=True) if shutil.which("gio") else None
