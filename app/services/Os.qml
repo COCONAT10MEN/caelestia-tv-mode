@@ -18,6 +18,9 @@ Singleton {
     property bool infoLoaded: false
     readonly property bool live: info.live ?? false
     readonly property bool needsSetup: enabled && infoLoaded && !(info.setupDone ?? true)
+    // Installing the system or an update: nothing may turn the device off or leave.
+    property int jobs: 0
+    readonly property bool busy: jobs > 0
 
     /// Run a command. `done(result)` gets the final object (always, also on a crash);
     /// `progress(object)` every line before it. `input` goes to stdin (passwords).
@@ -31,6 +34,24 @@ Singleton {
         });
         job.running = true;
         return job;
+    }
+
+    /// The same for something that mustn't be interrupted (install, update): `busy` meanwhile.
+    function runBusy(args: var, done: var, progress: var): var {
+        root.jobs++;
+        return root.run(args, r => {
+            root.jobs--;
+            done?.(r);
+        }, progress, null);
+    }
+
+    /// First-run setup is finished (or, with "reset", asked for again).
+    function setSetup(what: string, done: var): void {
+        root.run(["setup", what], r => {
+            if (r.ok)
+                root.info = Object.assign({}, root.info, { setupDone: what === "done" });
+            done?.(r);
+        });
     }
 
     function refresh(): void {
@@ -54,6 +75,16 @@ Singleton {
             property var input: null
             property var result: null
             property bool cancelled: false
+            property bool finished: false
+
+            function finish(): void {
+                if (job.finished)
+                    return;
+                job.finished = true;
+                if (!job.cancelled && job.onDone)
+                    job.onDone(job.result ?? { done: true, ok: false, error: qsTr("That didn't work. Try again.") });
+                job.destroy();
+            }
 
             function cancel(): void {
                 job.cancelled = true;
@@ -81,11 +112,9 @@ Singleton {
                         job.onProgress(o);
                 }
             }
-            onExited: {
-                if (!job.cancelled && job.onDone)
-                    job.onDone(job.result ?? { done: true, ok: false, error: qsTr("That didn't work. Try again.") });
-                job.destroy();
-            }
+            onExited: job.finish()
+            // (A helper that isn't there never starts, so it never exits either.)
+            onRunningChanged: if (!job.running) Qt.callLater(job.finish)
         }
     }
 }

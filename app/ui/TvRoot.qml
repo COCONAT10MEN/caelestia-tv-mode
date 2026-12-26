@@ -114,9 +114,33 @@ FocusScope {
 
     onBackdropChanged: Colours.accentFrom(backdrop, false)
 
+    // ------------------------------------------------------------------ where
+
+    // What's on screen, as a short name that stays the same: "boot", "home", "tab:games",
+    // "profiles", "settings:system", "setup:welcome", "player" ... (IPC `where`: tests).
+    function where(): string {
+        if (TvState.booting)
+            return "boot";
+        const pages = pageStack.children;
+        let p = null;
+        for (let i = pages.length - 1; i >= 0 && !p; i--)
+            if (!(pages[i].leaving ?? false))
+                p = pages[i];
+        if (!p) {
+            const key = TvState.tabs[TvState.tab]?.key ?? "";
+            return key === "home" ? key : "tab:" + key;
+        }
+        if (p.where)
+            return p.where;
+        // "ProfilesPage_QMLTYPE_12(0x...)" -> "profiles"
+        const type = String(p).replace(/(_QML.*|\(.*)$/, "").replace(/Page$/, "").toLowerCase();
+        return type === "settings" ? "settings:" + p.tabs[p.tabIndex].id : type;
+    }
+
     // ------------------------------------------------------------------ input
 
     function dispatch(a: string, repeat: bool): void {
+        Input.held = repeat;
         if (TvState.leaving)
             return;
         // Plain mpv (the fallback player) has the screen.
@@ -290,7 +314,8 @@ FocusScope {
                 return;
             }
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                root.dispatch("options", false);
+                // (On Caelestia TV OS Enter may be a remote's OK, on the key picked: Keyboard.)
+                root.dispatch(Os.enabled && !event.isAutoRepeat && (Link.keyboard?.picking ?? false) ? "accept" : "options", event.isAutoRepeat);
                 event.accepted = true;
                 return;
             }

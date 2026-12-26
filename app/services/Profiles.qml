@@ -40,8 +40,8 @@ Singleton {
             id: "me",
             session: true,
             name: TvState.userName || qsTr("You"),
-            colour: 0,
-            icon: "",
+            colour: root.meData.colour ?? 0,
+            icon: root.meData.icon ?? "",
             picture: "file://" + (root.meData.picture || root.face),
             steam: root.meData.steam ?? "all",
             locked: !!root.meData.locked
@@ -130,6 +130,9 @@ Singleton {
                 root.meData = Object.assign({}, root.meData, { picture: fields.picture });
             if (fields.steam !== undefined)
                 root.meData = Object.assign({}, root.meData, { steam: fields.steam });
+            for (const k of ["icon", "colour"])
+                if (fields[k] !== undefined)
+                    root.meData = Object.assign({}, root.meData, { [k]: fields[k] });
             if (fields.locked !== undefined)
                 root.meData = Object.assign({}, root.meData, { locked: fields.locked });
         } else {

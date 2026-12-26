@@ -15,6 +15,12 @@ Item {
     property bool shift: false
     // A key or a password: what's typed is never sent to a phone (Link).
     property bool secret: false
+    // A password that can be looked at: a key for it instead of Paste (`revealed`).
+    property bool canReveal: false
+    property bool revealed: false
+    // Caelestia TV OS: a remote may only have arrows and Enter, so there the keys always
+    // show, and Enter presses the one picked until something is typed on a real keyboard.
+    property bool picking: false
 
     // On screen: a phone can type into it.
     onVisibleChanged: root.offer()
@@ -22,9 +28,11 @@ Item {
     Component.onDestruction: if (Link.keyboard === root) Link.keyboard = null
 
     function offer(): void {
-        if (root.visible)
+        if (root.visible) {
+            root.picking = root.text === "";
+            root.revealed = false;
             Link.keyboard = root;
-        else if (Link.keyboard === root)
+        } else if (Link.keyboard === root)
             Link.keyboard = null;
     }
 
@@ -52,20 +60,21 @@ Item {
         ["symbols", "", 1.5],
         ["space", qsTr("Space"), 3],
         ["back", "", 1.2],
-        ["paste", qsTr("Paste"), 1.4],
+        root.canReveal ? ["reveal", "", 1.4] : ["paste", qsTr("Paste"), 1.4],
         ["done", qsTr("Done"), 1.4]
     ]
     readonly property var rows: symbols ? symbolRows : letters
-    readonly property real key: 52
+    property real key: 52
     readonly property real gap: 8
 
-    // The keys only show with a controller.
-    readonly property bool keysShown: Input.usingPad
+    // The keys only show with a controller (or on Caelestia TV OS: see `picking`).
+    readonly property bool keysShown: Input.usingPad || Os.enabled
 
     implicitWidth: 10 * key + 9 * gap
     implicitHeight: keysShown ? 5 * key + 4 * gap : keyHint.implicitHeight + 16
 
     function type(t: string): void {
+        root.picking = false;
         if (t === "\b")
             root.text = root.text.slice(0, -1);
         else
@@ -90,6 +99,9 @@ Item {
         case "paste":
             if (Quickshell.clipboardText)
                 root.type(Quickshell.clipboardText.trim());
+            break;
+        case "reveal":
+            root.revealed = !root.revealed;
             break;
         case "done":
             root.done();
@@ -120,6 +132,12 @@ Item {
     }
 
     function nav(a: string): bool {
+        const handled = root.navKeys(a);
+        root.picking = true;
+        return handled;
+    }
+
+    function navKeys(a: string): bool {
         const last = root.rows.length;
         switch (a) {
         case "up":
@@ -195,7 +213,7 @@ Item {
             anchors.centerIn: parent
             visible: k.icon === ""
             text: k.label
-            font.pixelSize: k.label.length > 1 ? 18 : 24
+            font.pixelSize: Math.round((k.label.length > 1 ? 18 : 24) * root.key / 52)
             font.weight: 500
             color: k.on ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
         }
@@ -204,7 +222,7 @@ Item {
             anchors.centerIn: parent
             visible: k.icon !== ""
             text: k.icon
-            size: 26
+            size: Math.round(26 * root.key / 52)
             color: k.on ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
         }
 
@@ -300,7 +318,7 @@ Item {
                         required property int index
 
                         label: root.shift && !root.symbols ? modelData.toUpperCase() : modelData
-                        on: root.row === keyRow.index && root.col === index
+                        on: root.row === keyRow.index && root.col === index && (root.picking || Input.usingPad)
                         onHit: {
                             root.row = keyRow.index;
                             root.col = index;
@@ -323,9 +341,9 @@ Item {
 
                     units: modelData[2]
                     label: modelData[0] === "symbols" ? (root.symbols ? "abc" : "?123") : modelData[1]
-                    icon: modelData[0] === "shift" ? (root.shift ? "shift_lock" : "shift") : modelData[0] === "back" ? "backspace" : ""
+                    icon: modelData[0] === "shift" ? (root.shift ? "shift_lock" : "shift") : modelData[0] === "back" ? "backspace" : modelData[0] === "reveal" ? (root.revealed ? "visibility_off" : "visibility") : ""
                     lit: (modelData[0] === "shift" && root.shift) || modelData[0] === "done"
-                    on: root.row === root.rows.length && root.col === index
+                    on: root.row === root.rows.length && root.col === index && (root.picking || Input.usingPad)
                     onHit: {
                         root.row = root.rows.length;
                         root.col = index;

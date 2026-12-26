@@ -10,6 +10,8 @@ Item {
     property bool open: false
     property string title: ""
     property string text: ""
+    // A password: dots, with a key to look at it, and saved exactly as typed.
+    property bool secret: false
     readonly property var hints: [
         { button: "accept", label: qsTr("Type") },
         { button: "options", label: qsTr("Save") },
@@ -32,7 +34,7 @@ Item {
 
     function save(): void {
         root.open = false;
-        const t = root.text.trim();
+        const t = root.secret ? root.text : root.text.trim();
         if (t)
             root.saved(t);
     }
@@ -113,7 +115,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 44
                     elide: Text.ElideLeft
-                    text: root.text
+                    text: root.secret && !keyboard.revealed ? "•".repeat(root.text.length) : root.text
                     font.pixelSize: 21
                 }
             }
@@ -121,6 +123,8 @@ Item {
             Keyboard {
                 id: keyboard
 
+                secret: root.secret
+                canReveal: root.secret
                 onEdited: t => root.text = t
                 onDone: root.save()
             }

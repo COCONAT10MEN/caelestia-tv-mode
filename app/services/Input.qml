@@ -29,6 +29,10 @@ Singleton {
     // When anything was last pressed or moved (the screensaver waits for this to age).
     property real lastActive: Date.now()
 
+    // The action being handled comes from a button held down (TvRoot): a second press asked
+    // for on purpose doesn't count then.
+    property bool held: false
+
     function use(m: string): void {
         root.touched = true;
         root.lastActive = Date.now();

@@ -148,6 +148,17 @@ ShellRoot {
             Input.send(action, false);
         }
 
+        // What's on screen: "setup:welcome", "home", "settings:system" ... (TvRoot.where).
+        function where(): string {
+            return tvRoot.where();
+        }
+
+        // Caelestia TV OS: text for the keyboard on screen (tests).
+        function type(text: string): void {
+            if (Os.enabled)
+                Link.keyboard?.type(text);
+        }
+
         // To the running video player: "act <action>" or "quit".
         function player(line: string): void {
             Player.send(line);
@@ -189,6 +200,8 @@ ShellRoot {
         WlrLayershell.keyboardFocus: TvState.steppedAside ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
         TvRoot {
+            id: tvRoot
+
             anchors.fill: parent
         }
     }
