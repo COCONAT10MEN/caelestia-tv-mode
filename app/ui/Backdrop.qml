@@ -13,6 +13,15 @@ Item {
     property string source: ""
     // How far the fades reach: "hero" (Home, Games), "page" (Show, Details), "none".
     property string scrim: "hero"
+    // How far across the words on it reach (0..1), for a long title: the shade goes along.
+    property real reach: 0
+
+    Behavior on reach {
+        NumberAnimation {
+            duration: 300
+            easing.type: Easing.OutCubic
+        }
+    }
     property real pixelScale: 1
     // Blurred right across (music covers: small and square, so they'd look rough).
     property bool soft: false
@@ -221,11 +230,11 @@ Item {
                 color: Qt.alpha(root.tint, 0.95)
             }
             GradientStop {
-                position: root.scrim === "page" ? 0.38 : 0.36
+                position: Math.min(0.84, Math.max(root.scrim === "page" ? 0.38 : 0.36, root.reach - 0.06))
                 color: Qt.alpha(root.tint, root.scrim === "page" ? 0.7 : 0.72)
             }
             GradientStop {
-                position: root.scrim === "page" ? 0.7 : 0.68
+                position: Math.min(1, Math.max(root.scrim === "page" ? 0.7 : 0.68, root.reach + 0.2))
                 color: Qt.alpha(root.tint, 0)
             }
         }

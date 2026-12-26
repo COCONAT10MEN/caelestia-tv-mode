@@ -175,6 +175,7 @@ TvPage {
     readonly property string seasonArt: seasons[season]?.backdrop || show?.backdrop || ""
     backdrop: seasonArt || show?.cover || ""
     readonly property bool softBackdrop: !seasonArt && !!show?.cover
+    readonly property real reach: (96 + bigTitle.contentWidth) / 1920
     backLabel: qsTr("Back to Watch")
     hints: [
         { button: "accept", label: zone === 2 ? qsTr("Play") : qsTr("Select") }
@@ -443,6 +444,8 @@ TvPage {
         }
 
         TText {
+            id: bigTitle
+
             width: parent.width
             text: root.show?.title ?? ""
             font.pixelSize: 96

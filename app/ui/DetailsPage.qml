@@ -76,6 +76,8 @@ TvPage {
 
     backdrop: c ? (c.hero || c.cover || "") : ""
     readonly property bool softBackdrop: !!c && !c.hero && !!c.cover
+    // (Beside the cover.)
+    readonly property real reach: (96 + 300 + 64 + bigTitle.contentWidth) / 1920
     backLabel: qsTr("Back")
 
     readonly property bool watched: History.items[root.movie?.id ?? ""]?.watched === true
@@ -343,6 +345,8 @@ TvPage {
             }
 
             TText {
+                id: bigTitle
+
                 width: parent.width
                 text: root.c?.title ?? ""
                 font.pixelSize: 80
