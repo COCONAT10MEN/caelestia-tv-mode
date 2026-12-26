@@ -20,6 +20,7 @@ Singleton {
             return;
         }
         if (Os.enabled) {
+            Stats.flush();
             const id = ({ poweroff: "off" })[what] ?? what;
             Os.run(["power", id], r => {
                 if (!r.ok)
