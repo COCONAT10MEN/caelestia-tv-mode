@@ -18,6 +18,6 @@ qt_add_qml_module(tvmpv
     VERSION 1.0
     PLUGIN_TARGET tvmpv
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/TvMpv
-    SOURCES mpvitem.cpp mpvitem.h
+    SOURCES mpvitem.cpp mpvitem.h drawnby.cpp drawnby.h
 )
 target_link_libraries(tvmpv PRIVATE Qt6::Quick MpvQt::MpvQt)
