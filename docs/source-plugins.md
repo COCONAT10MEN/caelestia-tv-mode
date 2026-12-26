@@ -147,12 +147,13 @@ my-plugin/
 
 | Field | | |
 | --- | --- | --- |
-| `id` | required | Lowercase letters, numbers, `-` and `_`. It names its folder and its ids, so don't change it later. |
-| `command` | required | What to run, as a list. It runs inside the plugin's folder. |
+| `id` | required | Lowercase letters, numbers, `-` and `_`, starting with a letter or number, up to 41 characters. It names its folder and its ids, so don't change it later. |
+| `command` | required | What to run on the PC, as a list. It runs inside the plugin's folder. |
+| `main` | | The Python file with an `answer` function, for the phone. The PC doesn't read it yet. See [Working on the phone too](#working-on-the-phone-too-version-4). |
 | `kinds` | required | What it has: `["movie"]`, `["show"]` or `["movie", "show"]`. TV mode only asks for these. |
 | `name` | | Shown on the tab and in Settings. The id if you leave it out. |
 | `icon` | | The plugin's own picture: a `.png`, `.svg`, `.jpg` or `.webp` file in its folder (square, 64 px or bigger; `icon.png`, or a path like `art/logo.svg`). Or a [Material Symbols](https://fonts.google.com/icons) name, like `movie` or `dns`. Shown on its tab and in Settings. |
-| `version`, `description` | | Shown in Settings. |
+| `version`, `description` | | Shown in Settings (up to 20 and 200 characters). |
 | `search` | | `true` if it answers `search` (below). Without it, Search on its tab says it can't. |
 | `rows` | | `true` if it answers `rows` (below): its tab then shows them like Home. |
 | `settings` | | Choices that apply to the whole plugin, shown under it in Settings (up to 8). See [Settings and options](#settings-and-options). |
@@ -317,7 +318,8 @@ letters, numbers, `-` and `_`.
 
 Whatever is picked comes back to you in every call, in the `TV_OPTIONS` environment
 variable, as JSON: your settings, then the title's options on top (every one has a value,
-its `default` until someone picks another):
+its `default` until someone picks another; the phone leaves some out, see
+[below](#working-on-the-phone-too-version-4)):
 
 ```python
 import json, os
@@ -328,7 +330,7 @@ if options.get("language") == "dub":
 
 The title's options come with every call about that title: `show <id>` and `movie <id>`
 (so the episodes can follow the choice), and `stream` and downloads of it or its
-episodes. Lists and search only get the settings. When a title's option changes, TV mode
+episodes. Lists and search get the settings and the tab's [filters](#filters). When a title's option changes, TV mode
 asks for the title again; when a setting changes, it loads the plugin's tab again.
 Answers are saved per choice, so offline you still get the last copy for that choice.
 
@@ -428,32 +430,84 @@ ones, and anything your program saved in its folder stays. To share it, put it o
 
 ### Working on the phone too (version 4)
 
-> **Planned for version 4, not in any release yet.** Details may still change. Your plugin
-> keeps working on the PC as it is; this is what to change so it also runs on Android.
+> **Version 4 isn't released yet.** The Android app only exists as a development version, and
+> details may still change. Your plugin keeps working on the PC as it is.
 
-In version 4 the same plugin runs **on each device by itself**: the phone asks the site
-directly and doesn't need the PC to be on. Android can't start programs the way a PC can, so
-instead of running your program, the app loads your Python file and calls one function in it.
+| | Today |
+| --- | --- |
+| Plugins running on the phone by themselves, without the PC | Works in the development version |
+| Adding one on the phone from a link, a `.tvplugin` or a zip | Works in the development version |
+| Opening a `.tvplugin` on the PC | **Planned.** Use the folder or the git link. |
+| Plugins and their settings syncing between PC and phone | **Planned.** Add the plugin on each device. |
+| `main` and `answer` used by the PC | **Planned.** The PC runs `command`, so keep it. |
+| A tool that checks and packs a plugin | **Planned.** Zip it yourself (below). |
 
-**1. Name that file in `source.json`.** Keep `command`: it's what version 3 uses.
+The phone asks the site directly. Android can't start programs the way a PC can, so the app
+loads your Python file and calls one function in it, `answer`.
+
+#### A complete example
+
+Two files in one folder. It works on the PC (version 3 too) and on the phone. Copy it, then
+change where the data comes from.
+
+`source.json`:
 
 ```json
-"main": "source.py",
-"command": ["python3", "source.py"]
+{
+  "id": "my-server",
+  "name": "My Server",
+  "version": "1.0",
+  "description": "Everything on my home server.",
+  "kinds": ["movie", "show"],
+  "search": true,
+  "protocol": 1,
+  "main": "source.py",
+  "command": ["python3", "source.py"]
+}
 ```
 
-**2. Answer from a function** called `answer`. The commands and the answers are the ones
-above; only the way in and out changes.
+`source.py`:
 
 ```python
+TRAILER = "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4"
+MOVIES = [{"id": "sintel", "title": "Sintel (trailer)", "year": 2010, "runtime": 52}]
+SHOWS = [{"id": "trailers", "title": "Blender Trailers", "year": 2010}]
+EPISODES = [{"id": "trailers-1-1", "number": 1, "title": "Sintel"}]
+VIDEOS = {
+    ("movie", "sintel"): TRAILER,
+    ("episode", "trailers-1-1"): TRAILER,
+}
+
+
+def error(code, message):
+    return {"error": {"code": code, "message": message}}
+
+
 def answer(args, tv):
     # args: the command, like ["shows"], ["show", "7"] or ["stream", "episode", "7-1-1"]
-    if args[0] == "shows":
-        return {"items": my_shows(tv.options["language"]), "next": None}
-    return {"error": {"code": "failed", "message": "Unknown command"}}
+    command, rest = args[0], args[1:]
+    if command == "movies":
+        return {"items": MOVIES, "next": None}
+    if command == "shows":
+        return {"items": SHOWS, "next": None}
+    if command == "movie":
+        found = next((m for m in MOVIES if m["id"] == rest[0]), None)
+        return found or error("not_found", "No such movie.")
+    if command == "show":
+        found = next((s for s in SHOWS if s["id"] == rest[0]), None)
+        if not found:
+            return error("not_found", "No such show.")
+        return {**found, "seasons": [{"number": 1, "episodes": EPISODES}]}
+    if command == "stream":
+        url = VIDEOS.get((rest[0], rest[1]))
+        return {"url": url} if url else error("not_found", "No such video.")
+    if command == "search":
+        every = [dict(m, kind="movie") for m in MOVIES] + [dict(s, kind="show") for s in SHOWS]
+        return {"items": [i for i in every if rest[0].lower() in i["title"].lower()], "next": None}
+    return error("failed", "Unknown command.")
 
 
-if __name__ == "__main__":      # version 3 runs the file as a program
+if __name__ == "__main__":      # the PC runs the file as a program
     import json, os, sys
     from types import SimpleNamespace
     here = os.path.dirname(os.path.abspath(__file__))
@@ -463,6 +517,12 @@ if __name__ == "__main__":      # version 3 runs the file as a program
         dir=here, device="pc"))))
 ```
 
+Try it with `python3 source.py shows`. The commands and the answers are the ones above; only
+the way in and out changes. `answer` returns a dict of plain JSON values (text, numbers,
+lists, `None`): no sets, bytes or dates.
+
+`tv` has these four things and nothing else (no helper for web requests: use `urllib.request`):
+
 | | |
 | --- | --- |
 | `tv.options` | What's picked in its settings, filters and the title's options (was `TV_OPTIONS`) |
@@ -470,36 +530,58 @@ if __name__ == "__main__":      # version 3 runs the file as a program
 | `tv.dir` | The plugin's folder, read only (was `TV_SOURCE_DIR`) |
 | `tv.device` | `"pc"` or `"android"`. You should rarely need it. |
 
-**3. Check the rest of your code:**
+Read options with a default, `tv.options.get("language", "sub")`, never
+`tv.options["language"]`. The phone sends filters only with `movies` and `shows` (not with
+`search` yet), and a title's option only once someone has picked it.
+
+#### Check the rest of your code
 
 | Change this | To this |
 | --- | --- |
 | Starting other programs (`subprocess`, `curl`, `ffmpeg`, `yt-dlp`, a browser) | Do it in Python. The phone has none of them. |
-| Packages from pip | Python's own library (3.11 or newer). A package that's only `.py` files can be copied into your folder, with its license. Compiled ones can't be used. |
+| Packages from pip | Python's own library only: the phone has Python 3.14 and no pip packages (no `requests`). A package that's only `.py` files can be copied into your folder, with its license. Compiled ones can't be used. |
+| `import` of another file in your folder | Put `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))` above it (and `import os, sys`): the phone doesn't look in your folder by itself. Give the file a name no other plugin has, like `my_server_api.py`. |
+| Opening a file by its name alone (`open("list.json")`) | `os.path.join(tv.dir, "list.json")`. On the phone the plugin doesn't run inside its folder. |
 | Reading `sys.argv` or `os.environ` | `args` and `tv` |
 | `print` and `sys.exit` | `return` the answer |
 | Work done when the file loads (a request, reading a login) | Do it inside `answer`. The file is loaded once and then called many times. |
 | Options or the current title kept in global variables | Pass them along. Several calls can run at the same time. |
-| Saving next to `source.py`, or in the home folder | Save in `tv.cache`, by writing a new file and then `os.replace` |
-| Pictures, trailers or videos as a path on this computer | An `http(s)` link, or for pictures a file in your plugin's folder, like `art/poster.jpg` |
-| A `trailer` or `intro` that is a YouTube page | A direct link to the video. A page only works on the PC. |
+| Requests without a time limit | `urllib.request.urlopen(request, timeout=15)` |
+| Saving next to `source.py`, or in the home folder | Save in `tv.cache`, by writing a new file and then `os.replace`. An update on the phone replaces the plugin's whole folder. |
+| Pictures, videos or subtitles as a path on this computer | An `http(s)` link. The phone ignores anything else. |
+| A Material Symbols name as `icon` | A picture in your folder. The phone shows a standard icon for names. |
 | Stream links kept for later | Ask the site again for each `stream`. Many sites tie a link to the device that asked. |
 
-Send streams both devices can play: MP4, MKV or WebM files, HLS or DASH. `headers` work on both.
-The time limits are the same, and the phone only uses the internet over Wi-Fi.
+Good to know about the phone:
 
-A plugin in another language, or without `main`, still works on the PC and is marked
-**PC only**. On the phone it's listed but can't be opened there.
+- Send streams both devices can play: MP4, MKV or WebM files, HLS or DASH. `headers` work on both.
+- Name `qualities` by their height, like `1080p`: the phone reads the number.
+- It waits 45 seconds for lists, pages and search, and 60 for streams. It only uses the
+  internet over Wi-Fi.
+- Search shows only your first page, so put the best matches first.
+- It doesn't use your `trailer` and `intro`; it looks for a trailer itself.
+- For `auth`, `unavailable` and `failed` it says "*Name* has a problem." and your `message`
+  (up to 200 characters), so say in the message what to do.
+
+**A plugin without `main`** can still run on the phone if its `command` is just Python and one
+file, like `["python3", "source.py"]`, and it follows the table above (`sys.argv`,
+`os.environ`, `print` and `sys.exit` are fine then). Add `main` anyway: it's the standard from
+version 4 on. A plugin in another language, or with a longer `command`, can't be added on the
+phone: "It only works on a PC".
+
+**Adding it on the phone:** in the app, **Plugins** → **Add from a link** (a public GitHub,
+GitLab or Codeberg page) or **Add from a file** (a `.tvplugin` or a zip). It shows the name,
+icon, version and description, and asks first. One added from a link gets **Look for an
+update**. For one from a file, add the newer file: it replaces the old one. Settings and
+`tv.cache` stay.
 
 ### One file to share: `.tvplugin` (version 4)
 
-> **Planned for version 4, not in any release yet.**
+> **Works on the phone in the development version. Opening it on the PC is planned**: until
+> then, PC users add your git link, or unzip the file and add the folder.
 
-Your whole plugin in one file. Double-clicking it on the PC, or opening it on Android, shows
-its name, icon, version and description in TV mode or the app, and asks before adding it. A
-plugin added on one device is added on the other too, with its settings. Logins aren't copied.
-
-It's a zip with `source.json` at the top (not inside a folder), renamed:
+Your whole plugin in one file: a zip with `source.json` at the top (not inside a folder),
+renamed.
 
 ```
 my-server.tvplugin
@@ -509,13 +591,21 @@ my-server.tvplugin
   LICENSE
 ```
 
-- Leave out `.git`, `__pycache__`, `.cache` and above all **your own login or keys**.
-- No links (symlinks), nothing outside the folder, 20 MB at most.
-- Raise `version` with every change: the newest one wins on every device.
-- Add `"link": "https://github.com/you/my-server"` to `source.json` so it can be updated from there.
+Make one from inside your plugin's folder, naming the files and folders that belong in it:
 
-Version 4 brings a tool that checks a folder against all of the above and packs it. Attach the
-file to your GitHub release; adding by git link keeps working.
+```bash
+python3 -m zipfile -c ../my-server.tvplugin source.json source.py icon.png LICENSE
+```
+
+- Leave out `.git`, `__pycache__`, `.cache` and above all **your own login or keys**.
+- No links (symlinks), nothing outside the folder, at most 500 files and 20 MB unpacked.
+- Raise `version` with every change: people see the old and the new one before they update.
+- A plugin added from a file can't look for updates by itself. For that, share the git link.
+
+You can attach the file to your GitHub release; adding by git link keeps working.
+
+**Planned:** double-clicking it on the PC to add it, and a plugin added on one device being
+added on the other too, with its settings (logins won't be copied).
 
 ### Putting it on GitHub
 
@@ -526,7 +616,7 @@ look like this:
 ```
 my-plugin/                 the repository's root
   source.json              required, at the root (not in a subfolder)
-  source.py                the program source.json runs
+  source.py                the program source.json runs (and its `main`, for the phone)
   icon.svg                 or icon.png, square, 64 px or bigger (optional)
   README.md
   LICENSE
@@ -541,7 +631,7 @@ What TV mode does with the link, and what that means for the repository:
   zips needed. Whatever is on `main` is what people get, so keep work in progress on
   another branch.
 - **It copies the whole repository** into the plugin's folder (all but `.git`). Keep it
-  small: screenshots are fine, videos and test data are better left out or linked.
+  small (the phone takes at most 500 files and 20 MB): screenshots are fine, videos and test data are better left out or linked.
 - **One plugin per repository**, with `source.json` at the root. A repository holding
   several plugins in subfolders can't be added by link.
 - **Make the repository public.** TV mode doesn't sign in to GitHub, so a private one
@@ -551,8 +641,8 @@ What TV mode does with the link, and what that means for the repository:
 - **Raise `version` with every change you push.** Update compares it: "updated: 1.2 → 1.3" when it
   went up, "is up to date" when it didn't, even if the files changed.
 - **No secrets in the repository.** A login or API key the user types goes in
-  `TV_SOURCE_CACHE` (`~/.cache/caelestia-tv-mode/sources/<id>/own/`, kept through updates); say in the README where to put it. Files your
-  program writes into its own folder stay too, but `TV_SOURCE_CACHE` is the place.
+  `TV_SOURCE_CACHE` (`~/.cache/caelestia-tv-mode/sources/<id>/own/`, kept through updates); say in the README where to put it. On the
+  PC, files your program writes into its own folder stay too, but not on the phone.
 - **Dependencies:** TV mode installs nothing for you. The Python standard library always
   works; anything else (a pip package, `yt-dlp` ...) goes in the README's Requirements,
   and the plugin should fail with a clear `failed` error that names what's missing.
