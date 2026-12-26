@@ -502,6 +502,10 @@ Singleton {
         root.savePlaylists(root.playlists.map(p => p.id !== id ? p : Object.assign({}, p, { paths: p.paths.filter(x => !gone.has(x)) })));
     }
 
+    function renamePlaylist(id: string, name: string): void {
+        root.savePlaylists(root.playlists.map(p => p.id !== id ? p : Object.assign({}, p, { name: name })));
+    }
+
     function deletePlaylist(id: string): void {
         root.savePlaylists(root.playlists.filter(p => p.id !== id));
         if (root.collection === id)

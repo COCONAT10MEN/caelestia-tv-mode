@@ -8,12 +8,13 @@ import qs.components
 // what's downloading now (big, with its size, speed and time left), what's up next
 // (TV mode's queue in order, and Steam's queued or paused games), and what finished
 // before, with where it went. All of it by controller:
-//   downloading: X stops it (press twice)
+//   downloading: A pauses it (again: it goes on), X stops it (press twice)
 //   up next:     A makes it next, X removes it (a failed one: A tries again)
 //   Steam:       A pauses / resumes it or makes it next, X removes it (press twice while
 //                it downloads). Not linked yet: A restarts Steam once to link it (press
 //                twice). Control off in Settings: A opens Steam's own Downloads.
-//   completed:   A removes it from the list, X clears the list (press twice)
+//   completed:   A removes it from the list, Y deletes its file, X clears the list (both
+//                press twice)
 TvPage {
     id: root
 
@@ -59,11 +60,25 @@ TvPage {
     }
 
     // Keep the focus on a row (or the nearest one) as rows come and go.
-    onRowsChanged: if (!root.selectable(root.index)) {
-        const i = root.step(Math.min(root.index, root.rows.length - 1), -1);
-        root.index = i >= 0 ? i : Math.max(0, root.step(0, 1));
+    // The one you're on takes the focus along when it moves (paused, made next, done).
+    onRowsChanged: {
+        const same = root.held ? root.rows.findIndex(r => root.idOf(r) === root.held) : -1;
+        if (same >= 0) {
+            root.index = same;
+        } else if (!root.selectable(root.index)) {
+            const i = root.step(Math.min(root.index, root.rows.length - 1), -1);
+            root.index = i >= 0 ? i : Math.max(0, root.step(0, 1));
+        }
+        root.held = root.idOf(root.current);
     }
-    onIndexChanged: root.confirm = ""
+    property string held: ""
+    function idOf(r: var): string {
+        return r?.it ? String(r.it.key ?? r.it.time ?? r.it.appid ?? "") : "";
+    }
+    onIndexChanged: {
+        root.confirm = "";
+        root.held = root.idOf(root.rows[root.index]);
+    }
     onConfirmChanged: if (root.confirm !== "") Sounds.play("warn")
 
     readonly property var src: root.morphFrom ?? { x: 960 - 200, y: 540 - 40, width: 400, height: 80, radius: 40 }
@@ -81,7 +96,7 @@ TvPage {
         const it = root.it;
         const h = [];
         if (root.current?.section === "done")
-            h.push({ button: "accept", label: qsTr("Remove") }, { button: "x", label: root.confirm === "clear" ? qsTr("Press again to clear") : qsTr("Clear list") });
+            h.push({ button: "accept", label: it?.path ? qsTr("Off the list") : qsTr("Remove") }, ...(it?.path ? [{ button: "details", label: root.confirm === "file:" + it.path ? qsTr("Press again to delete") : qsTr("Delete the video") }] : []), { button: "x", label: root.confirm === "clear" ? qsTr("Press again to clear") : qsTr("Clear list") });
         else if (it?.type === "steam" && !TvConfig.data.steamControl)
             h.push({ button: "accept", label: qsTr("Open in Steam") });
         else if (it?.type === "steam" && !Downloads.steamLinked)
@@ -89,8 +104,10 @@ TvPage {
         else if (it?.type === "steam")
             h.push({ button: "accept", label: it.state === "downloading" ? qsTr("Pause") : it.state === "paused" ? qsTr("Resume") : qsTr("Download next") },
                    { button: "x", label: root.confirm === "remove:" + it.appid ? qsTr("Press again to remove") : qsTr("Remove") });
+        else if (it?.state === "paused")
+            h.push({ button: "accept", label: qsTr("Go on") }, { button: "x", label: qsTr("Remove") });
         else if (it?.state === "downloading")
-            h.push({ button: "x", label: root.confirm === "stop:" + it.key ? qsTr("Press again to stop") : qsTr("Stop") });
+            h.push(...(it.pausable ? [{ button: "accept", label: qsTr("Pause") }] : []), { button: "x", label: root.confirm === "stop:" + it.key ? qsTr("Press again to stop") : qsTr("Stop") });
         else if (it?.state === "queued")
             h.push({ button: "accept", label: qsTr("Download next") }, { button: "x", label: qsTr("Remove") });
         else if (it?.state === "failed")
@@ -181,6 +198,10 @@ TvPage {
             Downloads.forget(it.at);
         else if (it.type === "steam")
             root.steamAct(it);
+        else if (it.state === "downloading")
+            SourcePlugins.pause(it.key);
+        else if (it.state === "paused")
+            SourcePlugins.resume(it.key);
         else if (it.state === "queued")
             SourcePlugins.moveToTop(it.key);
         else if (it.state === "failed")
@@ -281,6 +302,16 @@ TvPage {
         case "x":
             root.remove();
             return true;
+        case "details":
+            if (root.current?.section === "done" && root.it?.path) {
+                if (root.confirm === "file:" + root.it.path) {
+                    root.confirm = "";
+                    Downloads.deleteFile(root.it.at);
+                } else {
+                    root.confirm = "file:" + root.it.path;
+                }
+            }
+            return true;
         case "left":
         case "right":
             return true;
@@ -347,6 +378,8 @@ TvPage {
                         parts.push(qsTr("Nothing downloading"));
                     if (n)
                         parts.push(n === 1 ? qsTr("1 up next") : qsTr("%1 up next").arg(n));
+                    if (Downloads.used > 0)
+                        parts.push(qsTr("%1 on this PC").arg(Downloads.size(Downloads.used)));
                     if (!TvConfig.data.moviesFolder || !TvConfig.data.showsFolder)
                         parts.push(qsTr("Saved to %1").arg(SourcePlugins.downloadsDir.replace(Quickshell.env("HOME"), "~")));
                     else

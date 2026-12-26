@@ -69,7 +69,7 @@ TvPage {
         if (d?.error)
             return qsTr("The download failed: %1").arg(d.error.title + (d.error.message ? " " + d.error.message : ""));
         if (d)
-            return d.waiting ? qsTr("Waiting to download…") : d.progress > 0 ? qsTr("Downloading… %1%").arg(Math.round(d.progress * 100)) : qsTr("Downloading…");
+            return d.paused ? qsTr("Download paused") : d.waiting ? qsTr("Waiting to download…") : d.progress > 0 ? qsTr("Downloading… %1%").arg(Math.round(d.progress * 100)) : qsTr("Downloading…");
         return SourcePlugins.lastError;
     }
     readonly property bool isApp: card?.type === "app"

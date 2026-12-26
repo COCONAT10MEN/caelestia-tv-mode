@@ -15,11 +15,10 @@ TvPage {
     // 0 season, 1 episode, 2 name, 3 remove
     property int col: 1
     property bool adjusting: false
-    property string editing: ""
-    property string draft: ""
+    readonly property bool editing: names.open
     property string confirm: ""
 
-    readonly property bool typing: editing !== ""
+    readonly property bool typing: editing
     readonly property var show: Media.viewOwn(showId)
     readonly property var rows: {
         const out = [];
@@ -41,11 +40,7 @@ TvPage {
 
     backdrop: show?.backdrop ?? ""
     backLabel: qsTr("Done")
-    hints: root.editing ? [
-        { button: "accept", label: qsTr("Type") },
-        { button: "options", label: qsTr("Save") },
-        { button: "back", label: qsTr("Cancel") }
-    ] : root.adjusting ? [
+    hints: root.editing ? names.hints : root.adjusting ? [
         { button: "left", label: qsTr("Lower") },
         { button: "right", label: qsTr("Higher") },
         { button: "accept", label: qsTr("Done") }
@@ -83,21 +78,12 @@ TvPage {
     }
 
     function typeText(t: string): void {
-        keyboard.type(t);
+        names.type(t);
     }
 
     function nav(a: string): bool {
         if (root.editing) {
-            if (a === "back") {
-                root.editing = "";
-                return true;
-            }
-            if (a === "options") {
-                Media.editEpisode(root.showId, root.focusId, { title: root.draft.trim() || root.current.ep.title });
-                root.editing = "";
-                return true;
-            }
-            keyboard.nav(a);
+            names.nav(a);
             return true;
         }
         if (root.adjusting) {
@@ -130,11 +116,7 @@ TvPage {
             if (root.col <= 1) {
                 root.adjusting = true;
             } else if (root.col === 2) {
-                root.draft = root.current.ep.title;
-                keyboard.text = root.draft;
-                keyboard.row = 1;
-                keyboard.col = 0;
-                root.editing = "title";
+                names.start(qsTr("Episode name"), root.current.ep.title);
             } else if (root.confirm === root.focusId) {
                 const id = root.focusId;
                 root.move(1);
@@ -438,83 +420,9 @@ TvPage {
         }
     }
 
-    // While typing: the page dims a little, the entry sits bottom centre.
-    Rectangle {
-        anchors.fill: parent
-        z: 9
-        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.55)
-        opacity: root.editing ? 1 : 0
-        visible: opacity > 0
+    NameSheet {
+        id: names
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: 200
-            }
-        }
-    }
-
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 96
-        width: keyboard.implicitWidth + 64
-        height: kcol.implicitHeight + 64
-        radius: 32
-        color: Colours.palette.m3surfaceContainerHigh
-        opacity: root.editing ? 1 : 0
-        visible: opacity > 0
-        z: 10
-
-        Behavior on opacity {
-            Anim {
-                type: Anim.FastEffects
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-        }
-
-        Column {
-            id: kcol
-
-            x: 32
-            y: 32
-            spacing: 20
-
-            TText {
-                text: qsTr("Episode name")
-                font.pixelSize: 24
-                font.weight: 600
-            }
-
-            Rectangle {
-                width: keyboard.implicitWidth
-                height: 60
-                radius: 24
-                color: Colours.palette.m3surfaceContainer
-                border.width: 3
-                border.color: Colours.palette.m3primary
-
-                TText {
-                    x: 22
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 44
-                    elide: Text.ElideLeft
-                    text: root.draft
-                    font.pixelSize: 21
-                }
-            }
-
-            Keyboard {
-                id: keyboard
-
-                onEdited: t => root.draft = t
-                onDone: {
-                    Media.editEpisode(root.showId, root.focusId, { title: root.draft.trim() || root.current.ep.title });
-                    root.editing = "";
-                }
-            }
-        }
+        onSaved: name => Media.editEpisode(root.showId, root.focusId, { title: name })
     }
 }

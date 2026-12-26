@@ -173,6 +173,8 @@ Singleton {
             property var pluginSettings: ({})
             property var pluginOptions: ({})
             // A plugin tab's Filter picks: { "<plugin>": { kind, <filter id>: <choice id> } }
+            // Downloads paused, to go on with later: [{ job, progress, done, total, part }].
+            property var pausedDownloads: []
             property var pluginFilters: ({})
             property string lastImportFolder: ""
             // Music: "" is your Music folder (XDG_MUSIC_DIR, usually ~/Music).

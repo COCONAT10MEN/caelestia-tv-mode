@@ -383,11 +383,22 @@ def cmd_call(pid, args):
 
 # ===================================================================== downloads
 
-def fetch(url, dest, headers, report):
-    req = urllib.request.Request(url, headers=dict({"User-Agent": UA}, **headers))
-    with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
-        total = int(r.headers.get("Content-Length") or 0)
+def fetch(url, dest, headers, report, resume=False):
+    """resume: what's in dest already is the start of it (if the server can go on from there)."""
+    got = os.path.getsize(dest) if resume and os.path.exists(dest) else 0
+    req = urllib.request.Request(url, headers=dict({"User-Agent": UA}, **headers, **({"Range": f"bytes={got}-"} if got else {})))
+    try:
+        r = urllib.request.urlopen(req, timeout=30)
+    except urllib.error.HTTPError as e:
+        # All of it was there already.
+        if e.code == 416 and got and (e.headers.get("Content-Range") or "").endswith(f"/{got}"):
+            return
+        raise
+    if r.status != 206:
         got = 0
+    with r, open(dest, "ab" if got else "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        total += got if total else 0
         while True:
             block = r.read(1 << 20)
             if not block:
@@ -395,6 +406,8 @@ def fetch(url, dest, headers, report):
             f.write(block)
             got += len(block)
             report(got / total if total else -1, got, total)
+        if got < total:
+            raise OSError("The connection stopped before the end.")
 
 
 _LAX = None
@@ -530,8 +543,9 @@ def cmd_probe():
 def cmd_download():
     """stdin: {"jobs": [{"key", "plugin", "kind": "movie" | "episode", "remote", "file", "options", "quality"}]}
     (file: where to put it, without
-    an extension). Out, per job: {"e": "progress", "key", "progress": 0..1 | -1, "done":
-    bytes so far, "total": bytes (0 when unknown)},
+    an extension; resume: go on with what a paused one left). Out, per job: {"e": "progress",
+    "key", "progress": 0..1 | -1, "done": bytes so far, "total": bytes (0 when unknown),
+    "part": the unfinished file, "pause": it can be paused (SIGUSR1: stop, keeping it)},
     {"e": "done", "key", "path", "size", "subs": [{"path", "lang"}]} or {"e": "error", "key",
     "error"}; then {"e": "end"}."""
     req = json.loads(sys.stdin.readline() or "{}")
@@ -540,8 +554,13 @@ def cmd_download():
     def stop(*_):
         if part[0] and os.path.exists(part[0]):
             os.remove(part[0])
+            try:
+                os.rmdir(os.path.dirname(part[0]))  # (only when nothing else is in it)
+            except OSError:
+                pass
         os._exit(0)
     signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGUSR1, lambda *_: os._exit(0))
 
     for job in req.get("jobs") or []:
         key = job.get("key")
@@ -571,7 +590,8 @@ def cmd_download():
             # Every 1%, or every 4 MB when the size isn't known (for the speed).
             if f - last[0] >= 0.01 or f >= 1 or (f < 0 and done - last[1] >= 4 << 20):
                 last[0], last[1] = max(f, last[0]), done
-                out({"e": "progress", "key": key, "progress": round(f, 3), "done": done, "total": total})
+                # shortcut: a stream ffmpeg puts together can't go on later, so it can't be paused.
+                out({"e": "progress", "key": key, "progress": round(f, 3), "done": done, "total": total, "part": part[0], "pause": not streamed})
         try:
             if streamed:
                 if not shutil.which("ffmpeg"):
@@ -582,7 +602,7 @@ def cmd_download():
                 n = os.path.getsize(part[0])
                 report(1.0, n, n)
             else:
-                fetch(url, part[0], s["headers"], report)
+                fetch(url, part[0], s["headers"], report, bool(job.get("resume")))
             os.replace(part[0], dest)
             part[0] = None
         except (OSError, ValueError) as e:

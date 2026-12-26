@@ -1208,7 +1208,7 @@ FocusScope {
             Component.onCompleted: root.search = this
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
-            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
+            onOpenCollection: c => root.openPage(musicListPage, { opened: c })
         }
     }
 
@@ -1277,7 +1277,7 @@ FocusScope {
             Component.onCompleted: root.music = this
             onOpenNowPlaying: root.openPage(nowPlayingPage, {})
             onOpenNowPlayingAt: tab => root.openPage(nowPlayingPage, { tab: tab, zone: tab === "queue" ? "deck" : "side" })
-            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
+            onOpenCollection: c => root.openPage(musicListPage, { opened: c })
             onSearch: root.openSearch("music", "")
         }
     }
@@ -1715,7 +1715,7 @@ FocusScope {
         SearchPage {
             onPlay: card => root.play(card)
             onOpenDetails: card => root.details(card)
-            onOpenCollection: c => root.openPage(musicListPage, { collection: c })
+            onOpenCollection: c => root.openPage(musicListPage, { opened: c })
         }
     }
 }

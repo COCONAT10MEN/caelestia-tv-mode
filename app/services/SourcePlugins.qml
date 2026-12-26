@@ -751,7 +751,57 @@ Singleton {
             return;
         }
         root.queue = root.queue.filter(j => j.key !== key);
+        root.dropPart(root.downloads[key]);
         root.setDownload(key, null);
+        root.keepPaused();
+    }
+
+    // The one going stops where it is; what's there already stays, and the next one starts.
+    function pause(key: string): void {
+        if (!root.downloads[key]?.pausable || !dl.jobs.some(j => j.key === key))
+            return;
+        root.setDownload(key, { paused: true, speed: 0 });
+        dl.signal(10);
+    }
+
+    // A paused one goes on, before anything waiting.
+    function resume(key: string): void {
+        if (!root.downloads[key]?.paused)
+            return;
+        root.setDownload(key, { paused: false, waiting: true, t: 0 });
+        root.moveToTop(key);
+        root.keepPaused();
+        root.nextDownload();
+    }
+
+    function dropPart(d: var): void {
+        if (d?.paused && d.part)
+            Quickshell.execDetached(["sh", "-c", 'rm -f -- "$1"; rmdir -- "${1%/*}" 2>/dev/null', "sh", d.part]);
+    }
+
+    // Paused ones are still there the next time TV mode opens.
+    function keepPaused(): void {
+        TvConfig.data.pausedDownloads = root.queue.filter(j => root.downloads[j.key]?.paused).map(j => {
+            const d = root.downloads[j.key];
+            return { job: j, progress: d.progress, done: d.done, total: d.total, part: d.part };
+        });
+        TvConfig.save();
+    }
+
+    function findPaused(): void {
+        const d = Object.assign({}, root.downloads), old = (TvConfig.data.pausedDownloads ?? []).filter(x => x?.job?.key && !d[x.job.key]);
+        for (const x of old)
+            d[x.job.key] = { progress: x.progress, done: x.done, total: x.total, part: x.part, show: x.job.show, paused: true, pausable: true, error: null };
+        root.downloads = d;
+        root.queue = root.queue.concat(old.map(x => x.job));
+    }
+
+    Connections {
+        target: TvConfig
+
+        function onLoadedChanged(): void {
+            root.findPaused();
+        }
     }
 
     // A waiting download to the front of the queue: it's the next to go.
@@ -782,20 +832,39 @@ Singleton {
         for (const [k, v] of Object.entries(root.downloads))
             if (showId !== "" && v.show !== showId)
                 d[k] = v;
+            else
+                root.dropPart(v);
         root.downloads = d;
+        root.keepPaused();
         if (dl.running && (showId === "" || dl.jobs.some(j => j.show === showId)))
             dl.signal(15);
     }
 
     function nextDownload(): void {
-        if (dl.running || !root.queue.length)
+        const next = root.queue.find(j => !root.downloads[j.key]?.paused);
+        if (dl.running || !next)
             return;
         // One at a time, in order (so each waiting one can still be moved or stopped).
-        dl.jobs = [root.queue[0]];
-        root.queue = root.queue.slice(1);
+        dl.jobs = [next];
+        root.queue = root.queue.filter(j => j !== next);
         for (const j of dl.jobs)
             root.setDownload(j.key, { waiting: false });
         dl.running = true;
+    }
+
+    // The file of one you downloaded goes; it's streamed again from then on.
+    function deleteDownload(path: string): void {
+        let subs = [];
+        const without = v => {
+            if (v.path !== path)
+                return v;
+            subs = subs.concat((v.subs ?? []).filter(x => typeof x === "string"));
+            return Object.assign({}, v, { path: "", subs: [] });
+        };
+        for (const m of Media.items)
+            if (m.source === "plugin" && (m.path === path || Media.episodes(m).some(e => e.path === path)))
+                Media.update(m.id, m.kind === "movie" ? { path: "", subs: without(m).subs } : { seasons: m.seasons.map(s => Object.assign({}, s, { episodes: s.episodes.map(without) })) });
+        Quickshell.execDetached(["rm", "-f", "--", path].concat(subs));
     }
 
     function finished(key: string, path: string, subs: var, size: real): void {
@@ -823,7 +892,7 @@ Singleton {
         command: root.helper.concat(["download"])
         stdinEnabled: true
         onStarted: {
-            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file, options: j.options, quality: j.quality })) }) + "\n");
+            write(JSON.stringify({ jobs: dl.jobs.map(j => ({ key: j.key, plugin: j.plugin, kind: j.kind, remote: j.remote, file: j.file, options: j.options, quality: j.quality, resume: j.resume === true })) }) + "\n");
             stdinEnabled = false;
         }
         stdout: SplitParser {
@@ -838,7 +907,7 @@ Singleton {
                     // Bytes a second, smoothed over reads at least half a second apart.
                     const was = root.downloads[m.key];
                     const now = Date.now();
-                    const f = { progress: m.progress, done: m.done ?? 0, total: m.total ?? 0, startedAt: was.startedAt ?? now };
+                    const f = { progress: m.progress, done: m.done ?? 0, total: m.total ?? 0, startedAt: was.startedAt ?? now, part: m.part ?? "", pausable: m.pause === true };
                     const dt = (now - (was.t ?? now)) / 1000;
                     if (!was.t || dt >= 0.5) {
                         f.speed = was.t && f.done >= (was.sampled ?? 0) ? Math.round(((f.done - was.sampled) / dt) * 0.5 + (was.speed ?? 0) * 0.5) : 0;
@@ -855,9 +924,16 @@ Singleton {
         }
         onExited: {
             // Cut short (stopped, or the helper died): what didn't finish goes.
-            for (const j of dl.jobs)
-                if (root.downloads[j.key] && !root.downloads[j.key].error)
+            // (Paused: back in the queue, to go on with.)
+            for (const j of dl.jobs) {
+                const d = root.downloads[j.key];
+                if (d?.paused) {
+                    root.queue = [Object.assign({}, j, { resume: true })].concat(root.queue);
+                    root.keepPaused();
+                } else if (d && !d.error) {
                     root.setDownload(j.key, null);
+                }
+            }
             dl.jobs = [];
             dl.stdinEnabled = true;
             Qt.callLater(root.nextDownload);
@@ -904,7 +980,11 @@ Singleton {
         });
     }
 
-    Component.onCompleted: root.refresh()
+    Component.onCompleted: {
+        root.refresh();
+        if (TvConfig.loaded)
+            root.findPaused();
+    }
 
     // A failure says so for a while, then goes.
     onLastErrorChanged: if (root.lastError) clearError.restart()

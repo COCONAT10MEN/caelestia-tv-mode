@@ -3,15 +3,23 @@ import Quickshell.Widgets
 import qs.services
 import qs.components
 
-// An album or an artist: cover, Play and Shuffle, and its songs.
+// An album, an artist or a playlist: cover, Play and Shuffle, and its songs. A playlist's
+// name can be changed here, and songs taken out of it (X).
 TvPage {
     id: root
 
-    // { title, artist?, year?, cover, tracks: [] } from Music.albums / Music.artists
-    property var collection: null
+    // { title, artist?, year?, cover, tracks: [] } from Music.albums / artists / playlistCards
+    property var opened: null
+    readonly property bool isPlaylist: root.opened?.kind === "playlist"
+    // (A playlist as it is now: it's changed from here, or on a phone.)
+    readonly property var collection: root.isPlaylist ? (Music.playlistCards.find(p => p.id === root.opened.id) ?? root.opened) : root.opened
     property bool isArtist: (collection?.id ?? "").startsWith("artist:")
-    // -2 Play, -1 Shuffle, 0.. a song
-    property int index: -2
+    // -1 the buttons, 0.. a song
+    property int index: -1
+    property int button: 0
+    readonly property var buttons: [{ id: "play", label: qsTr("Play"), icon: "play_arrow", primary: true }, { id: "shuffle", label: qsTr("Shuffle"), icon: "shuffle" }].concat(root.isPlaylist ? [{ id: "rename", label: qsTr("Rename"), icon: "edit" }] : [])
+    readonly property bool typing: names.open
+    onTracksChanged: if (root.index >= root.tracks.length) root.index = root.tracks.length - 1
     readonly property var tracks: collection?.tracks ?? []
 
     signal openNowPlaying
@@ -20,10 +28,22 @@ TvPage {
     readonly property bool softBackdrop: true
     scrim: "page"
     backLabel: qsTr("Back")
-    hints: [
-        { button: "accept", label: root.index === -1 ? qsTr("Shuffle") : qsTr("Play") },
-        { button: "back", label: qsTr("Back") }
-    ]
+    hints: names.open ? names.hints : [{ button: "accept", label: root.index < 0 ? root.buttons[root.button].label : qsTr("Play") }].concat(root.isPlaylist && root.index >= 0 ? [{ button: "x", label: qsTr("Take out") }] : [], [{ button: "back", label: qsTr("Back") }])
+
+    function typeText(t: string): void {
+        names.type(t);
+    }
+
+    function run(id: string): void {
+        if (id === "rename") {
+            names.start(qsTr("Playlist name"), root.collection.title);
+        } else if (root.tracks.length && id === "shuffle") {
+            Music.shuffleAll(root.tracks);
+            root.openNowPlaying();
+        } else if (root.tracks.length) {
+            root.playFrom(0);
+        }
+    }
 
     function playFrom(i: int): void {
         if (Music.shuffle)
@@ -33,34 +53,30 @@ TvPage {
     }
 
     function nav(a: string): bool {
+        if (names.open) {
+            names.nav(a);
+            return true;
+        }
         switch (a) {
         case "left":
-            if (root.index === -1)
-                root.index = -2;
-            return true;
         case "right":
-            if (root.index === -2)
-                root.index = -1;
+            if (root.index < 0)
+                root.button = Math.max(0, Math.min(root.buttons.length - 1, root.button + (a === "right" ? 1 : -1)));
             return true;
         case "up":
-            if (root.index > 0)
-                root.index--;
-            else if (root.index === 0)
-                root.index = -2;
+            root.index = Math.max(-1, root.index - 1);
             return true;
         case "down":
-            if (root.index < 0)
-                root.index = root.tracks.length ? 0 : root.index;
-            else if (root.index < root.tracks.length - 1)
-                root.index++;
+            root.index = Math.min(root.tracks.length - 1, root.index + 1);
+            return true;
+        case "x":
+            if (root.isPlaylist && root.index >= 0)
+                Music.removeFromPlaylist(root.collection.id, [root.tracks[root.index]]);
             return true;
         case "accept":
-            if (root.index === -2)
-                root.playFrom(0);
-            else if (root.index === -1) {
-                Music.shuffleAll(root.tracks);
-                root.openNowPlaying();
-            } else
+            if (root.index < 0)
+                root.run(root.buttons[root.button].id);
+            else
                 root.playFrom(root.index);
             return true;
         }
@@ -94,7 +110,7 @@ TvPage {
 
         TText {
             width: parent.width
-            text: root.isArtist ? qsTr("ARTIST") : qsTr("ALBUM")
+            text: root.isArtist ? qsTr("ARTIST") : root.isPlaylist ? qsTr("PLAYLIST") : qsTr("ALBUM")
             font.pixelSize: 14
             font.weight: 700
             font.letterSpacing: 1.4
@@ -112,7 +128,7 @@ TvPage {
 
         TText {
             width: parent.width
-            text: [root.isArtist ? "" : (root.collection?.artist ?? ""), root.collection?.year ? String(root.collection.year) : "", root.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(root.tracks.length)].filter(x => x).join(" · ")
+            text: [root.isArtist || root.isPlaylist ? "" : (root.collection?.artist ?? ""), root.collection?.year ? String(root.collection.year) : "", root.tracks.length === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(root.tracks.length)].filter(x => x).join(" · ")
             font.pixelSize: 19
             color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
         }
@@ -122,27 +138,26 @@ TvPage {
             height: 20
         }
 
-        Row {
+        Flow {
+            width: parent.width
             spacing: 14
 
-            PillButton {
-                text: qsTr("Play")
-                icon: "play_arrow"
-                primary: true
-                focused: root.index === -2
-                onClicked: {
-                    root.index = -2;
-                    root.nav("accept");
-                }
-            }
+            Repeater {
+                model: root.buttons
 
-            PillButton {
-                text: qsTr("Shuffle")
-                icon: "shuffle"
-                focused: root.index === -1
-                onClicked: {
-                    root.index = -1;
-                    root.nav("accept");
+                PillButton {
+                    required property var modelData
+                    required property int index
+
+                    text: modelData.label
+                    icon: modelData.icon
+                    primary: modelData.primary ?? false
+                    focused: root.index < 0 && root.button === index
+                    onClicked: {
+                        root.index = -1;
+                        root.button = index;
+                        root.run(modelData.id);
+                    }
                 }
             }
         }
@@ -204,7 +219,7 @@ TvPage {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !song.current
                 horizontalAlignment: Text.AlignRight
-                text: root.isArtist ? String(song.index + 1) : String(song.modelData.track || song.index + 1)
+                text: root.isArtist || root.isPlaylist ? String(song.index + 1) : String(song.modelData.track || song.index + 1)
                 font.pixelSize: 18
                 color: Qt.alpha(Colours.palette.m3onSurface, 0.55)
             }
@@ -234,7 +249,7 @@ TvPage {
 
                 TText {
                     width: parent.width
-                    visible: root.isArtist || (song.modelData.artist !== (root.collection?.artist ?? ""))
+                    visible: root.isArtist || root.isPlaylist || (song.modelData.artist !== (root.collection?.artist ?? ""))
                     text: [song.modelData.artist, root.isArtist ? song.modelData.album : ""].filter(x => x).join(" · ")
                     font.pixelSize: 15
                     color: Qt.alpha(Colours.palette.m3onSurface, 0.62)
@@ -258,5 +273,20 @@ TvPage {
                 onClicked: root.playFrom(song.index)
             }
         }
+    }
+
+    TText {
+        x: 640
+        y: 190
+        visible: root.isPlaylist && !root.tracks.length
+        text: qsTr("No songs in it yet. Press %1 on a song to add it.").arg(Input.glyph("options"))
+        font.pixelSize: 22
+        color: Qt.alpha(Colours.palette.m3onSurface, 0.7)
+    }
+
+    NameSheet {
+        id: names
+
+        onSaved: name => Music.renamePlaylist(root.collection.id, name)
     }
 }

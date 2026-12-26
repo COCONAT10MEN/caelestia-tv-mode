@@ -1003,7 +1003,7 @@ TvPage {
                                     text: {
                                         const d = root.downloads[ep.modelData.id];
                                         if (d)
-                                            return d.error ? qsTr("FAILED") : d.waiting ? qsTr("WAITING") : d.progress > 0 ? "↓ " + Math.round(d.progress * 100) + "%" : qsTr("DOWNLOADING");
+                                            return d.error ? qsTr("FAILED") : d.paused ? qsTr("PAUSED") : d.waiting ? qsTr("WAITING") : d.progress > 0 ? "↓ " + Math.round(d.progress * 100) + "%" : qsTr("DOWNLOADING");
                                         if (ep.modelData.source === "device")
                                             return Link.where(ep.modelData.on).name.toUpperCase();
                                         if (ep.modelData.source === "plugin")

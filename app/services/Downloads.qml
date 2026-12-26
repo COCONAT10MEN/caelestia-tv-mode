@@ -25,7 +25,7 @@ Singleton {
     readonly property var own: {
         const d = SourcePlugins.downloads;
         const keys = Object.keys(d);
-        const order = [...new Set(keys.filter(k => !d[k].waiting && !d[k].error).concat(SourcePlugins.queue.map(j => j.key).filter(k => d[k] && !d[k].error)).concat(keys.filter(k => d[k].waiting && !d[k].error)).concat(keys.filter(k => d[k].error)))];
+        const order = [...new Set(keys.filter(k => !d[k].waiting && !d[k].error && !d[k].paused).concat(SourcePlugins.queue.map(j => j.key).filter(k => d[k] && !d[k].error)).concat(keys.filter(k => d[k].waiting && !d[k].error)).concat(keys.filter(k => d[k].error)))];
         const shows = {};
         return order.map(k => {
             const v = d[k];
@@ -40,7 +40,8 @@ Singleton {
                 cover: m?.cover ?? "",
                 backdrop: ep?.thumb || m?.backdrop || m?.cover || "",
                 source: m?.plugin ? (SourcePlugins.name(m.plugin) || "") : "",
-                state: v.error ? "failed" : v.waiting ? "queued" : "downloading",
+                pausable: v.pausable === true,
+                state: v.error ? "failed" : v.paused ? "paused" : v.waiting ? "queued" : "downloading",
                 progress: Math.max(0, v.progress ?? 0),
                 done: v.done ?? 0,
                 total: v.total ?? 0,
@@ -70,7 +71,7 @@ Singleton {
     // and everything else, up next: TV mode's queue, Steam's other games, then any that
     // failed.
     readonly property var all: root.own.filter(o => o.state !== "failed").concat(root.steamRows).concat(root.own.filter(o => o.state === "failed"))
-    readonly property var active: root.all.length && (root.all[0].state === "downloading" || root.all[0].type === "steam" && root.all[0].state === "paused" && root.steamPause === "you") ? [root.all[0]] : []
+    readonly property var active: root.all.length && (root.all[0].state === "downloading" || root.all[0].state === "paused" && (root.all[0].type === "own" || root.steamPause === "you")) ? [root.all[0]] : []
     readonly property var waiting: root.all.slice(root.active.length)
     readonly property bool moving: root.all.some(o => o.state === "downloading")
 
@@ -105,6 +106,7 @@ Singleton {
     }
 
     onOwnMovingChanged: root.balance()
+    onWatchingChanged: if (root.watching) root.measure()
 
     Connections {
         target: TvConfig.data
@@ -162,6 +164,37 @@ Singleton {
     function forget(index: int): void {
         root.history = root.history.filter((_, i) => i !== index);
         historyFile.setText(JSON.stringify(root.history, null, 1));
+    }
+
+    // A finished one's file off the disk, and it off the list.
+    function deleteFile(index: int): void {
+        const path = root.history[index]?.path;
+        if (path)
+            SourcePlugins.deleteDownload(path);
+        root.forget(index);
+        Qt.callLater(root.measure);
+    }
+
+    // What your downloads take up (bytes; -1 while it isn't known), when the page opens.
+    property real used: -1
+    function measure(): void {
+        const files = [];
+        for (const m of Media.items)
+            if (m.source === "plugin")
+                files.push(...[m].concat(Media.episodes(m)).map(v => v.path).filter(p => p));
+        du.command = ["du", "-cb", "--"].concat(files);
+        if (files.length)
+            du.running = true;
+        else
+            root.used = 0;
+    }
+
+    Process {
+        id: du
+
+        stdout: StdioCollector {
+            onStreamFinished: root.used = Number((text.trim().split("\n").pop() ?? "").split("\t")[0]) || 0
+        }
     }
 
     function clearHistory(): void {
