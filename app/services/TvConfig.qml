@@ -103,6 +103,8 @@ Singleton {
             // (Xbox / PS) opens TV mode (main.qml watches while TV mode is closed).
             property bool padStart: false
             property bool guideOpens: false
+            // The logo playing as TV mode opens.
+            property bool opening: true
             // Minutes with nothing pressed before the screensaver (0: never), and how long
             // it runs before the PC sleeps (0: never).
             property int screensaver: 10

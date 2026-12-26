@@ -94,6 +94,7 @@ TvPage {
         sec("tv", qsTr("TV"));
         r.push({ kind: "choice", id: "output", label: qsTr("Which screen is the TV"), sub: qsTr("TV mode opens by itself when this screen connects"), value: root.outputChoices[root.outputIndex]?.label ?? "" });
         r.push({ kind: "choice", id: "audioOutput", label: qsTr("Sound"), sub: qsTr("Where the sound plays while TV mode is open"), value: root.audioChoices[root.audioIndex]?.label ?? "" });
+        toggle("opening", qsTr("Opening"), qsTr("The logo plays as TV mode opens. Off: straight in"));
         toggle("sounds", qsTr("Sound effects"), qsTr("Clicks and chimes as you move around, like the desktop's. Never over a video or a game"));
         toggle("rumble", qsTr("Controller vibration"), qsTr("A light buzz as you move and pick, growing as you hold Home. Never during a game"));
         toggle("autoStart", qsTr("Start when the TV connects"));

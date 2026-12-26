@@ -1110,7 +1110,24 @@ FocusScope {
     BootScreen {
         id: boot
 
-        Component.onCompleted: Sounds.play("boot")
+        // (Once the settings are read: it may be turned off.)
+        started: TvConfig.loaded && TvConfig.data.opening
+        property bool rang: false
+        function ring(): void {
+            if (boot.started && !boot.rang) {
+                boot.rang = true;
+                Sounds.play("boot");
+            }
+        }
+        onStartedChanged: boot.ring()
+        Component.onCompleted: boot.ring()
+
+        // Off: straight in, once your library has had a moment to load.
+        Timer {
+            interval: 300
+            running: TvConfig.loaded && !TvConfig.data.opening && TvState.booting
+            onTriggered: boot.skip()
+        }
 
         // (No anchors.fill: it would win over the size below, and on a screen that
         // isn't 1080p the scaled splash then covered only part of it.)
@@ -1118,7 +1135,6 @@ FocusScope {
         y: 0
         visible: opacity > 0
         opacity: TvState.booting ? 1 : 0
-        started: true
         scale: 1
         onFinished: {
             TvState.booting = false;
@@ -1694,6 +1710,7 @@ FocusScope {
 
         ProfileEditPage {
             onEditSteam: id => root.openPage(steamAccessPage, { profileId: id })
+            onBrowseImage: done => root.browse("image", qsTr("Choose a picture"), "", done, null)
         }
     }
 

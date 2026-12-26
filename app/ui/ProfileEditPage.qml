@@ -25,15 +25,23 @@ TvPage {
     }
 
     signal editSteam(string id)
+    signal browseImage(var done)
+    // A picture of its own (yours is the KDE account's until you choose one).
+    readonly property string own: (root.isMe ? Profiles.meData.picture : (root.p?.picture ?? "")) || ""
 
     readonly property var rows: {
         const r = [{ id: "name", kind: "text", label: qsTr("Name"), value: p?.name ?? "" }];
         if (root.isMe)
-            r.push({ id: "picture", kind: "info", label: qsTr("Picture"), value: qsTr("From your KDE account") });
+            r.push({ id: "picture", kind: "action", label: qsTr("Picture"), sub: root.own ? qsTr("Your own") : qsTr("From your KDE account"), icon: "image" });
+        else if (root.own)
+            r.push({ id: "picture", kind: "action", label: qsTr("Picture"), sub: qsTr("Your own"), icon: "image" });
         else {
             r.push({ id: "icon", kind: "choice", label: qsTr("Picture"), value: (p?.icon ?? "") === "" ? qsTr("First letter") : "" });
             r.push({ id: "colour", kind: "choice", label: qsTr("Colour"), value: "" });
+            r.push({ id: "picture", kind: "action", label: qsTr("Use a picture of your own"), icon: "image" });
         }
+        if (root.own)
+            r.push({ id: "unpicture", kind: "action", label: root.isMe ? qsTr("Use the KDE account's picture") : qsTr("Take the picture out"), icon: "hide_image" });
         if (Profiles.steamAccounts.length > 0)
             r.push({ id: "steam", kind: "choice", label: qsTr("Steam accounts"), sub: qsTr("Which accounts this profile can play on"), value: Profiles.steamSummary(root.p) });
         if (!root.isNew)
@@ -107,6 +115,12 @@ TvPage {
             root.pinStep = root.p?.locked ? "old" : "new";
             root.firstPin = "";
             pad.reset("");
+            return;
+        case "picture":
+            root.browseImage(path => Profiles.update(root.profileId, { picture: path }));
+            return;
+        case "unpicture":
+            Profiles.update(root.profileId, { picture: "" });
             return;
         case "name":
             keyboard.text = root.isMe ? (TvConfig.data.profileName || "") : (root.p?.name ?? "");
