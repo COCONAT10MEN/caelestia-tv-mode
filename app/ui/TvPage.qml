@@ -179,6 +179,8 @@ FocusScope {
     property string backLabel: qsTr("Back")
 
     Row {
+        id: backTip
+
         x: 96
         // On one line with the tips and the clock (TopCorners).
         y: 70 - height / 2
@@ -200,12 +202,15 @@ FocusScope {
             font.pixelSize: 19
             color: Qt.alpha(Colours.palette.m3onSurface, 0.8)
         }
+    }
 
-        MouseArea {
-            width: 200
-            height: 30
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.closed()
-        }
+    // The same as pressing it: a page with steps goes back one.
+    MouseArea {
+        anchors.fill: backTip
+        anchors.margins: -10
+        z: 10
+        visible: backTip.visible
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Input.send("back", false)
     }
 }

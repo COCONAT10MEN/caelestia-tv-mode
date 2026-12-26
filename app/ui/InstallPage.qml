@@ -126,7 +126,7 @@ TvPage {
                 text: qsTr("Everything on %1 will be erased: files, photos, and any other system on it. This can't be undone.").arg(root.diskName)
             },
             progress: { icon: "download", title: qsTr("Installing"), text: qsTr("This takes a few minutes. Keep it plugged in and leave the USB stick where it is.") },
-            done: { icon: "check_circle", title: qsTr("It's installed"), text: qsTr("Remove the USB stick and restart.") },
+            done: { icon: "check_circle", title: qsTr("It's installed"), text: qsTr("Restart now, and take the USB stick out when the screen goes dark.") },
             failed: { icon: "error", title: qsTr("It didn't install"), text: root.error + "\n\n" + qsTr("%1 may already be erased, so it might not start until the install works.").arg(root.diskName) }
         })
     readonly property var word: words[step]
