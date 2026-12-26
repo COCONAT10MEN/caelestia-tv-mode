@@ -14,7 +14,7 @@ SysPage {
 
     name: "time"
     title: root.picking ? zoneList.title : qsTr("Time and language")
-    status: root.picking ? qsTr("Left and right jump to the next letter") : Qt.formatDateTime(root.now, TvState.twelveHour ? "dddd d MMMM, h:mm AP" : "dddd d MMMM, HH:mm")
+    status: root.picking ? zoneList.region === "" ? "" : qsTr("Left and right jump to the next letter") : Qt.formatDateTime(root.now, TvState.twelveHour ? "dddd d MMMM, h:mm AP" : "dddd d MMMM, HH:mm")
     instead: root.picking ? zoneList : null
 
     Component.onCompleted: root.call(["time", "zones"], r => {
@@ -31,7 +31,7 @@ SysPage {
     }
 
     rows: [
-        { id: "zone", lead: "public", label: qsTr("Time zone"), value: root.zone ? TimeZones.city(root.zone) : "", icon: "chevron_right", off: !root.zones.length },
+        { id: "zone", lead: "public", label: qsTr("Time zone"), value: root.zone ? TimeZones.city(root.zone) : "", icon: "chevron_right" },
         { id: "ntp", kind: "toggle", lead: "schedule", label: qsTr("Set the time by itself"), sub: qsTr("From the internet"), on: root.ntp },
         { id: "language", kind: "choice", lead: "translate", label: qsTr("Language"), sub: root.language !== Os.language ? qsTr("From the next restart") : qsTr("For dates and times. The menus are in English"), value: Os.languages.find(l => l.id === root.language)?.label ?? "" },
         { id: "keyboard", kind: "choice", lead: "keyboard", label: qsTr("Keyboard"), sub: qsTr("For one that's plugged in"), value: (root.layouts.find(l => l[0] === TvConfig.data.keyboardLayout) ?? root.layouts[0])[1] }
@@ -54,13 +54,13 @@ SysPage {
 
     onStepped: (r, step) => root.cycle(r.id, step)
     onPicked: r => {
-        if (r.id === "zone") {
+        if (r.id === "zone" && root.zones.length) {
             zoneList.start();
             root.picking = true;
         } else if (r.id === "ntp") {
             const on = !root.ntp;
             root.call(["time", "ntp", on ? "on" : "off"], () => root.ntp = on);
-        } else {
+        } else if (r.kind === "choice") {
             root.cycle(r.id, 1);
         }
     }

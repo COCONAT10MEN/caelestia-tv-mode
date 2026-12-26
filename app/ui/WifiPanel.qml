@@ -24,7 +24,7 @@ Item {
     readonly property string connected: networks.find(n => n.connected)?.ssid ?? ""
     readonly property bool typing: password.open
     readonly property bool asking: password.open || sheet.open
-    readonly property var hints: password.open ? password.hints : [{ button: "accept", label: qsTr("Select") }]
+    readonly property var hints: password.open ? password.hints : [{ button: "accept", label: qsTr("Select") }].concat(root.manage ? [{ button: "back", label: qsTr("Close") }] : [])
     readonly property string status: root.error !== "" ? root.error : root.connecting !== "" ? qsTr("Connecting to %1…").arg(root.connecting) : root.connected !== "" ? qsTr("Connected to %1").arg(root.connected) : root.scanning ? qsTr("Looking for networks…") : !root.enabled_ ? qsTr("Wi-Fi is off") : root.scanned && root.networks.length === 0 ? qsTr("No networks found") : ""
 
     signal joined(string ssid)

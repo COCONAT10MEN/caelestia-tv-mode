@@ -63,7 +63,7 @@ Row {
 
     Item {
         // (Always shows while Esc / Home is held: its progress.)
-        visible: (root.showHome && root.tips) || Input.homeDown || fill.progress > 0
+        visible: (root.showHome && root.tips && !Os.busy) || Input.homeDown || fill.progress > 0
         implicitWidth: homeRow.implicitWidth
         implicitHeight: homeRow.implicitHeight
 

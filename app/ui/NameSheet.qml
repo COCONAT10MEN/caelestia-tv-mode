@@ -12,7 +12,11 @@ Item {
     property string text: ""
     // A password: dots, with a key to look at it, and saved exactly as typed.
     property bool secret: false
-    readonly property var hints: [
+    // (On a keyboard Enter does both, and O is a letter to type.)
+    readonly property var hints: Os.enabled && !Input.usingPad ? [
+        { button: "accept", label: keyboard.picking ? qsTr("Type") : qsTr("Save") },
+        { button: "back", label: qsTr("Cancel") }
+    ] : [
         { button: "accept", label: qsTr("Type") },
         { button: "options", label: qsTr("Save") },
         { button: "back", label: qsTr("Cancel") }
