@@ -472,7 +472,7 @@ TvPage {
     function skipFrom(kind: string): string {
         const c = kind === "intro" ? root.introAt : root.outroSynced;
         if (!c)
-            return Skips.busy.includes(root.item?.id) ? qsTr("Looking for it…") : Skips.data[root.item?.id]?.pick?.[kind] === "none" ? qsTr("You turned off what was found") : qsTr("Not found for this one yet");
+            return Skips.busy.includes(root.item?.id) ? qsTr("Looking for it…") : Skips.data[root.item?.id]?.pick?.[kind] === "none" ? qsTr("You turned off what was found") : Skips.missing && root.series && TvConfig.data.skipListen !== false ? qsTr("Not online. Install %1 to find it by listening").arg(Skips.missing) : qsTr("Not found for this one yet");
         return qsTr("%1 – %2 · from %3").arg(Music.time(c.start)).arg(Music.time(c.end)).arg(Sources.names(c.by)) + (c.by[0] === "chapters" ? "" : qsTr(", %1% sure").arg(Math.round(c.score * 100)));
     }
     // More than one to choose from: a row to pick another.
@@ -487,7 +487,8 @@ TvPage {
     // Only with this show's intro skip synced (Settings in the player).
     readonly property bool showSkip: introMode === "auto" && introEnd > 0 && loaded
     readonly property bool showOutro: outroMode !== "off" && outroEnd > 0 && loaded
-    readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06)
+    // The last minute, only while nobody knows where the credits are: else they'd be skipped too early.
+    readonly property bool showUpNext: nextItem !== null && loaded && duration > 120 && (duration - pos) < Math.min(60, duration * 0.06) && !(hasOutro && pos < outroNow.start)
     // The floating button over the picture: Skip intro (left), Skip credits or Up next (right).
     readonly property string floater: showSkip ? "skip" : showOutro && nextItem ? "upnext" : showOutro ? "outro" : showUpNext ? "upnext" : ""
 

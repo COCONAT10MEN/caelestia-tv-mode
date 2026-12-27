@@ -138,10 +138,10 @@ Everything below is TV mode **3.5** as it looks and works right now.
 
 Needs Caelestia KDE 3.0.0 or newer, `python3`, `git` and `sdl3`. For videos you'll also
 want `mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp`, and
-`chromaprint python-numpy` to find intros by listening. On Arch and CachyOS:
+`chromaprint` to find intros and credits by listening. On Arch and CachyOS:
 
 ```bash
-sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp chromaprint python-numpy
+sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp chromaprint
 ```
 
 Then grab the zip from the [latest release](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/latest),
@@ -183,7 +183,7 @@ What's new in each version is in the [releases](https://github.com/COCONAT10MEN/
 - [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList data) and [TVmaze](https://www.tvmaze.com) (data licensed [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/)): whatever TMDB doesn't have, or everything when there's no TMDB key (free, no account)
 - [IntroDB](https://introdb.app), [TheIntroDB](https://theintrodb.org), [SkipDB](https://skipdb.tv) (data licensed [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) and [AniSkip](https://aniskip.com): where intros and credits are (free, no account)
 - [anime-lists](https://github.com/Fribb/anime-lists) by Fribb: which season of a show an anime is
-- [Chromaprint](https://acoustid.org/chromaprint) and [NumPy](https://numpy.org): finding intros by listening
+- [Chromaprint](https://acoustid.org/chromaprint): finding intros by listening
 - [COCONAT10MEN](https://github.com/COCONAT10MEN): this plugin
 
 ## License

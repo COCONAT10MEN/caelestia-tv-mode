@@ -91,6 +91,11 @@ Singleton {
 
     readonly property string helper: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/helpers/gamepad.py"
 
+    // Start the reader anew (SDL3 was just installed); it comes back by itself.
+    function reread(): void {
+        pad.running = false;
+    }
+
     // Vibrate the controller used last: motor strengths 0-65535, for `ms` (Sounds.qml).
     function rumble(low: int, high: int, ms: int): void {
         if (pad.running)

@@ -21,6 +21,8 @@ Singleton {
     property var queue: []
     // Ids being looked up or listened to now.
     property var busy: []
+    // A program that listening needs and isn't installed ("" when all is there).
+    property string missing: ""
 
     readonly property real day: 86400000
 
@@ -194,7 +196,9 @@ Singleton {
             onStreamFinished: {
                 let times = null;
                 try {
-                    times = JSON.parse(text).times;
+                    const r = JSON.parse(text);
+                    times = r.times;
+                    root.missing = r.missing ?? "";
                 } catch (e) {}
                 const q = proc.asked;
                 for (const a of q.cmd === "find" ? q.items : [q.req.item].concat(q.req.others)) {

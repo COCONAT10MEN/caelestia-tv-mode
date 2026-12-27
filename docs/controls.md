@@ -73,8 +73,8 @@ TV mode finds the times by itself, for your own files and for online episodes:
 3. Listening: the opening and the ending are the same music in every episode, so it compares
    the sound of this one with the next. That takes about two seconds for files, and half a
    minute or so for online episodes, because it downloads part of both. Turn it off in
-   *Settings → Watch → Find intros by listening*. It needs `chromaprint` and
-   `python-numpy`; without them this step is left out.
+   *Settings → Watch → Find intros by listening*. It needs `chromaprint`;
+   without it this step is left out, and the player's Settings say so.
 4. The rest of the season, when its episodes have them at the same place.
 
 What it finds is saved, so it's there at once the next time, and it's ordered from the surest

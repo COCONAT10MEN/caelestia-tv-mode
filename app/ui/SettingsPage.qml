@@ -35,6 +35,7 @@ TvPage {
     signal browseFolder(var done, string start)
     signal openProfiles
     signal startTour
+    signal openNeeds
     signal browseSettings(var done)
     // Home Link's pages.
     signal linkPair
@@ -123,6 +124,8 @@ TvPage {
         toggle("hoverFocus", qsTr("Pointer moves the selection"), qsTr("Pointing at something selects it and scrolls to it. Handy with an air mouse; off, the mouse only clicks"));
         action("exportSettings", qsTr("Export settings"), TvConfig.transfer || qsTr("To a file you pick a folder for (without your TMDB and Steam keys)"), "upload");
         action("importSettings", qsTr("Import settings"), qsTr("From a tv-mode-settings.json"), "download");
+        if (Needs.missing.length)
+            action("needs", qsTr("Install what's missing"), qsTr("Doesn't work without it: %1").arg(Needs.lost.join(", ")), "download");
         action("tour", qsTr("Take the tour"), qsTr("A quick look around TV mode, setting up its look as it goes"), "explore");
         action("askAgain", qsTr("Ask me about the look again"), (TvConfig.data.asked ?? "") === "" ? qsTr("Each page asks the first time you open it") : qsTr("Home, Games, Watch, Search, Music and shows ask again next time"), "restart_alt");
 
@@ -554,6 +557,8 @@ TvPage {
                 if (path)
                     TvConfig.importFrom(path);
             });
+        } else if (r.id === "needs") {
+            root.openNeeds();
         } else if (r.id === "tour") {
             root.startTour();
         } else if (r.id === "clearStats") {

@@ -1358,6 +1358,12 @@ FocusScope {
         LeavePage {}
     }
 
+    Component {
+        id: needsPage
+
+        NeedsPage {}
+    }
+
     Connections {
         target: TvState
 
@@ -1445,9 +1451,12 @@ FocusScope {
         // (Also once at start, for when there is no boot screen.)
         running: true
         onTriggered: {
-            if (TvState.booting || !root.present)
+            if (TvState.booting || !root.present || !Needs.checked)
                 return;
-            if (!root.topPage && !TvConfig.data.toured && (TvConfig.data.asked ?? "") === "" && !Player.running) {
+            if (!root.topPage && Needs.ask && !Player.running) {
+                // First of all: a controller, or a video, may not work without it.
+                root.openPage(needsPage, {});
+            } else if (!root.topPage && !TvConfig.data.toured && (TvConfig.data.asked ?? "") === "" && !Player.running) {
                 // New here: the tour, which asks the look questions as it goes.
                 root.startTour();
             } else if (!root.topPage && (!TvConfig.data.showsFolder || !TvConfig.data.moviesFolder) && !Player.running) {
@@ -1467,6 +1476,14 @@ FocusScope {
     }
 
     onTopPageChanged: askTimer.restart()
+
+    Connections {
+        target: Needs
+
+        function onCheckedChanged(): void {
+            askTimer.restart();
+        }
+    }
 
     Connections {
         target: TvState
@@ -1677,6 +1694,7 @@ FocusScope {
             onBrowseFolder: (done, start) => root.browse("folder", qsTr("Choose a folder"), start || Quickshell.env("HOME"), done, null)
             onOpenProfiles: root.openPage(profilesPage, {})
             onStartTour: root.startTour()
+            onOpenNeeds: root.openPage(needsPage, {})
             onBrowseSettings: done => root.browse("settings", qsTr("Choose a settings file"), Quickshell.env("HOME"), done, null)
             onLinkPair: root.openPage(linkPairPage, {})
             onLinkDevices: root.openPage(linkDevicesPage, {})

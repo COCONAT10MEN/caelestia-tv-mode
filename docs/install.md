@@ -9,6 +9,10 @@ free add-on that lets KDE do two-step shortcuts. TV mode installs it for you the
 Caelestia starts (it needs internet once) and keeps it updated. Meta+T on its own still
 opens KDE's tile editor, and Meta+V on its own is still the clipboard.
 
+TV mode checks for these programs, and the ones below, when it opens. If any is missing it says
+what doesn't work without it and installs it with one press (your system asks for your password).
+**Not now** leaves it for later: *Settings → Install what's missing* in TV mode.
+
 For movies and shows you also need:
 
 - `mpv`, `mpvqt`, `cmake` and `ninja`. The video part of the player is compiled on your
@@ -16,12 +20,12 @@ For movies and shows you also need:
   matches your Qt. Until then, or without them, videos still play in plain mpv.
 - `ffmpeg` and `ffmpegthumbnailer` for lengths and episode thumbnails.
 - `yt-dlp` for web videos (stream links you added before, and plugins that hand over a web page).
-- `chromaprint` and `python-numpy` (optional) for [finding intros and credits by listening](controls.md#skip-intro-and-skip-credits).
+- `chromaprint` for [finding intros and credits by listening](controls.md#skip-intro-and-skip-credits).
 
-On Arch and CachyOS:
+To install them yourself on Arch and CachyOS:
 
 ```bash
-sudo pacman -S --needed sdl3 mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp chromaprint python-numpy
+sudo pacman -S --needed sdl3 python-gobject gcc mpv mpvqt cmake ninja extra-cmake-modules ffmpeg ffmpegthumbnailer yt-dlp chromaprint
 ```
 
 Grab the zip from the [latest release](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/latest), unzip it and double-click

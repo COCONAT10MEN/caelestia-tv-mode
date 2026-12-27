@@ -2,7 +2,8 @@
 """Where an episode's (or a movie's) intro and credits are, for Skip intro and Skip credits.
 
     skips.py find    {"items": [ITEM, ...], "key"} on stdin -> {"times": {id: TIMES}}
-    skips.py listen  {"item": ITEM, "others": [ITEM, ...]} on stdin -> {"times": {id: TIMES}}
+    skips.py listen  {"item": ITEM, "others": [ITEM, ...]} on stdin -> {"times": {id: TIMES}},
+                     and "missing": "chromaprint" when it can't listen for want of it
     skips.py check   a self-check of the ranking and the listening (no network)
 
 ITEM   {"id", "kind": "show" | "movie", "title", "year", "tmdb", "ids", "season", "number"
@@ -15,18 +16,20 @@ CHOICE {"start", "end" (seconds), "length" (of the cut they were taken on, 0: no
 find asks IntroDB, TheIntroDB, SkipDB and (for anime) AniSkip, all at once. Sources that
 agree are one choice, and surer for it. listen needs no database: the opening and the
 ending are the same music in every episode, so it compares the sound of two of them
-(fpcalc and numpy; without them it finds nothing).
+(fpcalc, of chromaprint).
 """
 
 import concurrent.futures as cf
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import urllib.parse
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan  # noqa: E402  (our own helper, beside this one)
@@ -37,6 +40,8 @@ SKIPDB = os.environ.get("TV_SKIPDB_API", "https://api.skipdb.tv/api/")
 ANISKIP = os.environ.get("TV_ANISKIP_API", "https://api.aniskip.com/v2/")
 PRINTS = os.path.join(scan.CACHE, "prints")
 HEAD, TAIL = 420, 300  # how much of the start and the end is listened to
+STEP = 1365 / 11025  # seconds between two of fpcalc's numbers
+MIDDLE = 0.8  # a number is about the sound this far after its start (measured on real episodes)
 
 
 def num(x):
@@ -202,7 +207,7 @@ def print_file(it):
 
 
 def prints(it):
-    """{"head", "tail": [numbers], "step": seconds each, "tailAt", "length"}: the sound of
+    """{"head", "tail": [numbers, one every STEP seconds], "tailAt", "length"}: the sound of
     its start and end, as chromaprint hears it. Kept, so an episode is listened to once."""
     try:
         with open(print_file(it), encoding="utf-8") as f:
@@ -226,7 +231,6 @@ def prints(it):
             j = json.loads(r.stdout) if r and r.returncode == 0 else {}
             if len(j.get("fingerprint") or []) > 100:
                 got[name] = j["fingerprint"]
-                got["step"] = j["duration"] / len(j["fingerprint"])
         with cf.ThreadPoolExecutor(2) as ex:
             list(ex.map(lambda p: part(*p), [("head", 0, min(HEAD, length / 2)), ("tail", got["tailAt"], TAIL)]))
     if "head" not in got or "tail" not in got:
@@ -241,21 +245,24 @@ def prints(it):
 
 def common(a, b, step, least):
     """The longest stretch two fingerprints share: (seconds, start in a, start in b)."""
-    import numpy as np
-    a, b = np.array(a, dtype=np.uint32), np.array(b, dtype=np.uint32)
     need = int(least / step)
+    # The same music has many numbers (nearly) alike at one distance: only the likeliest
+    # distances are looked at closely. (40: silence is the same number over and over.)
+    at = {}
+    for j, y in enumerate(b):
+        at.setdefault(y >> 12, []).append(j)
+    votes = Counter(i - j for i, x in enumerate(a) for j in at.get(x >> 12, ())[:40])
     best = (0, 0, 0)
-    for off in range(need - len(b), len(a) - need):
+    for off, _ in votes.most_common(60):
         i, j = max(0, off), max(0, -off)
-        n = min(len(a) - i, len(b) - j)
-        # Bits that differ (of 32), smoothed over a second: under 8 it's the same sound.
-        same = np.convolve(np.bitwise_count(a[i:i + n] ^ b[j:j + n]), np.ones(9) / 9, "same") <= 8
-        edges = np.flatnonzero(np.diff(np.concatenate([[0], same.astype(np.int8), [0]])))
-        if len(edges):
-            long = edges[1::2] - edges[::2]
-            k = int(long.argmax())
-            if long[k] > best[0]:
-                best = (int(long[k]), i + int(edges[::2][k]), j + int(edges[::2][k]))
+        # Bits that differ (of 32), over nine of them (a second): under 8 each it's the same sound.
+        bits = [(x ^ y).bit_count() for x, y in zip(a[i:], b[j:])]
+        near, long = sum(bits[:4]), 0
+        for k in range(len(bits)):
+            near += (bits[k + 4] if k + 4 < len(bits) else 0) - (bits[k - 5] if k >= 5 else 0)
+            long = long + 1 if near <= 72 else 0
+            if long > best[0]:
+                best = (long, i + k - long + 1, j + k - long + 1)
     return tuple(x * step for x in best) if best[0] >= need else None
 
 
@@ -263,13 +270,13 @@ def compare(a, b):
     """({times of a}, {times of b}) from their prints."""
     out = ({"intro": [], "outro": []}, {"intro": [], "outro": []})
     for kind, part, least in (("intro", "head", 15), ("outro", "tail", 15)):
-        hit = common(a[part], b[part], a["step"], least)
+        hit = common(a[part], b[part], STEP, least)
         if hit:
             for side, at, x in ((a, hit[1], out[0]), (b, hit[2], out[1])):
-                start = at + (side["tailAt"] if kind == "outro" else 0)
+                start = at + MIDDLE + (side["tailAt"] if kind == "outro" else 0)
                 end = start + hit[0]
-                # Within two seconds of the end is the end.
-                end = side["length"] if side["length"] - end < 2 else end
+                # Within three seconds of the end is the end.
+                end = side["length"] if side["length"] - end < 3 else end
                 x[kind] = [choice(start, end, "listen", 0.85, side["length"])]
     return out
 
@@ -278,11 +285,6 @@ def listen(it, others):
     """Its times, and those of the episodes it was compared with. At most one other is
     fetched from an online source: the rest only if they're files or were heard before."""
     if not shutil.which("fpcalc") or not shutil.which("ffmpeg"):
-        return {}
-    try:
-        import numpy
-        numpy.bitwise_count
-    except (ImportError, AttributeError):
         return {}
     mine = prints(it)
     times, fetched = {}, False
@@ -321,15 +323,12 @@ def check():
     # Heard as well: surer, and asking again doesn't count it twice.
     r = together({"known": {"intro": rank("intro", [a, b], 1420)}, "duration": 1420}, {"intro": [choice(60, 151, "listen", 0.85)], "outro": []})
     assert len(r["intro"]) == 1 and set(r["intro"][0]["by"]) == {"listen", "theintrodb", "aniskip"} and r["intro"][0]["score"] == 0.99, r
-    try:
-        import numpy as np
-    except ImportError:
-        print("ok (no numpy: listening not checked)")
-        return
-    g = np.random.default_rng(1)
-    noise = lambda n: g.integers(0, 2**32, n, dtype=np.uint32).tolist()
+    g = random.Random(1)
+    noise = lambda n: [g.getrandbits(32) for _ in range(n)]
     song = noise(400)
-    hit = common(noise(300) + song + noise(200), noise(90) + song + noise(500), 0.125, 15)
+    # (another encoding of it: two bits of every number are different)
+    again = [x ^ 1 << g.randrange(32) ^ 1 << g.randrange(32) for x in song]
+    hit = common(noise(300) + song + noise(200), noise(90) + again + noise(500), 0.125, 15)
     assert hit and abs(hit[0] - 50) < 2 and abs(hit[1] - 37.5) < 1 and abs(hit[2] - 11.25) < 1, hit
     assert common(noise(900), noise(900), 0.125, 15) is None
     print("ok")
@@ -349,7 +348,7 @@ def main():
         with cf.ThreadPoolExecutor(3) as ex:
             items = req.get("items") or []
             times = dict(zip([i["id"] for i in items], ex.map(lambda i: find(i, (req.get("key") or "").strip()), items)))
-    print(json.dumps({"times": times}))
+    print(json.dumps({"times": times, "missing": "" if shutil.which("fpcalc") else "chromaprint"}))
 
 
 if __name__ == "__main__":
