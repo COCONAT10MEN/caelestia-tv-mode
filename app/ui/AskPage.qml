@@ -14,6 +14,8 @@ TvPage {
     property string backHint: qsTr("Back")
     // While it works on something nothing can be chosen.
     property bool busy: false
+    // It has to be answered: Back does nothing.
+    property bool forced: false
     signal picked(id: string)
     property int index: 0
     property real shown: 0
@@ -48,7 +50,8 @@ TvPage {
                 root.picked(root.rows[root.index].id);
             return true;
         case "back":
-            root.closed();
+            if (!root.forced)
+                root.closed();
             return true;
         case "left":
         case "right":
@@ -64,7 +67,7 @@ TvPage {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: root.closed()
+            onClicked: if (!root.forced) root.closed()
         }
     }
 
@@ -191,7 +194,7 @@ TvPage {
             Hints {
                 anchors.right: parent.right
                 showHome: false
-                hints: [{ button: "accept", label: qsTr("Choose") }, { button: "back", label: root.backHint }]
+                hints: [{ button: "accept", label: qsTr("Choose") }].concat(root.backHint ? [{ button: "back", label: root.backHint }] : [])
             }
         }
     }

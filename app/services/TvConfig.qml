@@ -111,8 +111,6 @@ Singleton {
             property int idleSleep: 0
             // The version whose "What's new" was shown.
             property string seenVersion: ""
-            // Missing programs that were answered with "Not now" (Needs.qml).
-            property string needsSkipped: ""
             property bool exitOnDisconnect: true
             property bool dynamicColour: true
             property bool showConnection: true

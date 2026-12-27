@@ -15,8 +15,9 @@ Singleton {
     // "", "declined", "failed" or "busy": how the last try went.
     property string error: ""
     readonly property bool installing: proc.running && proc.install
-    // Asked already, and "Not now": only what's missing since then is asked about again.
-    readonly property bool ask: root.missing.some(x => !(TvConfig.data.needsSkipped ?? "").split(" ").includes(x))
+    // It couldn't be installed: enough asked until TV mode opens again.
+    property bool passed: false
+    readonly property bool ask: root.missing.length > 0 && !root.passed
 
     // What goes missing with it, in a few words.
     readonly property var uses: ({
@@ -39,9 +40,6 @@ Singleton {
         // The system's password box comes up in front.
         TvState.steppedAside = true;
         root.run(true);
-    }
-    function skip(): void {
-        TvConfig.data.needsSkipped = root.missing.join(" ");
     }
     function run(install: bool): void {
         proc.install = install;

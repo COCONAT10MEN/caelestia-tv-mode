@@ -9,9 +9,9 @@ free add-on that lets KDE do two-step shortcuts. TV mode installs it for you the
 Caelestia starts (it needs internet once) and keeps it updated. Meta+T on its own still
 opens KDE's tile editor, and Meta+V on its own is still the clipboard.
 
-TV mode checks for these programs, and the ones below, when it opens. If any is missing it says
-what doesn't work without it and installs it with one press (your system asks for your password).
-**Not now** leaves it for later: *Settings → Install what's missing* in TV mode.
+TV mode needs all of these programs, and the ones below. It checks for them when it opens and
+installs what is missing with one press (your system asks for your password). Only the media
+server is a choice of your own.
 
 For movies and shows you also need:
 
