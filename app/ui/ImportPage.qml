@@ -297,7 +297,7 @@ TvPage {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             visible: root.phase === "scanning"
-            text: (TvConfig.data.metadataKey ?? "") ? qsTr("Reading names and folders, then matching with TMDB") : qsTr("Reading names and folders. Add a TMDB key in Settings for covers and episode names.")
+            text: TvConfig.tmdbKey ? qsTr("Reading names and folders, then matching with TMDB") : qsTr("Reading names and folders. Add a TMDB key in Settings for covers and episode names.")
             font.pixelSize: 19
             color: Qt.alpha(Colours.palette.m3onSurface, 0.6)
         }

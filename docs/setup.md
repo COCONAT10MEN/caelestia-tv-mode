@@ -17,7 +17,7 @@ Everything is in *Settings → Display & Sound → TV Mode*:
   and an optional Steam Web API key for friends, every game you own and every achievement
   ([how to get one](steam-key.md))
 - **Watch:** a **TV shows folder** and a **Movies folder** that TV mode checks for new
-  videos, playing the next episode automatically, and an optional TMDB key for posters,
+  videos, playing the next episode automatically, and your own TMDB key, if you'd rather use yours, for posters,
   episode names and details ([how to get one](tmdb-key.md)). The key stays on your computer.
   Downloads from source plugins go to **Downloads go to**.
 - **Plugins:** official ones you can add, and the ones you added yourself (online
@@ -60,7 +60,7 @@ In **Watch**, choose **New** (or press **X**) and pick **TV show** or **Movie**:
 1. Choose the folder (or a single file). For a show, choose the show's own folder;
    seasons inside it are found by themselves, from folder names like `Season 2` or
    `Ben 10 Alien Force Season 1` and file names like `S01E02`, `1x02`, `E05` or `- 05`.
-2. TV mode reads the names and, with a TMDB key, looks everything up. You then see what
+2. TV mode reads the names and looks everything up. You then see what
    it found: poster, title, year, seasons ("Season 1 · 25 of 25"), and how sure it is,
    with the reasons.
 3. Fix anything that's off: **Change match** (search TMDB, or keep the file names),
@@ -178,8 +178,7 @@ time you open it.
 ## Where the artwork and names come from
 
 - **Games:** Steam's own artwork, plus Steam's store for covers it hasn't cached.
-- **Shows and movies:** [TMDB](https://www.themoviedb.org) first, with your own free key
-  ([how to get one](tmdb-key.md)). Whatever TMDB doesn't have, or gets wrong, comes from
+- **Shows and movies:** [TMDB](https://www.themoviedb.org) first (you can use [your own key](tmdb-key.md)). Whatever TMDB doesn't have, or gets wrong, comes from
   [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList) and
   [TVmaze](https://www.tvmaze.com) instead: the whole show if TMDB can't find it, or just
   the missing season posters, season names, episode names, descriptions and episode
@@ -248,7 +247,7 @@ season you're at. Watching one never counts as something you watched.
 
 When you add videos, each show or movie gets a match percentage: how sure TV mode is that
 it found the right one. **Change match** lists everything it found for that name, so you can
-pick the right one even when TV mode wasn't sure. It works without a TMDB key too.
+pick the right one even when TV mode wasn't sure.
 
 ### Profiles, PINs and moving your settings
 

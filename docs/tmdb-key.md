@@ -1,11 +1,8 @@
-# Getting a TMDB key
+# Using your own TMDB key
 
-TMDB's key is optional, like the [Steam one](steam-key.md). Without it you
-still get your shows, matched on AniList and TVmaze, and your movies, named from the
-files. With it, movies get proper posters and backdrops too, and shows get TMDB's artwork
-and episode details, which are usually the most complete.
-
-The key is free and it's yours. It stays in `~/.config/caelestia/tv-mode.json` on your
+Covers and details of movies and shows work right away: TV mode comes with a key for
+[TMDB](https://www.themoviedb.org). You only need this page if you'd rather use your own, or
+if TV mode's ever stops working. Yours stays in `~/.config/caelestia/tv-mode.json` on your
 computer and is only ever sent to TMDB.
 
 ## Steps
@@ -23,8 +20,8 @@ computer and is only ever sent to TMDB.
    characters) and an **API Read Access Token** (a long one). Either works. The short
    one is easier to type with a controller.
 5. Paste it into TV mode, in either place:
-   - on the desktop: *Settings → Display & Sound → TV Mode → Watch → TMDB key*
-   - in TV mode: your picture → **Settings** → **Watch** → **TMDB key**
+   - on the desktop: *Settings → Display & Sound → TV Mode → Watch → Your own TMDB key*
+   - in TV mode: your picture → **Settings** → **Watch** → **Your own TMDB key**
 
 Shows and movies you already added pick up their artwork the next time TV mode opens.
 

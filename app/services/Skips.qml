@@ -104,7 +104,7 @@ Singleton {
         const next = others[0];
         const items = [me].concat(next ? [next] : []).filter(x => root.stale(x));
         if (items.length)
-            root.add("find", { items: items, key: TvConfig.data.metadataKey ?? "" }, items);
+            root.add("find", { items: items, key: TvConfig.tmdbKey }, items);
         root.listen(me, others);
         // The next one too, so it's ready before its intro.
         if (next)
@@ -121,7 +121,7 @@ Singleton {
             return;
         const all = m.kind === "show" ? Media.episodes(m).map(e => root.ask(m, e)) : [root.ask(m, null)];
         for (let i = 0; i < all.length; i += 6)
-            root.add("find", { items: all.slice(i, i + 6), key: TvConfig.data.metadataKey ?? "" }, all.slice(i, i + 6));
+            root.add("find", { items: all.slice(i, i + 6), key: TvConfig.tmdbKey }, all.slice(i, i + 6));
         root.count();
     }
     function count(): void {

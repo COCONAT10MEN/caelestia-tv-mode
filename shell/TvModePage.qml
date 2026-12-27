@@ -458,8 +458,8 @@ PageBase {
 
         TextFieldRow {
             Layout.fillWidth: true
-            label: qsTr("TMDB API key")
-            subtext: qsTr("Optional: posters, backdrops and episode names for movies and shows. Stays on this computer.")
+            label: qsTr("Your own TMDB key")
+            subtext: qsTr("Covers and details work without it. If you add yours, it is used instead of TV mode's and stays on this computer.")
             value: root.get("metadataKey")
             placeholderText: qsTr("Not set")
             field.echoMode: TextInput.Password

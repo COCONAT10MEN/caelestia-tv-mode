@@ -2,7 +2,7 @@
 
 - [Installing, updating and removing](install.md)
 - [Setting it up](setup.md): the settings, profiles and Steam accounts, adding movies and shows
-- [Getting a TMDB key](tmdb-key.md): better covers and details for movies and shows (optional)
+- [Using your own TMDB key](tmdb-key.md): only if you would rather use yours
 - [Getting a Steam Web API key](steam-key.md): friends, every game you own, every achievement (optional)
 - [Source plugins](source-plugins.md): online libraries in Watch, and how to make one
 - [Home Link](home-link.md): your phone as the remote, and your videos anywhere at home (optional)

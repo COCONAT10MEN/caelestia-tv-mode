@@ -14,7 +14,7 @@ Singleton {
     id: root
 
     readonly property string pluginDir: Quickshell.env("TV_PLUGIN_DIR") || ""
-    readonly property string key: TvConfig.data.metadataKey ?? ""
+    readonly property string key: TvConfig.tmdbKey
 
     // ---------------------------------------------------------------- manual import
     // idle | scanning | review | adding

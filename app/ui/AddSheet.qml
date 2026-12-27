@@ -19,7 +19,7 @@ TvPage {
     property string cover
     property string backdropImage
     property bool fetch: hasKey
-    readonly property bool hasKey: (TvConfig.data.metadataKey ?? "") !== ""
+    readonly property bool hasKey: TvConfig.tmdbKey !== ""
 
     // 0 type, 1 title, 2 source, 3 path/link, 4 artwork, 5 fetch, 6 add
     property int row: mergeInto ? 3 : 1
@@ -84,7 +84,7 @@ TvPage {
             source: root.source,
             value: root.source === "file" ? root.path.trim() : root.link.trim(),
             fetch: root.fetch && root.hasKey,
-            key: TvConfig.data.metadataKey ?? "",
+            key: TvConfig.tmdbKey,
             cover: root.cover,
             backdrop: root.backdropImage,
             mergeInto: root.mergeInto

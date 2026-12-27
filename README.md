@@ -179,7 +179,7 @@ What's new in each version is in the [releases](https://github.com/COCONAT10MEN/
 - [mpv](https://mpv.io), [MpvQt](https://invent.kde.org/libraries/mpvqt), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [ffmpegthumbnailer](https://github.com/dirkvdb/ffmpegthumbnailer): video playback, streams and thumbnails
 - [Material Symbols](https://fonts.google.com/icons) (Apache 2.0): the icons. TV mode ships a solid copy of the filled icons (`app/assets/fonts`, made with `tools/make-filled-font.py`) so they draw without seams
 - [Deezer](https://developers.deezer.com), [iTunes Search](https://performance-partners.apple.com/search-api), [LRCLIB](https://lrclib.net) and [Wikipedia](https://www.wikipedia.org): music covers, details, lyrics and artist info (free, no account)
-- [TMDB](https://www.themoviedb.org): posters and details (optional, with your own key). This product uses the TMDB API but is not endorsed or certified by TMDB.
+- [TMDB](https://www.themoviedb.org): posters and details. This product uses the TMDB API but is not endorsed or certified by TMDB.
 - [AniList](https://anilist.co), [Jikan](https://jikan.moe) (MyAnimeList data) and [TVmaze](https://www.tvmaze.com) (data licensed [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/)): whatever TMDB doesn't have, or everything when there's no TMDB key (free, no account)
 - [IntroDB](https://introdb.app), [TheIntroDB](https://theintrodb.org), [SkipDB](https://skipdb.tv) (data licensed [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) and [AniSkip](https://aniskip.com): where intros and credits are (free, no account)
 - [anime-lists](https://github.com/Fribb/anime-lists) by Fribb: which season of a show an anime is

@@ -16,6 +16,16 @@ Singleton {
     // Shorthands.
     readonly property bool dynamicColour: adapter.dynamicColour
     readonly property bool showConnection: adapter.showConnection
+    // For covers and details: your own key, else the one TV mode comes with (tmdb.key).
+    readonly property string tmdbKey: adapter.metadataKey || (own.loaded ? own.text().trim() : "")
+
+    FileView {
+        id: own
+
+        path: (Quickshell.env("TV_PLUGIN_DIR") || "") + "/tmdb.key"
+        blockLoading: true
+        printErrors: false
+    }
 
     function save(): void {
         file.writeAdapter();

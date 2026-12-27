@@ -158,7 +158,7 @@ TvPage {
         r.push({ kind: "choice", id: "libraryUpdates", label: qsTr("Online changes"), sub: qsTr("New details for stored shows and movies"), value: (cfg.libraryUpdates ?? "ask") === "off" ? qsTr("Off") : qsTr("Let me review them") });
         toggle("autoplayNext", qsTr("Play the next episode automatically"));
         toggle("skipListen", qsTr("Find intros by listening"), qsTr("When no database knows an episode, compares its sound with the next one's (online episodes: downloads part of both)"));
-        r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("TMDB key"), sub: qsTr("For covers, names and details of movies and shows"), value: root.cfg.metadataKey });
+        r.push({ kind: "text", id: "metadataKey", key: "metadataKey", secret: true, label: qsTr("Your own TMDB key"), sub: qsTr("Covers and details work without it. Yours is used instead of TV mode's"), value: root.cfg.metadataKey });
         r.push({ kind: "tmdb", id: "tmdbNotice", label: "" });
 
         sec("plugins", qsTr("Plugins"));

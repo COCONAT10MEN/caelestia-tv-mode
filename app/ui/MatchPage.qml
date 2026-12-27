@@ -48,7 +48,7 @@ TvPage {
         return a >= 85 ? Colours.palette.m3primary : a >= 65 ? Colours.palette.m3tertiary : Colours.palette.m3error;
     }
 
-    readonly property bool hasKey: (TvConfig.data.metadataKey ?? "") !== ""
+    readonly property bool hasKey: TvConfig.tmdbKey !== ""
     readonly property bool typing: editing
     // More than one row: smaller, so that two whole rows fit.
     readonly property bool many: tiles.length > 7
