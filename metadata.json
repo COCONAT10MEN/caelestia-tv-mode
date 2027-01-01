@@ -5,7 +5,7 @@
   "icon": "icon.svg",
   "version": "3.5.2",
   "repository": "https://github.com/COCONAT10MEN/caelestia-tv-mode",
-  "caelestiaTested": "3.0.0",
+  "caelestiaTested": "3.0.1",
   "caelestiaMinimum": "3.0.0",
   "type": "quickshell",
   "ui": "main.qml",

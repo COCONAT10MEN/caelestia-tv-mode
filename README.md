@@ -7,7 +7,7 @@
 
 # caelestia-tv-mode
 
-[![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-3.0.0_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
+[![Caelestia KDE](https://img.shields.io/badge/Caelestia_KDE-3.0.1_tested-9bd0cc?style=for-the-badge&labelColor=101418)](https://github.com/caelestia-kde/caelestia)
 [![KDE Plasma](https://img.shields.io/badge/Plasma_6-1D99F3?logo=kde&logoColor=white&style=for-the-badge&labelColor=101418)](https://kde.org/plasma-desktop)
 [![Version](https://img.shields.io/badge/Version-3.5.2-9bd0cc?style=for-the-badge&labelColor=101418)](metadata.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9bd0cc?style=for-the-badge&labelColor=101418)](LICENSE)
@@ -15,7 +15,7 @@
 </div>
 
 > [!NOTE]
-> **✅ Tested and working on Caelestia KDE 3.0.0.** On 2.8 or older? Use [v3.2.0](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/tag/v3.2.0).
+> **✅ Tested and working on Caelestia KDE 3.0.1.** On 2.8 or older? Use [v3.2.0](https://github.com/COCONAT10MEN/caelestia-tv-mode/releases/tag/v3.2.0).
 
 Turns the desktop into a TV when you plug one in. Games, shows, movies and music,
 all on one screen you can drive with a controller from the couch. It's a plugin for
